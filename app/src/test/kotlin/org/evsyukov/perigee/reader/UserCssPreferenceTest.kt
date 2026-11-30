@@ -1,18 +1,34 @@
 package org.evsyukov.perigee.reader
 
-import androidx.test.core.app.ApplicationProvider
+import java.io.File
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.evsyukov.perigee.data.ReaderPreferences
+import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /** The owner's CSS goes through the reader's preferences and comes back as written, with the versions before it. */
 @RunWith(RobolectricTestRunner::class)
 class UserCssPreferenceTest {
-    private val preferences = ReaderPreferences.get(ApplicationProvider.getApplicationContext())
+    @get:Rule
+    val files = TemporaryFolder()
+
+    private val storeJob = Job()
+    private val preferences by lazy {
+        ReaderPreferences.inFile(File(files.root, "reader.preferences_pb"), CoroutineScope(Dispatchers.IO + storeJob))
+    }
+
+    @After
+    fun closeStore() = runBlocking { storeJob.cancelAndJoin() }
 
     @Test
     fun ownersCssIsStoredAndReadBack() = runBlocking {

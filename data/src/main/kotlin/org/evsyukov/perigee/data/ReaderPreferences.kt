@@ -3,6 +3,7 @@ package org.evsyukov.perigee.data
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.MutablePreferences
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
@@ -11,6 +12,8 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.mutablePreferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import java.io.File
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import org.json.JSONException
@@ -561,5 +564,9 @@ class ReaderPreferences private constructor(private val store: DataStore<Prefere
         fun get(context: Context): ReaderPreferences = instance ?: synchronized(this) {
             instance ?: ReaderPreferences(context.applicationContext.readerStore).also { instance = it }
         }
+
+        /** A separate store for tests, owned by the caller's scope. */
+        fun inFile(file: File, scope: CoroutineScope): ReaderPreferences =
+            ReaderPreferences(PreferenceDataStoreFactory.create(scope = scope) { file })
     }
 }
