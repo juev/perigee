@@ -70,6 +70,18 @@ class DescribeTest {
     }
 
     @Test
+    fun epubRendersTheRasterCoverWrappedInSvg() {
+        val file = epub(File(dir, "svg-cover.epub"), cover(Color.BLUE), svgCover = true)
+        assertCover(Color.BLUE, describe(file)!!)
+
+        EngineDocument.open(context, file, 600, 800).use { doc ->
+            val page = Bitmap.createBitmap(600, 800, Bitmap.Config.ARGB_8888)
+            doc.renderPage(page)
+            assertEquals("the reader draws the cover image", Color.BLUE, page.getPixel(300, 300))
+        }
+    }
+
+    @Test
     fun epubSeriesIsTheCollectionTypedSeriesNotAListTheBookIsOn() {
         val series = """
     <meta id="c1" property="belongs-to-collection">Best 100 Novels</meta>
@@ -166,7 +178,13 @@ ${(1..40).joinToString("\n") { "<p>Абзац номер $it этой книги
         )
     }
 
-    private fun epub(file: File, cover: ByteArray, version: String = "2.0", series: String = CALIBRE_SERIES): File {
+    private fun epub(
+        file: File,
+        cover: ByteArray,
+        version: String = "2.0",
+        series: String = CALIBRE_SERIES,
+        svgCover: Boolean = false,
+    ): File {
         ZipOutputStream(file.outputStream()).use { zip ->
             val mimetype = "application/epub+zip".toByteArray()
             zip.putNextEntry(ZipEntry("mimetype").apply {
@@ -206,12 +224,27 @@ $series
   </metadata>
   <manifest>
     <item id="cover-image" href="images/cover.png" media-type="image/png"/>
+    ${if (svgCover) """<item id="cover-page" href="pages/cover.xhtml" media-type="application/xhtml+xml"/>""" else ""}
     <item id="c1" href="c1.xhtml" media-type="application/xhtml+xml"/>
   </manifest>
-  <spine><itemref idref="c1"/></spine>
+  <spine>
+    ${if (svgCover) """<itemref idref="cover-page"/>""" else ""}
+    <itemref idref="c1"/>
+  </spine>
 </package>""".toByteArray(),
             )
             entry("images/cover.png", cover)
+            if (svgCover) {
+                entry(
+                    "pages/cover.xhtml",
+                    """<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml"><head><title>Cover</title></head>
+<body><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+           viewBox="0 0 $COVER_WIDTH $COVER_HEIGHT" style="width: 100%; height: 100%">
+  <image xlink:href="../images/cover.png" width="$COVER_WIDTH" height="$COVER_HEIGHT"/>
+</svg></body></html>""".toByteArray(),
+                )
+            }
             entry(
                 "c1.xhtml",
                 """<?xml version="1.0" encoding="UTF-8"?>
