@@ -241,6 +241,8 @@ $series
 <html xmlns="http://www.w3.org/1999/xhtml"><head><title>Cover</title></head>
 <body><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
            viewBox="0 0 $COVER_WIDTH $COVER_HEIGHT" style="width: 100%; height: 100%">
+  <title>Cover</title>
+  <desc>A blue cover</desc>
   <image xlink:href="../images/cover.png" width="$COVER_WIDTH" height="$COVER_HEIGHT"/>
 </svg></body></html>""".toByteArray(),
                 )
