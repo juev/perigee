@@ -1,0 +1,46 @@
+diff --git a/crengine/src/lvtinydom.cpp b/crengine/src/lvtinydom.cpp
+--- a/crengine/src/lvtinydom.cpp
++++ b/crengine/src/lvtinydom.cpp
+@@ -105,7 +105,8 @@
+ // among the book's, which the owner's sheet now keeps apart. Keep it 8 characters, the magic is 40 bytes.
+ #define CACHE_FILE_FORMAT_VERSION "3.05.83p"
+ /// increment following value to force re-formatting of old book after load
+-#define FORMATTING_VERSION_ID 0x0036
++// The raster cover fallback changes the intrinsic size of an EPUB cover wrapped in SVG.
++#define FORMATTING_VERSION_ID 0x0037
+
+ #ifndef DOC_DATA_COMPRESSION_LEVEL
+ /// data compression level (0=no compression, 1=fast compressions, 3=normal compression)
+@@ -22432,6 +22433,32 @@
+ {
+     LVImageSourceRef ref;
+     if ( getNodeId() == el_svg ) {
++#if USE_LUNASVG != 1 && USE_NANOSVG != 1
++        // Use the raster decoder for a wrapper around the declared cover.
++        // Keep the SVG node and its styling in the layout.
++        const CRPropRef props = getDocument()->getProps();
++        const lString32 cover = props->getStringDef(DOC_PROP_COVER_FILE);
++        if ( !cover.empty() && props->getIntDef(DOC_PROP_FILE_FORMAT_ID, doc_format_none) == doc_format_epub ) {
++            ldomNode * image = nullptr;
++            for ( int i = 0; i < getChildCount(); ++i ) {
++                ldomNode * child = getChildNode(i);
++                lUInt16 id = child->getNodeId();
++                if ( id == el_title || id == el_desc || id == el_metadata )
++                    continue;
++                if ( image || id != el_image ) {
++                    image = nullptr;
++                    break;
++                }
++                image = child;
++            }
++            if ( image && (image->getObjectImageRefName() == cover ||
++                            image->getObjectImageRefName(false) == cover) ) {
++                ref = image->getObjectImageSource();
++                if ( !ref.isNull() )
++                    return ref;
++            }
++        }
++#endif
+         lString32 refName = ldomXPointer(this, 0).toStringV2(); // dummy unique refname
+         ref = getDocument()->_urlImageMap.get(refName);
+         if (!ref.isNull()) {

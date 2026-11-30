@@ -50,7 +50,7 @@ endforeach()
 # every file of the engine sees the same declarations.
 find_package(Git REQUIRED)
 set(CRENGINE_PATCHED ${CMAKE_BINARY_DIR}/crengine-patched)
-file(GLOB CRENGINE_PATCHES ${CMAKE_CURRENT_LIST_DIR}/../patches/*.patch)
+file(GLOB CRENGINE_PATCHES CONFIGURE_DEPENDS ${CMAKE_CURRENT_LIST_DIR}/../patches/*.patch)
 list(SORT CRENGINE_PATCHES)
 file(REMOVE_RECURSE ${CRENGINE_PATCHED})
 foreach(PATCH ${CRENGINE_PATCHES})
