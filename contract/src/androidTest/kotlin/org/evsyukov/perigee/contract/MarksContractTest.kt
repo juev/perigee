@@ -39,7 +39,8 @@ class MarksContractTest {
     @Before
     fun connect() {
         server = ContractServer.connect()
-        device = ContractDevice.signedIn(context)
+        // Reuse the sign-in without leaving the quote fixtures in other suites' library.
+        device = ContractDevice(context, ContractDevice.signedIn(context).accounts)
     }
 
     // Separate books keep one test's deleted quote from matching another test's same-second quote.
