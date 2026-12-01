@@ -12,9 +12,9 @@ import org.evsyukov.perigee.sync.TooManyAttemptsException
 import org.junit.Assert.assertEquals
 
 /** A reader's device as the app is on it: a library of its own and the account of the contract server. */
-internal class ContractDevice(context: Context) {
+internal class ContractDevice(context: Context, sharedAccounts: Accounts? = null) {
     val library = Library.inMemory(context)
-    val accounts = Accounts.of(library)
+    val accounts = sharedAccounts ?: Accounts.of(library)
     val orbit = BookOrbit(accounts, library, "0.0.1")
 
     /** The server takes five sign-ins a minute, and a run of the tests may ask for more. */
