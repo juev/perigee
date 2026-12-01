@@ -1,0 +1,1 @@
+• EPUB covers with raster images inside SVG wrappers now display correctly.
