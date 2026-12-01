@@ -31,16 +31,19 @@ import org.junit.runner.RunWith
 class MarksContractTest {
     private val context: Context = InstrumentationRegistry.getInstrumentation().targetContext
     private val dir = File(context.cacheDir, "marks-contract")
-    private val title = "Contract Spine NonXhtml"
     private lateinit var server: BookOrbitServer
     private lateinit var device: ContractDevice
     private lateinit var book: Book
     private lateinit var file: File
 
     @Before
-    fun bookOnTheDevice() = runBlocking<Unit> {
+    fun connect() {
         server = ContractServer.connect()
         device = ContractDevice.signedIn(context)
+    }
+
+    // Separate books keep one test's deleted quote from matching another test's same-second quote.
+    private suspend fun bookOnTheDevice(title: String = "Contract Spine NonXhtml") {
         val remote = device.orbit.books(title, 0).books.single { it.title == title }
         file = device.orbit.download(remote.files.first(), title, File(dir, "book").apply { deleteRecursively() })
         device.library.open(file, title, "")
@@ -78,6 +81,7 @@ class MarksContractTest {
 
     @Test
     fun quoteMadeHereIsSeenChangedAndRemovedFromEitherSide() = runBlocking<Unit> {
+        bookOnTheDevice()
         EngineDocument.open(context, file, 720, 1280).use { doc ->
             val (start, end, text) = range(doc, 0.3)
             val note = words("quote")
@@ -131,6 +135,7 @@ class MarksContractTest {
 
     @Test
     fun quoteMadeInTheWebReaderComesHereAndOneRemovedHereGoesThere() = runBlocking<Unit> {
+        bookOnTheDevice("Contract Plain")
         EngineDocument.open(context, file, 720, 1280).use { doc ->
             // The web reader's kind of place for a range is learnt from the server, by sending the range once.
             val (start, end, text) = range(doc, 0.6)
@@ -169,6 +174,7 @@ class MarksContractTest {
 
     @Test
     fun bookmarksGoBothWaysAndRemovalsToo() = runBlocking<Unit> {
+        bookOnTheDevice()
         EngineDocument.open(context, file, 720, 1280).use { doc ->
             assertTrue(doc.goToPage(doc.pageCount / 3))
             val here = doc.xpointer()
@@ -209,6 +215,7 @@ class MarksContractTest {
 
     @Test
     fun starsGoBothWaysThroughTheReadersSession() = runBlocking<Unit> {
+        bookOnTheDevice("Contract Media Css")
         EngineDocument.open(context, file, 720, 1280).use { doc ->
             // A selection ends on a word, as the server keeps a quote.
             val (start, end, text) = range(doc, 0.45)
@@ -237,6 +244,7 @@ class MarksContractTest {
 
     @Test
     fun bookmarkRenamedInTheWebReaderIsRenamedHere() = runBlocking<Unit> {
+        bookOnTheDevice()
         EngineDocument.open(context, file, 720, 1280).use { doc ->
             assertTrue(doc.goToPage(doc.pageCount * 2 / 3))
             val here = doc.xpointer()
