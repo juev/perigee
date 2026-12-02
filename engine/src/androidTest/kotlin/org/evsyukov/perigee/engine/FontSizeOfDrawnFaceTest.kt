@@ -81,8 +81,8 @@ body { font-family: "$CARRIED_FAMILY", serif; }""",
         EngineSettings(fontFace = "Literata", fontSize = SIZE, overrideBookFont = false), RENDER_DPI,
     ).use { doc ->
         val before = hash(doc)
-        doc.apply(EngineSettings(fontFace = "PT Sans", fontSize = SIZE, overrideBookFont = false))
-        assertEquals("the page after PT Sans is picked on the open book", before, hash(doc))
+        doc.apply(EngineSettings(fontFace = "Roboto", fontSize = SIZE, overrideBookFont = false))
+        assertEquals("the page after Roboto is picked on the open book", before, hash(doc))
     }
 
     /** The height of a line of x and the distance from one line to the next, the commonest of each on the page. */
@@ -185,7 +185,7 @@ $font
     }
 
     private companion object {
-        val PICKS = listOf("Literata", "PT Sans", "Roboto")
+        val PICKS = listOf("Literata", "PT Serif", "Roboto")
         const val CARRIED_FONT = "PT_Serif-Web-Regular.ttf"
 
         /** The family the book declares its font under; the file itself names PT Serif, which the app ships too. */

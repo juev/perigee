@@ -79,7 +79,8 @@ class FaceOverBookCssTest {
             val bookFace = hash(doc)
             doc.apply(EngineSettings(fontFace = LITERATA))
             val ourFace = hash(doc)
-            doc.apply(EngineSettings(fontFace = PT_SANS))
+            doc.apply(EngineSettings(fontFace = PT_SERIF))
+            assertEquals("the selected bundled face is drawn", PT_SERIF, doc.drawnFace)
             assertNotEquals("one face replaced by another on the open book: $ourFace", ourFace, hash(doc))
             assertNotEquals("and the book's own face was not that: $bookFace", bookFace, ourFace)
         }
@@ -231,7 +232,7 @@ $font
 
     private companion object {
         const val LITERATA = "Literata"
-        const val PT_SANS = "PT Sans"
+        const val PT_SERIF = "PT Serif"
         const val PARAGRAPHS = 40
         const val WIDTH = 600
         const val HEIGHT = 800
