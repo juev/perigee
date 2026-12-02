@@ -171,6 +171,9 @@
     <string name="tab_contents">Оглавление</string>
     <string name="tab_bookmarks">Закладки</string>
     <string name="tab_quotes">Цитаты</string>
+    <string name="quote_export">Экспортировать цитаты</string>
+    <string name="quote_export_failed">Не удалось экспортировать цитаты</string>
+    <string name="quote_export_no_chapter">Без главы</string>
     <string name="empty_contents">В этой книге нет оглавления.</string>
     <string name="empty_bookmarks">Закладок пока нет. Коснитесь правого верхнего угла страницы, чтобы добавить.</string>
     <string name="empty_quotes">Цитат пока нет. Удерживайте слово и ведите пальцем, чтобы выделить текст.</string>

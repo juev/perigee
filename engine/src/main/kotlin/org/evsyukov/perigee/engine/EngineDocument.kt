@@ -82,6 +82,9 @@ class EngineDocument private constructor(
     /** Position of the top of a page, or null when there is no such page. */
     fun xpointerOfPage(page: Int): String? = NativeEngine.xpointerOfPage(checked(), page)
 
+    /** Indices of the positions that resolve, sorted in document order without moving the reader. */
+    fun positionOrder(xPointers: List<String>): IntArray = NativeEngine.positionOrder(checked(), xPointers.toTypedArray())
+
     /**
      * About how many characters a line holds: the width between the side margins of one page over the
      * average width of a character, measured in the regular font on the book's text from the page shown on.

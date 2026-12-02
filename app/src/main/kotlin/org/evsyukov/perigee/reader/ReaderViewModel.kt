@@ -622,6 +622,16 @@ class ReaderViewModel internal constructor(
 
     fun clearSelection() = _state.update { it.copy(selection = null, quoteTouch = null) }
 
+    internal suspend fun quoteExport(bookId: String): QuoteExport? = layout.withLock {
+        val current = _state.value
+        val book = current.book?.takeIf { it.id == bookId } ?: return@withLock null
+        val open = reader ?: return@withLock null
+        val anchors = (current.quotes.map(Quote::start) + current.bookmarks.map(Bookmark::xpointer)).distinct()
+        val order = open.read { it.positionOrder(anchors) }
+        val ranks = buildMap { order.forEachIndexed { rank, index -> put(anchors[index], rank) } }
+        QuoteExport(book.copy(progress = current.page?.progress ?: book.progress), current.quotes, current.bookmarks, ranks)
+    }
+
     /** When the passage of the font trial now shown came on the screen. */
     private var trialShownAt = 0L
 

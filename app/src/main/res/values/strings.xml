@@ -171,6 +171,9 @@
     <string name="tab_contents">Contents</string>
     <string name="tab_bookmarks">Bookmarks</string>
     <string name="tab_quotes">Quotes</string>
+    <string name="quote_export">Export quotes</string>
+    <string name="quote_export_failed">Could not export the quotes</string>
+    <string name="quote_export_no_chapter">No chapter</string>
     <string name="empty_contents">This book has no table of contents.</string>
     <string name="empty_bookmarks">No bookmarks yet. Touch the top right corner of a page to add one.</string>
     <string name="empty_quotes">No quotes yet. Hold a word and drag to select text.</string>

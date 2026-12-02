@@ -16,6 +16,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame
@@ -44,6 +45,18 @@ class BookReaderTest {
         } finally {
             reader.close()
         }
+    }
+
+    @Test
+    fun positionsSortInDocumentOrderWithoutMovingTheBook() = reading { reader ->
+        val place = reader.goToPage(4).xpointer
+        val sorted = reader.read { document ->
+            val early = checkNotNull(document.xpointerOfPage(2))
+            val late = checkNotNull(document.xpointerOfPage(7))
+            document.positionOrder(listOf(late, "/no-such-section", early, early, place))
+        }
+        assertArrayEquals(intArrayOf(2, 3, 4, 0), sorted)
+        assertEquals(place, reader.current().xpointer)
     }
 
     @Test
