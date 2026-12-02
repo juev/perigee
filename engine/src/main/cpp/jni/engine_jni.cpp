@@ -26,7 +26,7 @@
 #include "lvstsheet.h"
 #include "lvtinydom.h"
 
-#include "face_size.h"
+#include "font_metrics.h"
 #include "owner_css.h"
 #include "page_reading_blocks.h"
 #include "read_aloud_span.h"
@@ -383,28 +383,23 @@ static int kerningFor(const std::string& language, bool ligatures) {
 // The stylesheet each view was last given, to tell a change of it.
 static std::unordered_map<LVDocView*, lString8> gStylesheets;
 
-// What each view's size is worked out from, to work it out again once the styles of the book name the
-// face its text is drawn in: the stylesheet without the size rule and the owner's CSS, which comes after
-// that rule, the reader's size, weight and face, and the size last applied.
-struct Sizing {
+// What each view was given: the stylesheet without the owner's layer, its size and the font-file revision.
+struct Stylesheet {
     lString8 base;
     lString8 owner;
     int fontSize = 0;
-    int fontWeight = 0;
-    lString8 face;
-    perigee::FaceSize applied{0, lString8(), lString8()};
     unsigned fontRevision = 0;
 };
-static std::unordered_map<LVDocView*, Sizing> gSizings;
+static std::unordered_map<LVDocView*, Stylesheet> gStyles;
 
-// Sets [view] at [size], with its rule after the stylesheet of [sizing]; true when the size changed.
-// A new stylesheet has every node of the book styled again: not set for a stylesheet that is the same.
-static bool applySize(LVDocView* view, Sizing& sizing, const perigee::FaceSize& size) {
-    const bool changed = size.em != sizing.applied.em || size.css != sizing.applied.css;
-    // The same em is not set again: a property set is a request to lay the book out on the next render.
-    if (size.em != sizing.applied.em) view->setFontSize(size.em);
-    sizing.applied = size;
-    const lString8 css = perigee::composeStylesheet(sizing.base, size.css, sizing.owner);
+// Sets [view] at [size] and composes its stylesheet; true when the size changed. A new stylesheet has every
+// node of the book styled again: not set for a stylesheet that is the same.
+static bool applyStylesheet(LVDocView* view, Stylesheet& styles, int size) {
+    const bool changed = size != styles.fontSize;
+    // The same size is not set again: a property set is a request to lay the book out on the next render.
+    if (changed) view->setFontSize(size);
+    styles.fontSize = size;
+    const lString8 css = perigee::composeStylesheet(styles.base, lString8(), styles.owner);
     lString8& applied = gStylesheets[view];
     if (css != applied) {
         view->setStyleSheet(css, false);
@@ -541,28 +536,19 @@ Java_org_evsyukov_perigee_engine_NativeEngine_applySettings(
     lString8 base;
     LVLoadStylesheetFile(Utf8ToUnicode(toStd(env, cssFile).c_str()), base);
     base << "\r\n" << lString8(toStd(env, extraCss).c_str());
-    const lString8 face(toStd(env, fontFace).c_str());
-    Sizing& sizing = gSizings[view];
-    const bool fontsChanged = sizing.fontRevision != fontFilesRevision;
-    // The size is the one of the face the book's text is drawn in. An open book keeps the styles of the last
-    // settings until it is laid out again: a book drawn then in the face the reader picked is drawn in the one
-    // picked now, a book drawn in a face of its own keeps that face.
-    ldomDocument* doc = view->getDocument();
-    const bool readersFace = !doc || fontsChanged || perigee::drawnFace(doc).face == sizing.face;
-    sizing = Sizing{base, lString8(toStd(env, ownerCss).c_str()), fontSize, fontWeight, face, sizing.applied, fontFilesRevision};
-    applySize(view, sizing, perigee::sizeOfDrawnFace(readersFace ? nullptr : doc, face, fontSize, fontWeight));
+    Stylesheet& styles = gStyles[view];
+    const bool fontsChanged = styles.fontRevision != fontFilesRevision;
+    styles = Stylesheet{base, lString8(toStd(env, ownerCss).c_str()), styles.fontSize, fontFilesRevision};
+    applyStylesheet(view, styles, fontSize);
     // A new page size comes with the settings, as on a rotation: the book is laid out once, at that size.
     if (width > 0 && height > 0) view->Resize(width, height);
 
     if (loaded) {
         if (fontsChanged) {
-            doc->forceReinitStyles();
+            view->getDocument()->forceReinitStyles();
             view->requestRender();
         }
         view->Render();
-        // The guess fails when the settings change the face drawn: the override turned on or off. The size is put
-        // right then, at the cost of a second layout.
-        if (applySize(view, sizing, perigee::sizeOfDrawnFace(doc, face, fontSize, fontWeight))) view->Render();
         if (!position.isNull()) view->goToBookmark(position);
         traceStage(env, Stage::ApplyLaidOut);
     }
@@ -587,20 +573,13 @@ Java_org_evsyukov_perigee_engine_NativeEngine_load(JNIEnv* env, jobject, jlong h
     if (!language.empty()) props->setString(PROP_TEXTLANG_MAIN_LANG, hyphenationLanguage(UnicodeToUtf8(language).c_str()).c_str());
     props->setInt(PROP_FONT_KERNING, kerningFor(UnicodeToUtf8(language).c_str(), gLigatures[view]));
     view->propsApply(props);
-    // Loaded, the book's elements have their styles and fonts, and name the face its text is drawn in: the
-    // size is worked out for that face before the one layout.
-    auto sizing = gSizings.find(view);
-    const bool sized = sizing != gSizings.end();
-    auto resize = [view, &sizing] {
-        Sizing& s = sizing->second;
-        return applySize(view, s, perigee::sizeOfDrawnFace(view->getDocument(), s.face, s.fontSize, s.fontWeight));
-    };
-    if (sized) resize();
     view->Render();
-    // A book read back from the cache comes with the styles of the layout kept there, which other settings
-    // may have made: the face is read again from the styles of the layout just made.
-    if (sized && resize()) view->Render();
     return JNI_TRUE;
+}
+
+JNIEXPORT jint JNICALL
+Java_org_evsyukov_perigee_engine_NativeEngine_fontSize(JNIEnv*, jobject, jlong handle) {
+    return viewOf(handle)->getFontSize();
 }
 
 JNIEXPORT jint JNICALL
@@ -616,7 +595,7 @@ Java_org_evsyukov_perigee_engine_NativeEngine_hintingMode(JNIEnv*, jobject) {
 
 JNIEXPORT jstring JNICALL
 Java_org_evsyukov_perigee_engine_NativeEngine_drawnFace(JNIEnv* env, jobject, jlong handle) {
-    // The face the size is worked out for, read from the styles of the last layout. A book may name its fonts
+    // The face the book's text is drawn in, read from the styles of the last layout. A book may name its fonts
     // in any script, so the name goes through toJava rather than as modified UTF-8.
     return toJava(env, Utf8ToUnicode(perigee::drawnFace(viewOf(handle)->getDocument()).face));
 }
@@ -635,7 +614,7 @@ Java_org_evsyukov_perigee_engine_NativeEngine_close(JNIEnv*, jobject, jlong hand
         view->close();
     }
     gStylesheets.erase(view);
-    gSizings.erase(view);
+    gStyles.erase(view);
     gPalettes.erase(view);
     gBoldWordStarts.erase(view);
     gLigatures.erase(view);

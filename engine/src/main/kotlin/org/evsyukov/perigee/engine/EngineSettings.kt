@@ -41,11 +41,11 @@ enum class HintingMode(val engine: Int) {
  */
 data class EngineSettings(
     val fontFace: String = DEFAULT_FONT_FACE,
-    /** The size of Roboto: any other face is drawn with Roboto's x-height and line height at this size. */
+    /** The nominal em of the selected face; its own x-height, widths and line metrics are kept. */
     val fontSize: Int = 28,
     /** CSS weight of regular text: 400 is the font as designed, bold text gets heavier with it. */
     val fontWeight: Int = 400,
-    /** Of Roboto's line height at [fontSize], in every face; a book that sets a line height keeps it. */
+    /** Of the face's natural line height at [fontSize], or of the line height the book sets. */
     val lineSpacingPercent: Int = 100,
     val marginHorizontal: Int = 24,
     val marginTop: Int = 24,

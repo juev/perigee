@@ -39,6 +39,9 @@ internal object NativeEngine {
     /** Text and page colours of the pages drawn from now on; the book is not laid out again. */
     external fun setColors(handle: Long, textColor: Int, backgroundColor: Int)
 
+    /** The em the view draws regular text at, in pixels. */
+    external fun fontSize(handle: Long): Int
+
     /** [ownerCss] is the CSS the owner wrote, as written; the engine applies it after everything else (issue #150). */
     external fun applySettings(
         handle: Long, cssFile: String, extraCss: String, ownerCss: String, fontFace: String, fontSize: Int, fontWeight: Int,

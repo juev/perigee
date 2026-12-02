@@ -120,12 +120,15 @@ class EngineDocument private constructor(
         this.colors = settings.colors
     }
 
+    /** The em the view draws regular text at, in pixels. */
+    internal val engineFontSize: Int get() = NativeEngine.fontSize(checked())
+
     /** Whether the book's text is shaped in full, ligatures and all, as its script needs. */
     internal val fullShaping: Boolean get() = NativeEngine.kerningMode(checked()) == 3
 
     /**
-     * The face the book's own text is drawn in, the one its size is worked out for (`face_size.h`): a font the
-     * book carries is named by its `@font-face` family. Empty before a book is laid out.
+     * The face the book's own text is drawn in (`font_metrics.h`): a font the book carries is named by its
+     * `@font-face` family. Empty before a book is laid out.
      */
     internal val drawnFace: String get() = NativeEngine.drawnFace(checked())
 

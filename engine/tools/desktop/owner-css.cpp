@@ -36,7 +36,7 @@
 #include "lvstsheet.h"
 #include "lvtinydom.h"
 
-#include "../../src/main/cpp/jni/face_size.h"
+#include "../../src/main/cpp/jni/font_metrics.h"
 #include "../../src/main/cpp/jni/owner_css.h"
 
 extern char** environ;
@@ -291,15 +291,11 @@ public:
         view->setVisiblePageCount(1, false);
         lString8 base = formatCss;
         base << "\r\n" << appCss().c_str();
-        ldomDocument* doc = view->getDocument();
-        const bool readersFace = !doc || perigee::drawnFace(doc).face == face_;
         base_ = base;
         owner_ = lString8(owner.c_str());
-        face_ = lString8(FACE);
-        applySize(perigee::sizeOfDrawnFace(readersFace ? nullptr : doc, face_, FONT_SIZE, WEIGHT));
+        applySize(FONT_SIZE);
         if (loaded) {
             view->Render();
-            if (applySize(perigee::sizeOfDrawnFace(doc, face_, FONT_SIZE, WEIGHT))) view->Render();
             if (!position.isNull()) view->goToBookmark(position);
         }
     }
@@ -307,9 +303,7 @@ public:
     // NativeEngine.load.
     bool load(const std::string& path) {
         if (!view->LoadDocument(path.c_str(), false) || !view->getDocument()) return false;
-        if (!face_.empty()) applySize(perigee::sizeOfDrawnFace(view->getDocument(), face_, FONT_SIZE, WEIGHT));
         view->Render();
-        if (!face_.empty() && applySize(perigee::sizeOfDrawnFace(view->getDocument(), face_, FONT_SIZE, WEIGHT))) view->Render();
         return true;
     }
 
@@ -319,18 +313,16 @@ public:
         return out;
     }
 
-    std::string sizeCss() const { return applied_.css.c_str(); }
-
 private:
-    lString8 base_, owner_, face_;
-    perigee::FaceSize applied_{0, lString8(), lString8()};
+    lString8 base_, owner_;
+    int appliedSize_ = -1;
 
-    // applySize of engine_jni.cpp.
-    bool applySize(const perigee::FaceSize& size) {
-        const bool changed = size.em != applied_.em || size.css != applied_.css;
-        if (size.em != applied_.em) view->setFontSize(size.em);
-        applied_ = size;
-        const lString8 css = perigee::composeStylesheet(base_, size.css, owner_);
+    // applyStylesheet of engine_jni.cpp.
+    bool applySize(int size) {
+        const bool changed = size != appliedSize_;
+        if (changed) view->setFontSize(size);
+        appliedSize_ = size;
+        const lString8 css = perigee::composeStylesheet(base_, lString8(), owner_);
         if (lastStylesheet != css.c_str()) {
             view->setStyleSheet(css, false);
             lastStylesheet = css.c_str();
@@ -552,7 +544,7 @@ bool ownerSets(const std::string& key) {
     const std::string id = key.substr(0, key.find(' '));
     const std::string prop = key.substr(key.find(' ') + 1);
     if (prop == "line-height" && id != "p_lh") return true;  // the owner's body rule, inherited
-    // The owner's face for paragraphs is the face the book is drawn in, and face_size.h sets the em for it.
+    // The owner's face for paragraphs may also change their size relative to the book.
     if (prop == "font-size") return true;
     if (id.find("::") != std::string::npos || prop == "first-letter" || prop == "first-line") return true;
     static const std::set<std::string> onP{"text-indent", "margin-bottom", "text-align", "font-family", "face", "margin-left", "margin-right"};
@@ -575,7 +567,6 @@ void matrix() {
     // Without the owner's CSS the app's settings still hold, so the rows above test the owner's rules.
     check(at(none, "p_plain text-indent") == "1.19531em", "without owner CSS the app's indent: " + at(none, "p_plain text-indent"));
     check(at(none, "p_fn margin-bottom") == "0px", "without owner CSS the notes' spacing: " + at(none, "p_fn margin-bottom"));
-    check(!same(at(none, "wrap line-height"), "1.6num"), "without owner CSS the size rule's line height: " + at(none, "wrap line-height"));
     check(at(none, "p_fl first-letter") == "no", "without owner CSS the book hides the first letter");
     int kept = 0, changed = 0;
     for (const auto& kv : none) {
@@ -589,19 +580,16 @@ void matrix() {
     check(changed == 0 && kept > 100, "every property the owner does not set keeps its value: " + std::to_string(kept) + " kept");
 }
 
-// The stylesheet text: no marker without owner CSS, and the owner's text after the size rule unchanged.
+// The stylesheet text: no marker without owner CSS, and the owner's text after the app's rules unchanged.
 void composition() {
-    const lString8 base("BASE"), size("body { line-height: 1.2; }\r\n");
-    check(perigee::composeStylesheet(base, size, lString8()) == "BASE\r\nbody { line-height: 1.2; }\r\n",
+    const lString8 base("BASE"), extra("APP\r\n");
+    check(perigee::composeStylesheet(base, extra, lString8()) == "BASE\r\nAPP\r\n",
           "no owner CSS: the stylesheet of before, no marker");
     const lString8 owner(OWNER);
-    const lString8 composed = perigee::composeStylesheet(base, size, owner);
+    const lString8 composed = perigee::composeStylesheet(base, extra, owner);
     const int at = composed.pos(perigee::OWNER_CSS_MARKER);
-    check(at > composed.pos("line-height"), "the marker comes after the size rule");
+    check(at > composed.pos("APP"), "the marker comes after the app's rules");
     check(composed.substr(at + (int)std::strlen(perigee::OWNER_CSS_MARKER)) == owner, "the owner's text follows it byte for byte");
-    Engine e;
-    e.apply(OWNER);
-    check(!e.sizeCss().empty(), "the reader's face gets a size rule to come before the owner's CSS: " + e.sizeCss());
 }
 
 // An open book: each change keeps the place and shows what a fresh opening at that place shows.

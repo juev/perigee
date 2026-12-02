@@ -2,7 +2,6 @@ package org.evsyukov.perigee.engine
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.Color
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
@@ -10,27 +9,19 @@ import java.nio.ByteBuffer
 import java.util.zip.CRC32
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
-import kotlin.math.abs
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * The size is worked out for the face the book's text is drawn in (issue #126).
- *
- * The reader's number is the size of Roboto's letters, and every face is set at the em that gives it
- * Roboto's x-height (`FaceSizeTest`). That em used to be worked out for the face the reader picked,
- * also when the override is off and the book's text is drawn in a face of its own: the pick then
- * moved the letters and the lines of a page whose face did not change. Measured as `FaceSizeTest`
- * measures, on a book of nothing but the letter x, and compared by the page drawn, as
- * `FaceOverBookCssTest` compares it.
+ * A book drawn in a face of its own is not changed by the face picked in the settings, and the face a
+ * book carries is drawn in every pick. Compared by the page drawn, as `FaceOverBookCssTest` compares it.
  *
  * The face a book carries is PT Serif from the test assets (OFL, `assets/fonts/OFL.txt`) under a
  * family name only that book has, so the font manager reaches it only through the document.
  */
 @RunWith(AndroidJUnit4::class)
-class FontSizeOfDrawnFaceTest {
+class BookFaceTest {
     private val context: Context = InstrumentationRegistry.getInstrumentation().targetContext
     private val dir: File = File(context.cacheDir, "books").apply { mkdirs() }
 
@@ -50,20 +41,9 @@ body { font-family: "$CARRIED_FAMILY", serif; }""",
     }
 
     @Test
-    fun theFacePickedDecidesNothingAboutABookDrawnInItsOwn() {
-        val ink = PICKS.associateWith { measure(named, it, override = false) }
-        val letters = ink.mapValues { it.value.letters }
-        val lines = ink.mapValues { it.value.lines }
-        assertTrue("x-height within a pixel: $letters", letters.values.max() - letters.values.min() <= 1)
-        assertTrue("line distance within a pixel: $lines", lines.values.max() - lines.values.min() <= 1)
-    }
-
-    @Test
-    fun theFaceABookNamesIsDrawnAtTheReadersSize() {
-        val own = measure(named, "Literata", override = false)
-        val roboto = measure(named, "Roboto", override = true)
-        assertTrue("x-height ${own.letters} px against Roboto's ${roboto.letters} px", abs(own.letters - roboto.letters) <= 1)
-        assertTrue("line distance ${own.lines} px against Roboto's ${roboto.lines} px", abs(own.lines - roboto.lines) <= 1)
+    fun theFacePickedChangesNothingForABookDrawnInItsOwn() {
+        val pages = PICKS.associateWith { page(named, it) }
+        assertEquals("the page with the book's face is the same for every pick: $pages", 1, pages.values.toSet().size)
     }
 
     @Test
@@ -84,30 +64,6 @@ body { font-family: "$CARRIED_FAMILY", serif; }""",
         doc.apply(EngineSettings(fontFace = "Roboto", fontSize = SIZE, overrideBookFont = false))
         assertEquals("the page after Roboto is picked on the open book", before, hash(doc))
     }
-
-    /** The height of a line of x and the distance from one line to the next, the commonest of each on the page. */
-    private class Ink(val letters: Int, val lines: Int)
-
-    private fun measure(book: File, face: String, override: Boolean): Ink {
-        val settings = EngineSettings(
-            fontFace = face,
-            fontSize = SIZE,
-            textAlign = TextAlign.Left,
-            hyphenation = false,
-            overrideBookFont = override,
-        )
-        val page = EngineDocument.open(context, book, WIDTH, HEIGHT, settings, RENDER_DPI).use { doc ->
-            Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888).also(doc::renderPage)
-        }
-        val pixels = IntArray(WIDTH * HEIGHT).also { page.getPixels(it, 0, WIDTH, 0, 0, WIDTH, HEIGHT) }
-        val inked = (0 until HEIGHT).map { y -> (0 until WIDTH).any { x -> Color.green(pixels[y * WIDTH + x]) < 128 } }
-        val starts = (0 until HEIGHT).filter { inked[it] && (it == 0 || !inked[it - 1]) }
-        val ends = (0 until HEIGHT).filter { inked[it] && (it == HEIGHT - 1 || !inked[it + 1]) }
-        val bands = starts.zip(ends) { start, end -> end - start + 1 }
-        return Ink(commonest(bands), commonest(starts.zipWithNext { a, b -> b - a }))
-    }
-
-    private fun commonest(values: List<Int>): Int = values.groupingBy { it }.eachCount().maxBy { it.value }.key
 
     /** [face] picked with the override off: the book keeps a face of its own. */
     private fun ownFace(face: String) = EngineSettings(fontFace = face, fontSize = SIZE, overrideBookFont = false)
@@ -191,7 +147,7 @@ $font
         /** The family the book declares its font under; the file itself names PT Serif, which the app ships too. */
         const val CARRIED_FAMILY = "Book Serif"
 
-        // As in FaceSizeTest: 18 dp on the owner's 560 dpi phone, whose render DPI is 336.
+        // As in FaceMetricsTest: 18 dp on the owner's 560 dpi phone, whose render DPI is 336.
         const val SIZE = 63
         const val RENDER_DPI = 336
         const val WIDTH = 1080
