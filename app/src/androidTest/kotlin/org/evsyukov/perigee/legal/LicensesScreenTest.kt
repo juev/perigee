@@ -2,7 +2,9 @@ package org.evsyukov.perigee.legal
 
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -11,6 +13,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.evsyukov.perigee.R
 import org.junit.Assert.assertEquals
@@ -39,8 +42,12 @@ class LicensesScreenTest {
     private fun scrollTo(text: String) =
         rule.onNodeWithTag("legal-text").performScrollToNode(hasText(text, substring = true))
 
-    /** A component is named in the notice too: its row is the text that is its name and nothing else. */
-    private fun scrollToRow(name: String) = rule.onNodeWithTag("legal-text").performScrollToNode(hasText(name))
+    private fun openRow(name: String) {
+        val row = hasText(name) and hasClickAction()
+        rule.onNodeWithTag("legal-text").performScrollToNode(row)
+        // A lazy item at the viewport edge can have its touch center behind the system or app bar.
+        rule.onNode(row).performSemanticsAction(SemanticsActions.OnClick)
+    }
 
     @Test
     fun noticeSaysWhatTheAppIsUnderAndWhereItsSourceIs() {
@@ -57,8 +64,7 @@ class LicensesScreenTest {
         show()
         waitForText("Perigee, an e-book reader for Android", substring = true)
 
-        scrollToRow(string(R.string.licenses_gpl))
-        rule.onNodeWithText(string(R.string.licenses_gpl)).performClick()
+        openRow(string(R.string.licenses_gpl))
         waitForText("GNU GENERAL PUBLIC LICENSE", substring = true)
         scrollTo("Version 3, 29 June 2007")
 
@@ -66,8 +72,7 @@ class LicensesScreenTest {
         waitForText("Perigee, an e-book reader for Android", substring = true)
         assertFalse("the way back from a license leads to the list", closed)
 
-        scrollToRow("FreeType")
-        rule.onNodeWithText("FreeType").performClick()
+        openRow("FreeType")
         waitForText("The FreeType Project LICENSE", substring = true)
         rule.onNodeWithText("FreeType").assertIsDisplayed()
 
@@ -82,9 +87,9 @@ class LicensesScreenTest {
         val licenses = componentLicenses(activity)
         assertEquals(
             listOf(
-                "antiword", "Apache-2.0", "chmlib", "Comfortaa", "FreeType", "FriBidi", "HarfBuzz", "libjpeg-turbo", "libpng",
-                "libunibreak", "libwebp", "Literata", "Merriweather", "Noto Serif", "PT Sans", "PT Serif", "Roboto", "utf8proc",
-                "xxHash", "Zstandard",
+                "Alice", "antiword", "Apache-2.0", "chmlib", "Comfortaa", "FreeType", "FriBidi", "HarfBuzz", "libjpeg-turbo",
+                "libpng", "libunibreak", "libwebp", "Literata", "Merriweather", "Noto Serif", "PT Sans", "PT Serif",
+                "Roboto Condensed", "Roboto Mono", "Roboto Slab", "Roboto", "utf8proc", "xxHash", "Zstandard",
             ),
             licenses.map { it.name },
         )

@@ -76,6 +76,7 @@ import org.evsyukov.perigee.data.ReadAloudEngine
 import org.evsyukov.perigee.data.ReaderPreferences
 import org.evsyukov.perigee.data.ReaderPrefs
 import org.evsyukov.perigee.data.ReadingStatus
+import org.evsyukov.perigee.data.SchemeMode
 import org.evsyukov.perigee.data.TapScheme
 import org.evsyukov.perigee.engine.ReadingBlock
 import org.evsyukov.perigee.library.ImmersiveNoticeSeen
@@ -949,8 +950,8 @@ class ReaderScreenTest {
     fun aDarkRoomTurnsThePageDarkUntilTheReaderChoosesByHand() {
         show()
         waitForBook()
-        model().updatePrefs { it.copy(schemeByLight = true) }
-        rule.waitUntil(TIMEOUT) { model().prefs.value.schemeByLight }
+        model().updatePrefs { it.copy(schemeMode = SchemeMode.Light) }
+        rule.waitUntil(TIMEOUT) { model().prefs.value.schemeMode == SchemeMode.Light }
         model().onLight(2f)
         waitFor("the room is dark: the page goes dark after the level holds") { model().prefs.value.colorScheme == ColorScheme.Night }
         // The page is redrawn in the new colours; touches made meanwhile are dropped.
@@ -962,6 +963,29 @@ class ReaderScreenTest {
         waitFor("the scheme is Day by hand") { model().prefs.value.colorScheme == ColorScheme.Day }
         model().onLight(1f)
         Thread.sleep(LightSensorSwitch.HOLD_MILLIS + 1_000)
+        assertEquals(ColorScheme.Day, model().prefs.value.colorScheme)
+    }
+
+    @Test
+    fun theNightScheduleRepaintsTheCurrentPageUntilTheReaderChoosesByHand() {
+        show()
+        waitForBook()
+        tapPage(0.9f, 0.5f)
+        waitFor("the next page is shown") { shownPage() == 1 }
+        val before = model().state.value.page!!.xpointer
+        val hour = LocalTime.now().hour
+        model().updatePrefs {
+            it.copy(schemeMode = SchemeMode.Schedule, nightFromMinute = ((hour + 23) % 24) * 60, nightToMinute = ((hour + 2) % 24) * 60)
+        }
+        val night = 0xFF000000.toInt() or ReaderViewModel.colorsOf(ColorScheme.Night).background
+        waitFor("the schedule paints the page dark") { model().state.value.page?.bitmap?.getPixel(2, 2) == night }
+        assertEquals(1, shownPage())
+        assertEquals(before, model().state.value.page!!.xpointer)
+        waitForBook()
+        tapPage(0.05f, 0.03f)
+        waitFor("the manual choice returns to Day") { model().prefs.value.colorScheme == ColorScheme.Day }
+        model().onClock(currentMinuteOfDay())
+        rule.waitForIdle()
         assertEquals(ColorScheme.Day, model().prefs.value.colorScheme)
     }
 
@@ -1199,7 +1223,7 @@ class ReaderScreenTest {
         rule.onNodeWithTag("reading-setup-font-size-more").performScrollTo().performClick()
         waitFor("the book shows a larger preview") {
             model().prefs.value.fontSize == initial.fontSize + 1 && model().state.value.let {
-                !it.busy && (it.page?.pageCount ?: 0) > before.pageCount
+                !it.busy && it.page?.bitmap?.sameAs(before.bitmap) == false
             }
         }
         assertEquals("preview does not write settings", initial, runBlocking { preferences.prefs.first() })
@@ -1359,16 +1383,16 @@ class ReaderScreenTest {
         val pagesBefore = model().state.value.page!!.pageCount
         openMenu()
         rule.onNodeWithContentDescription(string(R.string.action_settings)).performClick()
-        rule.onNodeWithTag("font-size").assertTextEquals(ReaderPrefs().fontSize.toString())
+        rule.onNodeWithTag("font-size").performScrollTo().assertTextEquals(ReaderPrefs().fontSize.toString())
         val charsBefore = model().state.value.charsPerLine!!
-        rule.onNodeWithTag("chars-per-line").assertTextEquals(string(R.string.chars_per_line, charsBefore))
-        repeat(4) { rule.onNodeWithTag("font-size-more").performClick() }
+        rule.onNodeWithTag("chars-per-line").performScrollTo().assertTextEquals(string(R.string.chars_per_line, charsBefore))
+        repeat(4) { rule.onNodeWithTag("font-size-more").performScrollTo().performClick() }
 
         // Each press is stored first and shown when the stored value comes back.
         rule.waitUntil(TIMEOUT) { model().prefs.value.fontSize == ReaderPrefs().fontSize + 4 }
-        rule.onNodeWithTag("font-size").assertTextEquals((ReaderPrefs().fontSize + 4).toString())
+        rule.onNodeWithTag("font-size").performScrollTo().assertTextEquals((ReaderPrefs().fontSize + 4).toString())
         rule.waitUntil(TIMEOUT) { model().state.value.page!!.pageCount > pagesBefore && model().state.value.charsPerLine!! < charsBefore }
-        rule.onNodeWithTag("chars-per-line").assertTextEquals(string(R.string.chars_per_line, model().state.value.charsPerLine!!))
+        rule.onNodeWithTag("chars-per-line").performScrollTo().assertTextEquals(string(R.string.chars_per_line, model().state.value.charsPerLine!!))
         assertEquals("the setting is stored", ReaderPrefs().fontSize + 4, runBlocking { preferences.prefs.first() }.fontSize)
     }
 
@@ -1382,14 +1406,14 @@ class ReaderScreenTest {
         val read = model().state.value.page!!
         openMenu()
         rule.onNodeWithContentDescription(string(R.string.action_settings)).performClick()
-        rule.onNodeWithTag("font-size").assertTextEquals("40")
+        rule.onNodeWithTag("font-size").performScrollTo().assertTextEquals("40")
 
         var drawn = read
         for (size in 41..48) {
-            rule.onNodeWithTag("font-size-more").performClick()
+            rule.onNodeWithTag("font-size-more").performScrollTo().performClick()
             // Each press is stored first and shown when the stored value comes back; the book is laid out again.
             waitFor("size $size is in the model") { model().prefs.value.fontSize == size }
-            rule.onNodeWithTag("font-size").assertTextEquals(size.toString())
+            rule.onNodeWithTag("font-size").performScrollTo().assertTextEquals(size.toString())
             assertEquals("size $size is stored", size, runBlocking { preferences.prefs.first() }.fontSize)
             val before = drawn
             waitFor("the page is drawn anew at $size") {
@@ -1400,14 +1424,14 @@ class ReaderScreenTest {
         }
 
         // 48 is the largest size: one more press changes nothing.
-        rule.onNodeWithTag("font-size-more").performClick()
+        rule.onNodeWithTag("font-size-more").performScrollTo().performClick()
         rule.waitForIdle()
         assertEquals(48, model().prefs.value.fontSize)
         assertEquals(48, runBlocking { preferences.prefs.first() }.fontSize)
-        rule.onNodeWithTag("font-size").assertTextEquals("48")
+        rule.onNodeWithTag("font-size").performScrollTo().assertTextEquals("48")
 
         // Back at 40 the page read before is shown again, as it was drawn.
-        repeat(8) { rule.onNodeWithTag("font-size-less").performClick() }
+        repeat(8) { rule.onNodeWithTag("font-size-less").performScrollTo().performClick() }
         waitFor("the page read is shown again at 40") {
             model().prefs.value.fontSize == 40 && model().state.value.let { !it.busy && it.page?.xpointer == read.xpointer }
         }

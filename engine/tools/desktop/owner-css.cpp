@@ -6,7 +6,7 @@
 //
 //   owner-css --data DIR --fonts DIR --books DIR --scratch DIR [--legacy-cache DIR]
 //
-// --data holds epub.css, --fonts Roboto-Variable.ttf, PTSerif-Regular.ttf and Literata-Variable.ttf, --books
+// --data holds epub.css, --fonts holds the desktop Roboto fixture and links to the bundled PT Serif and Literata, --books
 // the output of owner-css-books.py. --scratch is emptied and takes the layout cache. --legacy-cache is a cache
 // directory an engine without patches/0003 wrote for large.epub with the owner's @font-face (owner-css.sh
 // writes one with LEGACY_BUILD); without it that check is left out.

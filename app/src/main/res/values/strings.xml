@@ -110,7 +110,12 @@
     <string name="scheme_day">Day</string>
     <string name="scheme_night">Night</string>
     <string name="scheme_oled">OLED</string>
-    <string name="setting_scheme_by_light">Scheme by the light around</string>
+    <string name="setting_scheme_mode">Day and night</string>
+    <string name="scheme_mode_manual">Manual</string>
+    <string name="scheme_mode_light">By ambient light</string>
+    <string name="scheme_mode_schedule">On a schedule</string>
+    <string name="setting_night_from">Night starts</string>
+    <string name="setting_night_to">Night ends</string>
     <string name="scheme_sepia">Sepia</string>
     <string name="setting_font">Font</string>
     <string name="font_trial_open">Which font do I read fastest?</string>

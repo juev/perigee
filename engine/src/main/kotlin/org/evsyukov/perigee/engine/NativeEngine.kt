@@ -23,6 +23,8 @@ internal object NativeEngine {
     /** Files the engine cannot read are skipped. */
     external fun registerFonts(fontFiles: Array<String>)
 
+    external fun changeFontFiles(removed: Array<String>, added: Array<String>, active: Array<String>): Array<String>
+
     external fun fontFaces(): Array<String>
 
     /** Families to take a glyph from when the font of the text has none, separated by '|', in order. */

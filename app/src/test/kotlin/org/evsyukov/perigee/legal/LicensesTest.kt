@@ -41,10 +41,12 @@ class LicensesTest {
     @Test
     fun everyFontThatComesWithTheAppHasItsLicenseAndIsNamedInTheNotice() {
         val files = File(root, "engine/src/main/assets/crengine/fonts").list().orEmpty().filter { it.endsWith(".ttf") }
-        assertTrue("the fonts were found", files.size >= 8)
+        assertEquals(listOf(
+            "Literata-Italic-Variable.ttf", "Literata-Variable.ttf", "PTSerif-Bold.ttf", "PTSerif-BoldItalic.ttf",
+            "PTSerif-Italic.ttf", "PTSerif-Regular.ttf",
+        ), files.sorted())
         val families = mapOf(
-            "Comfortaa" to "Comfortaa", "DroidSerif" to "Droid Serif", "Literata" to "Literata", "Merriweather" to "Merriweather",
-            "NotoSerif" to "Noto Serif", "PTSans" to "PT Sans", "PTSerif" to "PT Serif", "Roboto" to "Roboto",
+            "Literata" to "Literata", "PTSerif" to "PT Serif",
         )
         val notice = File(root, "NOTICE").readText()
         for (file in files) {

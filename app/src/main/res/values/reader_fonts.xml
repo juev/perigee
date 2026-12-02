@@ -1,0 +1,11 @@
+<resources>
+    <string name="font_folder_choose">Choose font folder</string>
+    <string name="font_folder_refresh">Refresh fonts</string>
+    <string name="font_folder_clear">Remove folder</string>
+    <string name="font_download">Download</string>
+    <string name="font_download_family">Download %1$s</string>
+    <string name="font_working">Loading fonts…</string>
+    <string name="font_folder_failed">Cannot read the font folder.</string>
+    <string name="font_download_failed">Could not download the font. Try again.</string>
+    <string name="font_missing">%1$s is unavailable. Reading in %2$s.</string>
+</resources>

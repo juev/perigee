@@ -63,9 +63,16 @@ This software is based in part on the work of the Independent JPEG Group.
 libwebp 1.6.0
 The BSD 3-Clause license.
 
-FONTS THAT COME WITH THE APP
+READING FONTS
 
-Each is shipped as its authors publish it, unchanged; only the files are renamed.
+Literata and PT Serif are bundled. The catalog offers Alice, Comfortaa, Droid Serif,
+Merriweather, PT Sans, Roboto Condensed, Roboto Mono and Roboto Slab as downloads.
+Font files retain the bytes published by their authors.
+
+Alice 2.003
+https://github.com/google/fonts, ofl/alice, commit 1d0e46c
+Copyright 2011 The Alice Project Authors (https://github.com/cyrealtype/Alice).
+SIL Open Font License 1.1.
 
 Comfortaa 3.105
 https://github.com/google/fonts, ofl/comfortaa, commit 1d0e46c
@@ -87,11 +94,6 @@ https://github.com/SorkinType/Merriweather, fonts/variable, commit 4481226
 Copyright 2016 The Merriweather Project Authors, with Reserved Font Name "Merriweather". Merriweather is a trademark of Sorkin Type Co.
 SIL Open Font License 1.1.
 
-Noto Serif 2.015, italic 2.013
-https://github.com/google/fonts, ofl/notoserif, commit 1d0e46c
-Copyright 2022 The Noto Project Authors
-SIL Open Font License 1.1.
-
 PT Sans 2.003W
 https://github.com/google/fonts, ofl/ptsans, commit 1d0e46c
 Copyright (c) 2010 ParaType Ltd., with Reserved Font Names "PT Sans" and "ParaType".
@@ -102,7 +104,22 @@ https://github.com/google/fonts, ofl/ptserif, commit 1d0e46c
 Copyright (c) 2010 ParaType Ltd., with Reserved Font Names "PT Sans", "PT Serif" and "ParaType".
 SIL Open Font License 1.1.
 
-Roboto 3.015
+Roboto Condensed 3.008
+https://github.com/google/fonts, ofl/robotocondensed, commit 1d0e46c
+Copyright 2011 Google Inc.
+SIL Open Font License 1.1.
+
+Roboto Mono 3.001
+https://github.com/google/fonts, ofl/robotomono, commit 1d0e46c
+Copyright 2015 The Roboto Mono Project Authors.
+SIL Open Font License 1.1.
+
+Roboto Slab 2.002
+https://github.com/google/fonts, apache/robotoslab, commit 1d0e46c
+Copyright 2018 The Roboto Slab Project Authors.
+The Apache License, version 2.0.
+
+Roboto 3.015 (desktop test fixture)
 https://github.com/google/fonts, ofl/roboto, commit 1d0e46c
 Copyright 2011 The Roboto Project Authors
 SIL Open Font License 1.1.

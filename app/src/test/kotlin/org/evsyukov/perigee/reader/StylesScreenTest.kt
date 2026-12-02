@@ -1,9 +1,18 @@
 package org.evsyukov.perigee.reader
 
 import android.app.Application
+import android.app.Activity
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.net.Uri
 import android.view.View
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.result.ActivityResultRegistry
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.contract.ActivityResultContract
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.core.app.ActivityOptionsCompat
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -79,6 +88,64 @@ class StylesScreenTest {
         show("title { color: #333; }")
         compose.onNodeWithText("title { color: #333; }").assertIsDisplayed()
         compose.onNodeWithTag("styles-save").assertIsEnabled()
+    }
+
+    @Test
+    fun importingAFileAppliesItAndLeavesThePreviousVersionToTheSavePath() {
+        val file = File.createTempFile("import-style", ".css", context.cacheDir)
+        val css = "p {\r\n  color: #333;\r\n}\r\n"
+        file.writeText("\uFEFF" + css)
+        try {
+            val actions = showFilePicker(file, "p { margin: 0; }")
+            compose.onNodeWithTag("styles-more").performClick()
+            compose.onNodeWithText(context.getString(R.string.styles_import)).performClick()
+            compose.waitUntil(5_000) { saved.isNotEmpty() }
+            assertEquals(listOf(Intent.ACTION_OPEN_DOCUMENT), actions)
+            assertEquals(listOf(css), saved)
+            assertEquals(1, closed)
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
+    fun exportingAFileWritesTheActiveCssUtf8() {
+        val file = File.createTempFile("export-style", ".css", context.cacheDir)
+        file.writeText("a previous longer document to be replaced")
+        val css = "/* Русский */\r\np { margin: 0; }\r\n"
+        try {
+            val actions = showFilePicker(file, css)
+            compose.onNodeWithTag("styles-more").performClick()
+            compose.onNodeWithText(context.getString(R.string.styles_export)).performClick()
+            compose.waitUntil(5_000) { file.readBytes().contentEquals(css.toByteArray()) }
+            assertEquals(listOf(Intent.ACTION_CREATE_DOCUMENT), actions)
+            assertEquals(emptyList<String>(), saved)
+            assertEquals(0, closed)
+        } finally {
+            file.delete()
+        }
+    }
+
+    private fun showFilePicker(file: File, css: String): List<String> {
+        val actions = mutableListOf<String>()
+        val owner = object : ActivityResultRegistryOwner {
+            override val activityResultRegistry = object : ActivityResultRegistry() {
+                override fun <I, O> onLaunch(
+                    requestCode: Int, contract: ActivityResultContract<I, O>, input: I, options: ActivityOptionsCompat?,
+                ) {
+                    actions += checkNotNull(contract.createIntent(context, input).action)
+                    dispatchResult(requestCode, Activity.RESULT_OK, Intent().setData(Uri.fromFile(file)))
+                }
+            }
+        }
+        compose.setContent {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides owner) {
+                PerigeeTheme(dark = false) {
+                    StylesScreen(css, onSave = { saved += it }, onClose = { closed++ })
+                }
+            }
+        }
+        return actions
     }
 
     @Test

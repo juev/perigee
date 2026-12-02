@@ -53,6 +53,21 @@ class ReaderPreferencesTest {
             .newInstance(store)
 
     @Test
+    fun aPreviousLightSwitchMigratesAndTheScheduleSurvivesReopeningTheStore() = runBlocking<Unit> {
+        val old = store(file)
+        old.edit { it[booleanPreferencesKey("scheme_by_light")] = true }
+        val reader = preferences(old)
+        assertEquals(SchemeMode.Light, reader.prefs.first().schemeMode)
+        reader.update { it.copy(schemeMode = SchemeMode.Schedule, nightFromMinute = 20 * 60, nightToMinute = 6 * 60) }
+        assertEquals(false, old.data.first()[booleanPreferencesKey("scheme_by_light")])
+        jobs.removeAt(jobs.lastIndex).cancelAndJoin()
+        val reopened = preferences(store(file)).prefs.first()
+        assertEquals(SchemeMode.Schedule, reopened.schemeMode)
+        assertEquals(20 * 60, reopened.nightFromMinute)
+        assertEquals(6 * 60, reopened.nightToMinute)
+    }
+
+    @Test
     fun appearanceProfilesAndUndoSurviveStoreRecreation() = runBlocking<Unit> {
         val first = preferences(store(file))
         first.update { ReaderPrefs(fontSize = 32, fullSizeFootnotes = true, userCss = "p { color: red; }") }

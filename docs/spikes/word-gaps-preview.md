@@ -455,7 +455,7 @@ Not settled: the time on a phone, the 5.9 MB book, Night scheme images, and the 
 
 ```sh
 BUILD=/some/dir engine/tools/desktop/build.sh
-G=/some/dir/cmake/gaps F=engine/src/main/assets/crengine/fonts
+G=/some/dir/cmake/gaps F=engine/tools/desktop/fonts
 $G --book BOOK.fb2 --font Roboto=$F/Roboto-Variable.ttf --face Roboto --size-px 63 \
     --width-px 1384 --height-px 2800 --render-dpi 560 --hyphenation on \
     --cap-em 0.75 --png pgm --pages 121,171,291 --out cap075.csv

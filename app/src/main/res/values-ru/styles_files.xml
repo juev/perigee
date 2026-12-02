@@ -1,0 +1,5 @@
+<resources>
+    <string name="styles_import">Импортировать CSS</string>
+    <string name="styles_export">Экспортировать CSS</string>
+    <string name="styles_file_failed">Не удалось прочитать или сохранить файл CSS.</string>
+</resources>

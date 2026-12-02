@@ -19,7 +19,7 @@ object Engine {
     /** Where the fonts that come with the app lie, under the unpacked assets. */
     private const val FONT_DIR = "fonts"
 
-    /** The font that comes with the app and covers the most scripts. */
+    /** Prefer Android's Noto Serif for missing glyphs when the device supplies it. */
     internal const val FALLBACK_FACE = "Noto Serif"
 
     // The engine walks a book's markup by recursion. A badly made book nests
@@ -37,12 +37,30 @@ object Engine {
 
     private var dataDir: File? = null
     private val readingFaces = sortedSetOf<String>()
+    private var userFiles = emptySet<String>()
+    private var userFaces = emptyList<String>()
+    @Volatile
+    var fontFilesRevision: Int = 0
+        private set
 
     /** DOM version given to newly opened books. */
     val domVersion: Int get() = NativeEngine.domVersion()
 
-    /** Font families offered for reading: those that come with the app, the device's named families, the registered files. */
+    /** Families offered for reading, including downloaded and folder fonts. */
     suspend fun fontFaces(context: Context): List<String> = withContext(thread) { facesOnEngineThread(context) }
+
+    suspend fun useUserFontFiles(context: Context, files: List<File>): List<String> = withContext(thread) {
+        init(context)
+        val active = files.map { it.absolutePath }.toSet()
+        if (active != userFiles) {
+            userFaces = NativeEngine.changeFontFiles(
+                (userFiles - active).toTypedArray(), (active - userFiles).toTypedArray(), active.toTypedArray(),
+            ).toList()
+            userFiles = active
+            fontFilesRevision++
+        }
+        facesOnEngineThread(context)
+    }
 
     /**
      * Adds font files, such as the ones shipped with the app or picked by the
@@ -85,7 +103,7 @@ object Engine {
 
     internal fun facesOnEngineThread(context: Context): List<String> {
         init(context)
-        return readingFaces.toList()
+        return (readingFaces + userFaces).sorted()
     }
 
     @Synchronized
@@ -98,13 +116,15 @@ object Engine {
         // First, so that a family the device has as well is the app's: the same for every reader.
         addReadingFonts(File(dir, FONT_DIR).listFiles { f -> f.extension == "ttf" }.orEmpty().sortedBy { it.name })
         val system = SystemFonts.find()
-        addReadingFonts(system.reading)
-        // Registered but not offered: fonts of single scripts.
+        val core = (system.reading + system.scripts).filter(SystemFonts::isReadingFace)
+        addReadingFonts(core)
+        // The monospace faces used by book CSS and the script fallbacks stay out of the picker.
         val before = NativeEngine.fontFaces().toSet()
-        NativeEngine.registerFonts(system.scripts.map { it.path }.toTypedArray())
+        val fallback = (system.scripts + system.reading.filter(SystemFonts::isMonospace)).filterNot { it in core }
+        NativeEngine.registerFonts(fallback.map { it.path }.toTypedArray())
         val scripts = NativeEngine.fontFaces().filterNot { it in before }
-        // A glyph the font of the text lacks is taken from the app's widest font, then from the fonts of single scripts.
-        NativeEngine.setFallbackFontFaces((listOf(FALLBACK_FACE) + scripts).joinToString("|"))
+        val first = listOf(FALLBACK_FACE).filter { it in before }
+        NativeEngine.setFallbackFontFaces((first + scripts + "Literata").joinToString("|"))
         dataDir = dir
         return dir
     }

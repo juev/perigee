@@ -62,6 +62,8 @@ internal class LightSensorSwitch(
     fun resume() {
         paused = false
         decided = null
+        job?.cancel()
+        pending = null
     }
 
     companion object {

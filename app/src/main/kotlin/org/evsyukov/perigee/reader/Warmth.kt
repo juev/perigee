@@ -33,10 +33,12 @@ internal object Warmth {
 
 /** The minute of the day, kept current while it is looked at. */
 @Composable
-internal fun minuteOfDay(): State<Int> = produceState(LocalTime.now().toSecondOfDay() / 60) {
+internal fun minuteOfDay(): State<Int> = produceState(currentMinuteOfDay()) {
     while (true) {
         val now = LocalTime.now()
         delay((60 - now.second) * 1000L - now.nano / 1_000_000)
-        value = LocalTime.now().toSecondOfDay() / 60
+        value = currentMinuteOfDay()
     }
 }
+
+internal fun currentMinuteOfDay(): Int = LocalTime.now().toSecondOfDay() / 60
