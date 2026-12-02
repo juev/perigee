@@ -808,6 +808,41 @@ class EngineFeaturesTest {
     }
 
     @Test
+    fun lineSpacingMovesNoWordSideways() {
+        val file = TestBooks.epub(dir)
+        fun wordRects(lineSpacing: Int): List<Triple<Int, Int, Int>> =
+            open(file, roomyLine.copy(lineSpacingPercent = lineSpacing, paragraphSpacingPercent = 0)).use { doc ->
+                val hit = doc.search("The quick brown fox jumps over the lazy dog").first()
+                doc.rects(hit.range.start, hit.range.end).map { Triple(it.left, it.right, it.width()) }
+            }
+        val tight = wordRects(100)
+        val loose = wordRects(200)
+        assertTrue("the phrase is on the first page: $tight", tight.isNotEmpty())
+        assertEquals("line spacing moves the words neither across nor apart: $tight against $loose", tight, loose)
+    }
+
+    @Test
+    fun lineSpacingMovesNoWordSidewaysBesideAFloat() {
+        val file = File(dir, "float-line-spacing.html").apply {
+            writeText(
+                """<!DOCTYPE html><html><head><meta charset="utf-8"/><style>
+body { margin: 0 } div.float { float: left; width: 120px; height: 240px; background: #888 }
+</style></head><body><p><div class="float"></div>${"The quick brown fox jumps over the lazy dog. ".repeat(80)}</p></body></html>""",
+            )
+        }
+        fun wordRects(lineSpacing: Int): List<Triple<Int, Int, Int>> =
+            open(file, roomyLine.copy(lineSpacingPercent = lineSpacing, paragraphSpacingPercent = 0)).use { doc ->
+                val hit = doc.search("The quick brown fox jumps over the lazy dog").first()
+                doc.goToPage(hit.page)
+                doc.rects(hit.range.start, hit.range.end).map { Triple(it.left, it.right, it.width()) }
+            }
+        val tight = wordRects(100)
+        val loose = wordRects(200)
+        assertTrue("the phrase is beside the float: $tight", tight.isNotEmpty())
+        assertEquals("line spacing moves the words neither across nor apart: $tight against $loose", tight, loose)
+    }
+
+    @Test
     fun charactersPerLineMatchTheLinesOfThePage() {
         for (file in listOf(TestBooks.epub(dir), TestBooks.russianFb2(dir))) {
             open(file).use { doc ->
