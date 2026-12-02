@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.PreferencesFileSerializer
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
@@ -15,6 +16,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import org.json.JSONException
 import org.json.JSONObject
@@ -175,6 +177,34 @@ private val Context.readerStore: DataStore<Preferences> by preferencesDataStore(
 
 class ReaderPreferences private constructor(private val store: DataStore<Preferences>) {
     val prefs: Flow<ReaderPrefs> = store.data.map(::read)
+
+    internal suspend fun writeBackup(file: File) {
+        val portable = portableSettings(store.data.first())
+        file.outputStream().use { PreferencesFileSerializer.writeTo(portable, it) }
+    }
+
+    internal suspend fun readBackup(file: File): Preferences {
+        val restored = file.inputStream().use { PreferencesFileSerializer.readFrom(it) }
+        return portableSettings(restored).also {
+            read(it)
+            readProfiles(it)
+            PREVIOUS_USER_CSS.forEach { key -> it[key] }
+        }
+    }
+
+    internal suspend fun restoreBackup(restored: Preferences) {
+        store.updateData { current ->
+            restored.toMutablePreferences().apply {
+                for (key in DEVICE_SETTINGS) current[key]?.let { this[key] = it }
+            }
+        }
+    }
+
+    private fun portableSettings(p: Preferences): Preferences {
+        val allowed = mutablePreferencesOf().also { write(it, ReaderPrefs(brightness = 0.5f)) }.asMap().keys +
+            PREVIOUS_USER_CSS + APPEARANCE_PROFILES + APPEARANCE_UNDO - DEVICE_SETTINGS.toSet()
+        return p.toMutablePreferences().apply { (p.asMap().keys - allowed).forEach { remove(it) } }
+    }
 
     /** Null means the stored catalog cannot be read by this version. */
     val appearanceProfiles: Flow<List<String>?> = store.data.map { p ->
@@ -557,6 +587,7 @@ class ReaderPreferences private constructor(private val store: DataStore<Prefere
         /** How many versions of the owner's CSS before the current one are kept. */
         const val USER_CSS_KEPT = 3
         private val PREVIOUS_USER_CSS = (1..USER_CSS_KEPT).map { stringPreferencesKey("user_css_previous_$it") }
+        private val DEVICE_SETTINGS = listOf(READ_ALOUD_ENGINE, EXTERNAL_TTS_URL, EXTERNAL_TTS_KEY, EXTERNAL_TTS_VOICE, EXTERNAL_TTS_DETECTED)
 
         @Volatile
         private var instance: ReaderPreferences? = null

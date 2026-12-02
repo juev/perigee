@@ -107,6 +107,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import java.io.File
+import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -117,8 +118,10 @@ import org.evsyukov.perigee.data.BookSort
 import org.evsyukov.perigee.data.Covers
 import org.evsyukov.perigee.data.Folder
 import org.evsyukov.perigee.data.Library
+import org.evsyukov.perigee.data.LibraryBackup
 import org.evsyukov.perigee.data.ReadingStatus
 import org.evsyukov.perigee.data.Shelf
+import org.evsyukov.perigee.server.Server
 import org.evsyukov.perigee.ui.Centred
 import org.evsyukov.perigee.ui.EmptyState
 import org.evsyukov.perigee.ui.GridIcon
@@ -146,12 +149,20 @@ fun LibraryScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
+    val backupExported = stringResource(R.string.backup_exported)
+    val backupExportFailed = stringResource(R.string.backup_export_failed)
+    val backupRestored = stringResource(R.string.backup_restored)
+    val backupRestoreFailed = stringResource(R.string.backup_restore_failed)
+    val backupRestorePending = stringResource(R.string.backup_restore_pending)
+    val backupUnsupported = stringResource(R.string.backup_unsupported)
     var searching by rememberSaveable { mutableStateOf(false) }
     var showFolders by rememberSaveable { mutableStateOf(false) }
     var collectionsOf by remember { mutableStateOf<String?>(null) }
     var reviewOf by remember { mutableStateOf<String?>(null) }
     var aboutOf by rememberSaveable { mutableStateOf<String?>(null) }
     var naming by remember { mutableStateOf<Naming?>(null) }
+    var backupBusy by remember { mutableStateOf(false) }
+    var restoreUri by rememberSaveable { mutableStateOf<Uri?>(null) }
     // The ids of the books picked by a long press, to be sent to the server together.
     var selected by rememberSaveable { mutableStateOf(emptySet<String>()) }
     val shown = (state.listing as? Listing.Books)?.books.orEmpty()
@@ -184,6 +195,25 @@ fun LibraryScreen(
             model.setDownloadsFolder(uri.toString(), folderName(context, uri))
         }
     }
+    val exportPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        if (uri != null && !backupBusy) {
+            backupBusy = true
+            scope.launch {
+                try {
+                    val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
+                    LibraryBackup.get(context).export(uri, version)
+                    snackbar.showSnackbar(backupExported)
+                } catch (_: IOException) {
+                    snackbar.showSnackbar(backupExportFailed)
+                } finally {
+                    backupBusy = false
+                }
+            }
+        }
+    }
+    val restorePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null && !backupBusy) restoreUri = uri
+    }
     val unavailable = stringResource(R.string.book_unavailable)
     val open: (Book) -> Unit = { book ->
         scope.launch {
@@ -199,6 +229,39 @@ fun LibraryScreen(
         if (searching) stopSearch() else model.openGroup(null)
     }
     BackHandler(enabled = picked.isNotEmpty()) { selected = emptySet() }
+    restoreUri?.let { uri ->
+        AlertDialog(
+            onDismissRequest = { restoreUri = null },
+            title = { Text(stringResource(R.string.backup_restore_title)) },
+            text = { Text(stringResource(R.string.backup_restore_warning)) },
+            confirmButton = {
+                TextButton(
+                    enabled = !backupBusy,
+                    onClick = {
+                        restoreUri = null
+                        backupBusy = true
+                        scope.launch {
+                            try {
+                                Server.get(context).betweenRounds { LibraryBackup.get(context).restore(uri) }
+                                snackbar.showSnackbar(backupRestored)
+                            } catch (_: LibraryBackup.UnsupportedVersion) {
+                                snackbar.showSnackbar(backupUnsupported)
+                            } catch (_: LibraryBackup.PendingRestore) {
+                                snackbar.showSnackbar(backupRestorePending)
+                            } catch (_: IOException) {
+                                snackbar.showSnackbar(backupRestoreFailed)
+                            } finally {
+                                backupBusy = false
+                            }
+                        }
+                    },
+                ) { Text(stringResource(R.string.backup_restore_action)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { restoreUri = null }) { Text(stringResource(R.string.action_cancel)) }
+            },
+        )
+    }
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
@@ -252,6 +315,9 @@ fun LibraryScreen(
                             LibraryMenu(
                                 onFolders = { showFolders = true }, onRescan = model::rescan, onCatalogs = onCatalogs,
                                 onServer = onServer, onOpenFile = onOpenFile, onAbout = onAbout,
+                                onExport = { exportPicker.launch("perigee-library.zip") },
+                                onRestore = { restorePicker.launch(arrayOf("application/zip", "application/octet-stream")) },
+                                enabled = !backupBusy,
                             )
                         },
                     )
@@ -536,15 +602,16 @@ private fun Tick(shown: Boolean) {
 @Composable
 private fun LibraryMenu(
     onFolders: () -> Unit, onRescan: () -> Unit, onCatalogs: () -> Unit, onServer: () -> Unit, onOpenFile: () -> Unit,
-    onAbout: () -> Unit,
+    onAbout: () -> Unit, onExport: () -> Unit, onRestore: () -> Unit, enabled: Boolean,
 ) {
     var open by remember { mutableStateOf(false) }
     Box {
-        IconButton(onClick = { open = true }) { Icon(Icons.Filled.MoreVert, stringResource(R.string.action_more)) }
+        IconButton(enabled = enabled, onClick = { open = true }) { Icon(Icons.Filled.MoreVert, stringResource(R.string.action_more)) }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             val items = listOf(
                 R.string.action_folders to onFolders, R.string.action_rescan to onRescan,
                 R.string.action_catalogs to onCatalogs, R.string.action_server to onServer, R.string.open_book to onOpenFile,
+                R.string.backup_export to onExport, R.string.backup_restore to onRestore,
                 R.string.action_about to onAbout,
             )
             for ((label, action) in items) {

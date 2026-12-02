@@ -555,4 +555,15 @@
     <string name="server_collection_empty">No books in this collection</string>
     <string name="server_collection_search_hint">Find in this collection</string>
     <string name="server_account_sync">Account and syncing</string>
+    <string name="backup_export">Export library</string>
+    <string name="backup_restore">Restore library</string>
+    <string name="backup_restore_title">Replace this library?</string>
+    <string name="backup_restore_warning">This replaces library records, catalogues and reading settings and signs out of bookOrbit on this device. The archive has no book files. Add your folders again after restoring. Local copies already matched to a restored book stay available. Perigee may clean up other app-owned copies. Catalogue addresses and names are restored without passwords.</string>
+    <string name="backup_restore_action">Replace library</string>
+    <string name="backup_exported">Library exported</string>
+    <string name="backup_export_failed">Could not export the library</string>
+    <string name="backup_restored">Library restored</string>
+    <string name="backup_restore_failed">Could not restore the library. Nothing was changed.</string>
+    <string name="backup_restore_pending">Library records were restored. Perigee will finish restoring settings and covers when it starts again.</string>
+    <string name="backup_unsupported">This backup was made by a newer version of Perigee</string>
 </resources>

@@ -479,12 +479,18 @@ internal class RatingsTimedApart : AutoMigrationSpec {
     }
 }
 
+/** A committed library restore whose settings or cover files still need to be installed. */
+@androidx.room.Entity(tableName = "backup_restore")
+internal data class BackupRestore(@androidx.room.PrimaryKey val directory: String)
+
+internal const val READING_SCHEMA_VERSION = 17
+
 @Database(
     entities = [
         Book::class, Bookmark::class, Quote::class, Folder::class, BookCollection::class, CollectionBook::class,
-        Catalog::class, Account::class, RemotePosition::class, PageRead::class,
+        Catalog::class, Account::class, RemotePosition::class, PageRead::class, BackupRestore::class,
     ],
-    version = 16,
+    version = READING_SCHEMA_VERSION,
     autoMigrations = [
         AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4),
         AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7),
@@ -492,7 +498,7 @@ internal class RatingsTimedApart : AutoMigrationSpec {
         AutoMigration(from = 9, to = 10), AutoMigration(from = 10, to = 11), AutoMigration(from = 11, to = 12),
         AutoMigration(from = 12, to = 13), AutoMigration(from = 13, to = 14),
         AutoMigration(from = 14, to = 15, spec = RatingsTimedApart::class),
-        AutoMigration(from = 15, to = 16),
+        AutoMigration(from = 15, to = 16), AutoMigration(from = 16, to = 17),
     ],
 )
 internal abstract class ReadingDatabase : RoomDatabase() {
