@@ -38,8 +38,8 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-        <!-- Book files shared from a file manager or another app, one or several. The activity stays over the
-             app that shared them, in its task, while they are copied, then brings the app's own task to the
+        <!-- Books opened from a file manager or shared from another app. The activity stays over the
+             sending app, in its task, while it copies the files, then brings the reader's own task to the
              front as it is; an empty affinity keeps it out of that task when a share starts a task of its own.
              The types are those of the formats the engine reads, and the zip and the unnamed binary type many
              file managers give an FB2, an FB2 in an archive or a format the system does not know. No text type:
@@ -53,6 +53,7 @@
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="application/epub+zip" />
                 <data android:mimeType="application/x-fictionbook+xml" />

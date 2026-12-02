@@ -44,7 +44,11 @@ What is handed over is kept in memory only (`SharedBooks`): the books are in the
 
 `SharedFiles.kt` reads the intent: the files are taken from `EXTRA_STREAM`, or from the clip when an app puts them only there; the system copies the stream into the clip as well, and a file found in both is taken once. An extra of another kind, or one that cannot be unparcelled, counts as no file.
 
-"Open with" (`ACTION_VIEW`) is not taken.
+### Open with
+
+A file manager can open a single book with Perigee through `ACTION_VIEW`. Android offers Perigee for the same MIME types as Share. Perigee reads the content URI supplied as intent data using the permission the file manager grants, and imports it through the same path as a shared file.
+
+The book opens in Perigee's reader task, including when another book is already open. An existing fingerprint keeps its reading place and marks. A file that is unreadable, unsupported, or inaccessible gets the same result as a failed share. An ordinary `.zip` is unsupported. Files named `.fb2.zip` follow the archive rules below. Back first returns to the library, then to the file manager's task. Perigee appears once in Recents.
 
 ## Looking through a folder
 
