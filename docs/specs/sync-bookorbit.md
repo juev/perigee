@@ -268,10 +268,11 @@ The devices' channel carries neither the stars of quotes nor a title given to a 
 
 ### When
 
-- A round is asked for when the app starts, when a book is closed, when the app is put away with a book open, and when a status or a rating is changed. It runs through WorkManager some seconds later, when there is a network; a round that could not reach the server is tried again with growing pauses.
+- The app requests a round when it comes into view. While it stays visible, it requests another round once a minute if there is a network and leaves any waiting or running round in place. Closing a book, putting the app away with a book open, and changing a status or rating in the library also request a round. WorkManager gives each one-time request a 10-second initial delay, waits for a network, and retries with growing pauses if the server cannot be reached.
 - What only the reader can put right — a session that ended, the KOReader password, a server of another version — is not tried over and over; it is said on the server's screen.
 - The account remembers when a round last went through, and when the rounds since began to fail to reach the server (`syncedAt`, `unreachableSince`, schema v12).
-- There is no round on a timer. A book left open while the app was put away is asked about again, place and marks, when the reader comes back to it: a place read elsewhere meanwhile is offered then. What was read elsewhere in other books is learnt when the app is next opened, or the book is.
+- While an account record exists, WorkManager also schedules periodic rounds with a 15-minute interval and a network constraint. Android can delay their actual start. Signing out cancels the periodic work.
+- A round checks positions for books matched to the server if they are marked as Reading, have a local position waiting to send, or have a pending offer. The reader can see a position offered by a round while the book remains open. Opening the book or returning to it after putting the app away also checks its position and marks directly.
 
 Sending is safe to repeat: the last place wins by its own time, status and rating are set to a value, and pages read are deduplicated by the server.
 
@@ -391,8 +392,8 @@ Checked by hand on the emulator against the same server: signing in over `http:/
 - Tying a book to the server's one by its title and authors.
 - Signing out at the provider when signing out of the server.
 - Download progress, cancelling, resuming.
-- A round of syncing on a timer: a place read elsewhere while the open book stays on the screen is learnt when the reader next comes back to it.
-- A sign in the reader that something waits to be sent; which of a book's changes a round could not send.
+- An indicator in the reader menu when the open book has changes waiting to be sent ([#182](https://github.com/juev/perigee/issues/182)).
+- Showing which of a book's changes a round could not send.
 - Styles of a quote other than a highlight (underline, strike-through), which the server has and the app shows as highlights.
 - A bookmark's title given here.
 - KEPUB files of the server.
