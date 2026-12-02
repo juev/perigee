@@ -571,20 +571,6 @@ class EngineFeaturesTest {
     }
 
     @Test
-    fun contrastDarkensTheLettersAndMovesNoLine() {
-        val file = TestBooks.epub(dir)
-        fun page(contrast: Int) = open(file, base.copy(contrast = contrast)).use { doc ->
-            val hit = doc.search("quick brown fox").first().range
-            Triple(doc.render(), doc.pageCount, doc.rects(hit.start, hit.end))
-        }
-        val (plain, plainPages, plainWord) = page(0)
-        val (dark, darkPages, darkWord) = page(EngineSettings.CONTRASTS.last)
-        assertTrue("darker strokes cover more of the page", ink(dark) > ink(plain) * 11 / 10)
-        assertEquals("the same pages", plainPages, darkPages)
-        assertEquals("a word stays where it was", plainWord, darkWord)
-    }
-
-    @Test
     fun boldWordStartsDarkenTheStartAndLightenTheTail() {
         val file = TestBooks.epub(dir)
         // "paragraph" has nine letters: the first three are 600, the other six 300.

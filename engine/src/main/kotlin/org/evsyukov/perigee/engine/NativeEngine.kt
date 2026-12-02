@@ -39,9 +39,6 @@ internal object NativeEngine {
     /** Text and page colours of the pages drawn from now on; the book is not laid out again. */
     external fun setColors(handle: Long, textColor: Int, backgroundColor: Int)
 
-    /** Gamma of the glyphs drawn from now on, for every book: the engine keeps one for all. */
-    external fun setGamma(gamma: Double)
-
     /** [ownerCss] is the CSS the owner wrote, as written; the engine applies it after everything else (issue #150). */
     external fun applySettings(
         handle: Long, cssFile: String, extraCss: String, ownerCss: String, fontFace: String, fontSize: Int, fontWeight: Int,

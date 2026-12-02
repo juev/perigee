@@ -10,9 +10,9 @@ The size is normalised by x-height, not by em. The number is Roboto's size; any 
 
 The dp value becomes pixels as `dp × density` ([`laidOut`][laidout]), where `density` is Compose's display density ([ReaderScreen.kt][viewport]). No read of `fontScale` was found in the inspected production code, so the system font-size setting does not reach the page text through this path. The menus and sheets are a different matter: the theme passes no typography of its own ([Theme.kt][theme]), so they use Material 3's default type scale, which is in sp. That they follow the system setting is inferred from the framework, not checked on a device.
 
-## Contrast is a gamma, not a ratio
+## Contrast was a gamma, not a ratio
 
-"Contrast" has five steps, each a FreeType gamma on glyph coverage: 1.0, 1.2, 1.4, 1.6, 1.8 ([`GAMMAS`][gammas], [`contrast`][es-contrast]). Above 1, edge pixels get darker and strokes look heavier; widths do not change, so nothing re-flows ([`repaint`][repaint]). It is not a WCAG contrast ratio. The colour schemes are four fixed pairs: Day black on white, Night `#C8C8C8` on `#1E1E1E`, OLED white on black, Sepia `#644D32` on `#F0DEC7` ([`PageColors`][colors]). The one luminance test on page colours, `isDark`, is a weighted-RGB threshold used to pick how highlights blend ([`isDark`][isdark]). No contrast-ratio computation was found, and there is no custom text or background colour except through user CSS ([`userCss`][es-css]).
+At this baseline, "Contrast" had five steps, each a FreeType gamma on glyph coverage: 1.0, 1.2, 1.4, 1.6, 1.8 ([`GAMMAS`][gammas], [`contrast`][es-contrast]). Above 1, edge pixels got darker and strokes looked heavier; widths did not change, so nothing re-flowed ([`repaint`][repaint]). It was not a WCAG contrast ratio, and the control was removed in [#245](https://github.com/juev/perigee/issues/245). The colour schemes are four fixed pairs: Day black on white, Night `#C8C8C8` on `#1E1E1E`, OLED white on black, Sepia `#644D32` on `#F0DEC7` ([`PageColors`][colors]). The one luminance test on page colours, `isDark`, is a weighted-RGB threshold used to pick how highlights blend ([`isDark`][isdark]). No contrast-ratio computation was found, and there is no custom text or background colour except through user CSS ([`userCss`][es-css]).
 
 ## The page is a bitmap
 

@@ -513,9 +513,8 @@ Java_org_evsyukov_perigee_engine_NativeEngine_applySettings(
     props->setInt(PROP_LANDSCAPE_PAGES, twoPages ? 2 : 1);
     props->setInt(PROP_RENDER_DPI, renderDpi);
     // How the glyphs are drawn. Smoothing, hinting, kerning, sub-pixel placement and the monospace scale are
-    // kept by the font manager, one for every book, as the gamma of setGamma is. They come here rather than in
-    // a call of their own because most of them re-break lines, and this is the path that lays the book out
-    // again and returns to the place.
+    // kept by the font manager, one for every book. They come here rather than in a call of their own because
+    // most of them re-break lines, and this is the path that lays the book out again and returns to the place.
     const int antialiasMode = antialiasing ? 2 : 0;
     // Setting the mode empties the glyph cache even when it is the one in use.
     if (fontMan->GetAntialiasMode() != antialiasMode) props->setInt(PROP_FONT_ANTIALIASING, antialiasMode);
@@ -574,12 +573,6 @@ JNIEXPORT void JNICALL
 Java_org_evsyukov_perigee_engine_NativeEngine_setColors(JNIEnv*, jobject, jlong handle, jint textColor, jint backgroundColor) {
     // Only the next pages drawn change: the book stays laid out as it is.
     gPalettes[viewOf(handle)] = Palette{static_cast<lUInt32>(textColor) & 0xFFFFFF, static_cast<lUInt32>(backgroundColor) & 0xFFFFFF};
-}
-
-JNIEXPORT void JNICALL
-Java_org_evsyukov_perigee_engine_NativeEngine_setGamma(JNIEnv*, jobject, jdouble gamma) {
-    // The font manager keeps one gamma for all books; a new one empties the glyph cache, and nothing is laid out again.
-    if (fontMan->GetGamma() != gamma) fontMan->SetGamma(gamma);
 }
 
 JNIEXPORT jboolean JNICALL

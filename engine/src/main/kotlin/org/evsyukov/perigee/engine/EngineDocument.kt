@@ -106,19 +106,17 @@ class EngineDocument private constructor(
             settings.antialiasing, settings.hinting.engine, settings.ligatures, settings.fractionalPositioning,
             settings.monospaceSizePercent, settings.overhangLimit,
         )
-        NativeEngine.setGamma(settings.gamma)
         colors = settings.colors
         EngineTrace.sink?.event("doc.applied", "doc=$traceId engine_hint=${NativeEngine.hintingMode()}")
     }
 
     /**
-     * Paints the pages in the colours and contrast of [settings]; nothing moves, and the book is not laid out
-     * again. The rest of [settings] is left as it was applied.
+     * Paints the pages in the colours of [settings]; nothing moves, and the book is not laid out again.
+     * The rest of [settings] is left as it was applied.
      */
     fun repaint(settings: EngineSettings) {
         EngineTrace.sink?.event("doc.repaint", "doc=$traceId")
         NativeEngine.setColors(checked(), settings.colors.text, settings.colors.background)
-        NativeEngine.setGamma(settings.gamma)
         this.colors = settings.colors
     }
 

@@ -17,6 +17,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -85,6 +86,41 @@ class ReaderPreferencesTest {
         third.undoAppearanceProfile(setOf(ReaderPrefs().fontFace))
         assertEquals(ReaderPrefs(fontSize = 21, userCss = "p { color: blue; }"), third.prefs.first())
         assertFalse(third.canUndoAppearanceProfile.first())
+    }
+
+    @Test
+    fun aSchemeChosenByHandRemainsManualAcrossRestarts() = runBlocking<Unit> {
+        val first = preferences(store(file))
+        first.update { it.copy(schemeMode = SchemeMode.Light).toggledNight() }
+        assertEquals(SchemeMode.Manual, first.prefs.first().schemeMode)
+        jobs.removeAt(jobs.lastIndex).cancelAndJoin()
+        val reopened = preferences(store(file)).prefs.first()
+        assertEquals("another launch keeps the hand choice", SchemeMode.Manual, reopened.schemeMode)
+        assertEquals(ColorScheme.Night, reopened.colorScheme)
+    }
+
+    @Test
+    fun aProfileAndActiveValueFromTheRemovedContrastSettingAreIgnored() = runBlocking<Unit> {
+        val stored = store(file)
+        val reader = preferences(stored)
+        reader.update { ReaderPrefs(fontSize = 31) }
+        reader.saveAppearanceProfile("From 0.6.0-rc1")
+        val key = stringPreferencesKey("appearance_profiles")
+        val catalog = JSONObject(checkNotNull(stored.data.first()[key]))
+        catalog.getJSONObject("profiles").getJSONObject("From 0.6.0-rc1").put("contrast", 4)
+        stored.edit {
+            it[key] = catalog.toString()
+            it[intPreferencesKey("contrast")] = 4
+        }
+
+        reader.update { ReaderPrefs(fontSize = 18) }
+        reader.applyAppearanceProfile("From 0.6.0-rc1", setOf(ReaderPrefs().fontFace))
+        assertEquals("the rest of the old profile still applies", 31, reader.prefs.first().fontSize)
+
+        reader.saveAppearanceProfile("Current")
+        val written = JSONObject(checkNotNull(stored.data.first()[key]))
+        assertFalse("a new profile no longer captures contrast",
+            written.getJSONObject("profiles").getJSONObject("Current").has("contrast"))
     }
 
     @Test

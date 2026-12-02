@@ -130,7 +130,6 @@
     <string name="setting_override_book_font">Use my font over the one the book sets</string>
     <string name="setting_font_size">Font size</string>
     <string name="setting_font_weight">Font boldness</string>
-    <string name="setting_contrast">Contrast</string>
     <string name="setting_bold_word_starts">Bold word starts</string>
     <string name="setting_antialiasing">Smoothing</string>
     <string name="setting_hinting">Hinting</string>

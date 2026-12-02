@@ -41,11 +41,11 @@ data class ReadingBlock(
 
 /** How a book is laid out: the settings and the page size. */
 data class Layout(val settings: EngineSettings, val width: Int, val height: Int) {
-    /** Whether the pages fall the same way in [other], whatever colours and contrast either is painted in. */
+    /** Whether the pages fall the same way in [other], whatever colours either is painted in. */
     fun fallsAs(other: Layout): Boolean =
-        copy(settings = settings.copy(colors = other.settings.colors, contrast = other.settings.contrast)) == other
+        copy(settings = settings.copy(colors = other.settings.colors)) == other
 
-    /** Whether [other] is this layout painted in other colours or contrast. */
+    /** Whether [other] is this layout painted in other colours. */
     fun differsInPaintOnly(other: Layout): Boolean = this != other && fallsAs(other)
 }
 
@@ -70,7 +70,7 @@ class BookReader private constructor(
     /** The second copy and the layout it has. */
     private class Spare(val document: EngineDocument, val layout: Layout) {
         fun repainted(settings: EngineSettings): Spare {
-            val painted = layout.settings.copy(colors = settings.colors, contrast = settings.contrast)
+            val painted = layout.settings.copy(colors = settings.colors)
             document.repaint(painted)
             return Spare(document, layout.copy(settings = painted))
         }
@@ -146,12 +146,11 @@ class BookReader private constructor(
             )
             if (ready != null && swapped) {
                 // Laid out for this already: the copies change places, and the one shown so far waits for the way back.
-                // The contrast is the engine's for every book: it is set again even for a copy painted as wanted.
                 ready.document.repaint(settings)
                 spare = Spare(document, shown)
                 document = ready.document
             } else if (repainted) {
-                // Only the colours or the contrast changed: the pages are painted again where they are.
+                // Only the colours changed: the pages are painted again where they are.
                 document.repaint(settings)
                 ready?.let { spare = it.repainted(settings) }
             } else {
@@ -177,7 +176,7 @@ class BookReader private constructor(
         val started = System.nanoTime()
         val old = spare
         if (old != null && old.layout.differsInPaintOnly(layout)) {
-            // A copy laid out for this already, in the colours and contrast before: painting it is enough.
+            // A copy laid out for this already, in the colours before: painting it is enough.
             spare = old.repainted(layout.settings)
             Log.d(TAG, "copy painted in ${millisSince(started)} ms")
             EngineTrace.sink?.event("book.spare", "action=painted ms=${millisSince(started)}")
