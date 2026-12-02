@@ -673,6 +673,7 @@ internal fun ContentsSheet(
     onGoTo: (String) -> Unit,
     onRemoveBookmark: (Bookmark) -> Unit,
     onRemoveQuote: (Quote) -> Unit,
+    prepareQuoteExport: suspend (String) -> QuoteExport?,
     onDismiss: () -> Unit,
 ) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
@@ -692,22 +693,25 @@ internal fun ContentsSheet(
                     bookmark.chapter?.let { Text(it, style = MaterialTheme.typography.labelMedium) }
                     Text(bookmark.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
-                else -> MarksList(
-                    state.quotes, R.string.empty_quotes, key = { it.id },
-                    onClick = { onGoTo(it.start) }, onRemove = onRemoveQuote,
-                ) { quote ->
-                    quote.chapter?.let { Text(it, style = MaterialTheme.typography.labelMedium) }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(10.dp).clip(CircleShape).background(Color(0xFF000000 or quote.color.toLong())))
-                        if (quote.starred) {
-                            Icon(
-                                Icons.Filled.Star, stringResource(R.string.quote_starred), Modifier.padding(start = 4.dp).size(14.dp),
-                                tint = MaterialTheme.colorScheme.primary,
-                            )
+                else -> {
+                    state.book?.let { QuoteExportActions(it, prepareQuoteExport) }
+                    MarksList(
+                        state.quotes, R.string.empty_quotes, key = { it.id },
+                        onClick = { onGoTo(it.start) }, onRemove = onRemoveQuote,
+                    ) { quote ->
+                        quote.chapter?.let { Text(it, style = MaterialTheme.typography.labelMedium) }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(10.dp).clip(CircleShape).background(Color(0xFF000000 or quote.color.toLong())))
+                            if (quote.starred) {
+                                Icon(
+                                    Icons.Filled.Star, stringResource(R.string.quote_starred), Modifier.padding(start = 4.dp).size(14.dp),
+                                    tint = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                            Text(quote.text, Modifier.padding(start = 8.dp), maxLines = 3, overflow = TextOverflow.Ellipsis)
                         }
-                        Text(quote.text, Modifier.padding(start = 8.dp), maxLines = 3, overflow = TextOverflow.Ellipsis)
+                        quote.note?.let { Text(it, fontStyle = FontStyle.Italic, style = MaterialTheme.typography.bodySmall) }
                     }
-                    quote.note?.let { Text(it, fontStyle = FontStyle.Italic, style = MaterialTheme.typography.bodySmall) }
                 }
             }
         }

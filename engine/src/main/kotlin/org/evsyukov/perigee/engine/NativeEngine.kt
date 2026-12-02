@@ -99,6 +99,8 @@ internal object NativeEngine {
     external fun pageOf(handle: Long, xpointer: String): Int
     external fun xpointerOfPage(handle: Long, page: Int): String?
 
+    external fun positionOrder(handle: Long, xPointers: Array<String>): IntArray
+
     /** Characters of the book's text that fit a line from the page shown on; 0 when there is too little text to tell. */
     external fun charsPerLine(handle: Long): Int
 

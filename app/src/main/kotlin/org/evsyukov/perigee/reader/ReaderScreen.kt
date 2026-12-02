@@ -500,6 +500,7 @@ fun ReaderScreen(file: File, onClose: () -> Unit, viewModel: ReaderViewModel = v
             },
             onRemoveBookmark = viewModel::removeBookmark,
             onRemoveQuote = viewModel::removeQuote,
+            prepareQuoteExport = viewModel::quoteExport,
             onDismiss = { panel = Panel.None },
         )
         Panel.Search -> SearchSheet(

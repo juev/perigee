@@ -773,6 +773,30 @@ Java_org_evsyukov_perigee_engine_NativeEngine_xpointerOfPage(JNIEnv* env, jobjec
     return toJava(env, view->getPageBookmark(page).toString());
 }
 
+JNIEXPORT jintArray JNICALL
+Java_org_evsyukov_perigee_engine_NativeEngine_positionOrder(JNIEnv* env, jobject, jlong handle, jobjectArray xPointers) {
+    ldomDocument* doc = viewOf(handle)->getDocument();
+    const jsize count = env->GetArrayLength(xPointers);
+    std::vector<std::pair<ldomXPointerEx, jint>> positions;
+    positions.reserve(count);
+    for (jsize i = 0; i < count; ++i) {
+        auto xPointer = static_cast<jstring>(env->GetObjectArrayElement(xPointers, i));
+        ldomXPointer position = doc->createXPointer(toCre(env, xPointer));
+        env->DeleteLocalRef(xPointer);
+        if (!position.isNull()) positions.emplace_back(ldomXPointerEx(position), i);
+    }
+    std::stable_sort(positions.begin(), positions.end(), [](const auto& a, const auto& b) {
+        return a.first.compare(b.first) < 0;
+    });
+    std::vector<jint> order;
+    order.reserve(positions.size());
+    for (const auto& entry : positions) order.push_back(entry.second);
+    const auto size = static_cast<jsize>(order.size());
+    jintArray result = env->NewIntArray(size);
+    if (result != nullptr && size > 0) env->SetIntArrayRegion(result, 0, size, order.data());
+    return result;
+}
+
 JNIEXPORT jint JNICALL
 Java_org_evsyukov_perigee_engine_NativeEngine_charsPerLine(JNIEnv*, jobject, jlong handle) {
     LVDocView* view = viewOf(handle);
