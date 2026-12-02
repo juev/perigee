@@ -125,6 +125,14 @@ Choose **Restore library**, pick the ZIP and confirm to replace the library's re
 
 The archive contains `manifest.json`, a portable `reading.db`, `reader.preferences_pb` and JPEG files under `covers/`. The manifest identifies the archive format and app and schema versions and records the export time and row counts. The copy has no bookOrbit account, pending server position offers, OPDS passwords or external Read aloud credentials. Restore checks the archive and migrates a supported older database in private storage before replacing rows in a Room transaction. A damaged or unsupported archive leaves the library intact. If the app stops after committing the rows, it finishes installing the staged settings and covers on its next start.
 
+## Reading statistics
+
+Open **Reading statistics** from the library menu. It shows reading time, timed page views and books marked Read today, this week and this month. Days follow the device time zone. Weeks start on Monday. Each timed view belongs to the day the page was shown. A streak counts consecutive days with at least one timed view, through yesterday if today has no views yet.
+
+Each book with timed views shows its total time, views, sessions and last reading day. A gap of at least 30 minutes from the end of one timed view to the start of the next begins another session for that book. The reader records a page after at least five seconds on screen and counts at most two minutes per view.
+
+Perigee uses the page history stored on the device, including pages already sent to bookOrbit. Marking a book Read in the library records its latest finish date. Perigee starts recording these dates with this feature, so a previously finished book can have reading history without a finish date. Deleting a book removes its activity from the statistics. The statistics screen loads when opened and requires no connection.
+
 ## Tests
 
 - `:engine` `DescribeTest` — what `Engine.describe` reads from FB2 and EPUB, covers, no traces in the engine's cache, files that are not books.

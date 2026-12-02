@@ -160,8 +160,8 @@ class MigrationTest {
     @Test
     fun existingPageEventsSurviveTheLocalHistoryMigration() = runBlocking<Unit> {
         helper.createDatabase(NAME, 15).use { db ->
-            db.execSQL("INSERT INTO books (id, path, title, author, xpointer, progress, openedAt, serverBookId, serverFileId) " +
-                "VALUES ('reading', '', 'Reading', '', '/body/p[2]', 0.25, 1000, 7, 70)")
+            db.execSQL("INSERT INTO books (id, path, title, author, xpointer, progress, openedAt, serverBookId, serverFileId, status, statusChangedAt) " +
+                "VALUES ('reading', '', 'Reading', '', '/body/p[2]', 0.25, 1000, 7, 70, 'Read', 1000)")
             db.execSQL("INSERT INTO page_reads (id, bookId, page, totalPages, startedAt, seconds) VALUES (17, 'reading', 2, 8, 100, 30)")
         }
         helper.runMigrationsAndValidate(NAME, 16, true).close()
@@ -172,6 +172,8 @@ class MigrationTest {
             assertEquals(PageRead(17, "reading", 2, 8, 100, 30), read)
             assertEquals(listOf(read), library.pageReadsToSend(10))
             assertEquals("/body/p[2]", library.book("reading")?.xpointer)
+            assertEquals(ReadingStatus.Read, library.book("reading")?.status)
+            assertEquals(0L, library.readingActivityBooks().first().single().finishedAt)
         } finally {
             database.close()
         }

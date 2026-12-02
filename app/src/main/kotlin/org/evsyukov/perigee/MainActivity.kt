@@ -31,6 +31,7 @@ import org.evsyukov.perigee.legal.LicensesScreen
 import org.evsyukov.perigee.library.ImportResults
 import org.evsyukov.perigee.library.ImportViewModel
 import org.evsyukov.perigee.library.LibraryScreen
+import org.evsyukov.perigee.library.ReadingStatisticsScreen
 import org.evsyukov.perigee.library.SharedBooks
 import org.evsyukov.perigee.opds.OpdsScreen
 import org.evsyukov.perigee.reader.ReaderScreen
@@ -59,6 +60,7 @@ class MainActivity : ComponentActivity(), VolumeKeyHost {
                     var catalogs by rememberSaveable { mutableStateOf(false) }
                     var server by rememberSaveable { mutableStateOf(false) }
                     var about by rememberSaveable { mutableStateOf(false) }
+                    var statistics by rememberSaveable { mutableStateOf(false) }
                     var licenses by rememberSaveable { mutableStateOf(false) }
                     // Until the last book is looked up there is nothing to show, not even the library.
                     var ready by rememberSaveable { mutableStateOf(false) }
@@ -127,6 +129,7 @@ class MainActivity : ComponentActivity(), VolumeKeyHost {
                         )
                         // The licenses are read from the screen about the app and lead back to it.
                         path == null && licenses -> LicensesScreen(onClose = { licenses = false })
+                        path == null && statistics -> ReadingStatisticsScreen(onClose = { statistics = false })
                         path == null && about -> AboutScreen(onLicenses = { licenses = true }, onClose = { about = false })
                         path == null -> LibraryScreen(
                             onOpen = { bookPath = it.path },
@@ -134,6 +137,7 @@ class MainActivity : ComponentActivity(), VolumeKeyHost {
                             onCatalogs = { catalogs = true },
                             onServer = { server = true },
                             onAbout = { about = true },
+                            onStatistics = { statistics = true },
                         )
                         else -> ReaderScreen(File(path), onClose = { bookPath = null })
                     }

@@ -81,6 +81,7 @@ class LibraryBackupTest {
                 assertEquals(0.6f, to.library.book(id)?.progress)
                 assertEquals("/body/p[8]", to.library.book(id)?.xpointer)
                 assertEquals(ReadingStatus.Read, to.library.book(id)?.status)
+                assertEquals(1000L, to.library.readingActivityBooks().first().single().finishedAt)
                 assertEquals(4, to.library.book(id)?.rating)
                 assertEquals("Review", to.library.book(id)?.review)
                 assertEquals("Note", to.library.quotes(id).first().single().note)
