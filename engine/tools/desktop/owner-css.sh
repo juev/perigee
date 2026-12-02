@@ -21,7 +21,12 @@ SCRATCH="$OUT/the owner's scratch"
 
 mkdir -p "$BOOKS" "$SCRATCH"
 python3 -I "$HERE/owner-css-books.py" "$BOOKS"
-ARGS=(--data "$ROOT/third_party/crengine/cr3gui/data" --fonts "$ROOT/engine/src/main/assets/crengine/fonts" --books "$BOOKS")
+FONTS="$OUT/fonts"
+mkdir -p "$FONTS"
+ln -sf "$HERE/fonts/Roboto-Variable.ttf" "$FONTS/Roboto-Variable.ttf"
+ln -sf "$ROOT/engine/src/main/assets/crengine/fonts/PTSerif-Regular.ttf" "$FONTS/PTSerif-Regular.ttf"
+ln -sf "$ROOT/engine/src/main/assets/crengine/fonts/Literata-Variable.ttf" "$FONTS/Literata-Variable.ttf"
+ARGS=(--data "$ROOT/third_party/crengine/cr3gui/data" --fonts "$FONTS" --books "$BOOKS")
 LEGACY=()
 if [ -n "${LEGACY_BUILD:-}" ]; then
     OLD="$OUT/the old engine's scratch"

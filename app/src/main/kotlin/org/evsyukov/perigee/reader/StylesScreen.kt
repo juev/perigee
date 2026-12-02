@@ -1,5 +1,8 @@
 package org.evsyukov.perigee.reader
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -28,17 +31,24 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
+import java.io.IOException
+import java.nio.ByteBuffer
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.evsyukov.perigee.R
 
 /**
@@ -52,10 +62,63 @@ import org.evsyukov.perigee.R
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun StylesScreen(css: String, previous: String? = null, onSave: (String) -> Unit, onClose: () -> Unit) {
+    val context = LocalContext.current
     var text by rememberSaveable { mutableStateOf(css) }
     var menu by remember { mutableStateOf(false) }
     var resetting by rememberSaveable { mutableStateOf(false) }
+    var fileError by rememberSaveable { mutableStateOf(false) }
+    var importedInvalid by rememberSaveable { mutableStateOf(false) }
+    var exportUri by rememberSaveable { mutableStateOf<Uri?>(null) }
+    var importUri by rememberSaveable { mutableStateOf<Uri?>(null) }
     val balanced = CssText.balanced(text)
+    val save by rememberUpdatedState(onSave)
+    val close by rememberUpdatedState(onClose)
+    val exportPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(CSS_MIME_TYPE)) { uri ->
+        exportUri = uri
+    }
+    val importPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        importUri = uri
+    }
+    LaunchedEffect(exportUri) {
+        val uri = exportUri ?: return@LaunchedEffect
+        fileError = false
+        fileError = try {
+            withContext(Dispatchers.IO) { writeCss(context.contentResolver, uri, css) }
+            false
+        } catch (_: IOException) {
+            true
+        } catch (_: SecurityException) {
+            true
+        }
+        exportUri = null
+    }
+    LaunchedEffect(importUri) {
+        val uri = importUri ?: return@LaunchedEffect
+        fileError = false
+        importedInvalid = false
+        val imported = try {
+            Result.success(withContext(Dispatchers.IO) { readCss(context.contentResolver, uri) })
+        } catch (error: IOException) {
+            Result.failure<String>(error)
+        } catch (error: SecurityException) {
+            Result.failure<String>(error)
+        }
+        val importedCss = imported.getOrNull()
+        when {
+            imported.isFailure -> fileError = true
+            importedCss == null || !CssText.balanced(importedCss) -> {
+                fileError = false
+                importedInvalid = true
+            }
+            else -> {
+                fileError = false
+                importedInvalid = false
+                save(importedCss)
+                close()
+            }
+        }
+        importUri = null
+    }
     // A tap on the empty part of this screen must not reach the page behind it and turn the page; the
     // reader's tap handler does not look at which panel is open. A clickable with no look takes it.
     val scrim = remember { MutableInteractionSource() }
@@ -86,6 +149,20 @@ internal fun StylesScreen(css: String, previous: String? = null, onSave: (String
                             Icon(Icons.Filled.MoreVert, stringResource(R.string.action_more))
                         }
                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.styles_import)) },
+                                onClick = {
+                                    menu = false
+                                    importPicker.launch(arrayOf("text/*", "application/octet-stream"))
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.styles_export)) },
+                                onClick = {
+                                    menu = false
+                                    exportPicker.launch("perigee-styles.css")
+                                },
+                            )
                             if (previous != null) {
                                 DropdownMenuItem(
                                     text = { Text(stringResource(R.string.styles_previous)) },
@@ -119,7 +196,7 @@ internal fun StylesScreen(css: String, previous: String? = null, onSave: (String
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            if (!balanced) {
+            if (!balanced || importedInvalid) {
                 Text(
                     stringResource(R.string.styles_unbalanced),
                     Modifier.padding(top = 4.dp).testTag("styles-error"),
@@ -127,9 +204,20 @@ internal fun StylesScreen(css: String, previous: String? = null, onSave: (String
                     color = MaterialTheme.colorScheme.error,
                 )
             }
+            if (fileError) {
+                Text(
+                    stringResource(R.string.styles_file_failed),
+                    Modifier.padding(top = 4.dp).testTag("styles-file-error"),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
             OutlinedTextField(
                 value = text,
-                onValueChange = { text = it },
+                onValueChange = {
+                    text = it
+                    importedInvalid = false
+                },
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
@@ -162,3 +250,35 @@ internal fun StylesScreen(css: String, previous: String? = null, onSave: (String
         )
     }
 }
+
+private const val CSS_MIME_TYPE = "text/css"
+private const val MAX_IMPORTED_CSS_BYTES = 1024 * 1024
+
+internal fun readCss(resolver: android.content.ContentResolver, uri: Uri): String {
+    val stream = resolver.openInputStream(uri) ?: throw IOException("Unable to open CSS file")
+    return stream.use { input ->
+        val bytes = ByteArray(MAX_IMPORTED_CSS_BYTES + 1)
+        var size = 0
+        while (size < bytes.size) {
+            val read = input.read(bytes, size, bytes.size - size)
+            if (read < 0) return@use decodeCss(bytes.copyOf(size))
+            size += read
+        }
+        throw IOException("CSS file exceeds the import limit")
+    }
+}
+
+internal fun writeCss(resolver: android.content.ContentResolver, uri: Uri, css: String) {
+    resolver.openOutputStream(uri, "wt")?.bufferedWriter(Charsets.UTF_8)?.use { it.write(css) }
+        ?: throw IOException("Unable to write CSS file")
+}
+
+internal fun decodeCss(bytes: ByteArray): String {
+    val offset = if (bytes.startsWith(UTF8_BOM)) UTF8_BOM.size else 0
+    return Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes, offset, bytes.size - offset)).toString()
+}
+
+private val UTF8_BOM = byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte())
+
+private fun ByteArray.startsWith(prefix: ByteArray): Boolean =
+    size >= prefix.size && prefix.indices.all { this[it] == prefix[it] }

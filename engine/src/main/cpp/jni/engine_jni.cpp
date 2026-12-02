@@ -31,6 +31,9 @@
 #include "page_reading_blocks.h"
 #include "read_aloud_span.h"
 
+void perigeeChangeFontFiles(const lString8Collection&, const lString8Collection&,
+                           const lString8Collection&, lString32Collection&);
+
 namespace {
 
 std::string toStd(JNIEnv* env, jstring s) {
@@ -300,10 +303,7 @@ Java_org_evsyukov_perigee_engine_NativeEngine_fallbackFontFaces(JNIEnv* env, job
     return env->NewStringUTF(fontMan->GetFallbackFontFaces().c_str());
 }
 
-JNIEXPORT jobjectArray JNICALL
-Java_org_evsyukov_perigee_engine_NativeEngine_fontFaces(JNIEnv* env, jobject) {
-    lString32Collection faces;
-    fontMan->getFaceList(faces);
+static jobjectArray fontNames(JNIEnv* env, const lString32Collection& faces) {
     jobjectArray out = env->NewObjectArray(faces.length(), env->FindClass("java/lang/String"), nullptr);
     for (int i = 0; i < faces.length(); i++) {
         jstring face = toJava(env, faces[i]);
@@ -311,6 +311,34 @@ Java_org_evsyukov_perigee_engine_NativeEngine_fontFaces(JNIEnv* env, jobject) {
         env->DeleteLocalRef(face);
     }
     return out;
+}
+
+JNIEXPORT jobjectArray JNICALL
+Java_org_evsyukov_perigee_engine_NativeEngine_fontFaces(JNIEnv* env, jobject) {
+    lString32Collection faces;
+    fontMan->getFaceList(faces);
+    return fontNames(env, faces);
+}
+
+static unsigned fontFilesRevision = 0;
+
+JNIEXPORT jobjectArray JNICALL
+Java_org_evsyukov_perigee_engine_NativeEngine_changeFontFiles(
+        JNIEnv* env, jobject, jobjectArray removed, jobjectArray added, jobjectArray active) {
+    const auto paths = [env](jobjectArray input) {
+        lString8Collection out;
+        const auto count = env->GetArrayLength(input);
+        for (jsize i = 0; i < count; i++) {
+            auto path = static_cast<jstring>(env->GetObjectArrayElement(input, i));
+            out.add(toStd(env, path).c_str());
+            env->DeleteLocalRef(path);
+        }
+        return out;
+    };
+    lString32Collection faces;
+    perigeeChangeFontFiles(paths(removed), paths(added), paths(active), faces);
+    ++fontFilesRevision;
+    return fontNames(env, faces);
 }
 
 // The view property patches/0004-overhang-limit.patch reads in LVDocView::Render: px of the side margins hanging
@@ -365,6 +393,7 @@ struct Sizing {
     int fontWeight = 0;
     lString8 face;
     perigee::FaceSize applied{0, lString8(), lString8()};
+    unsigned fontRevision = 0;
 };
 static std::unordered_map<LVDocView*, Sizing> gSizings;
 
@@ -515,17 +544,22 @@ Java_org_evsyukov_perigee_engine_NativeEngine_applySettings(
     base << "\r\n" << lString8(toStd(env, extraCss).c_str());
     const lString8 face(toStd(env, fontFace).c_str());
     Sizing& sizing = gSizings[view];
+    const bool fontsChanged = sizing.fontRevision != fontFilesRevision;
     // The size is the one of the face the book's text is drawn in. An open book keeps the styles of the last
     // settings until it is laid out again: a book drawn then in the face the reader picked is drawn in the one
     // picked now, a book drawn in a face of its own keeps that face.
     ldomDocument* doc = view->getDocument();
-    const bool readersFace = !doc || perigee::drawnFace(doc).face == sizing.face;
-    sizing = Sizing{base, lString8(toStd(env, ownerCss).c_str()), fontSize, fontWeight, face, sizing.applied};
+    const bool readersFace = !doc || fontsChanged || perigee::drawnFace(doc).face == sizing.face;
+    sizing = Sizing{base, lString8(toStd(env, ownerCss).c_str()), fontSize, fontWeight, face, sizing.applied, fontFilesRevision};
     applySize(view, sizing, perigee::sizeOfDrawnFace(readersFace ? nullptr : doc, face, fontSize, fontWeight));
     // A new page size comes with the settings, as on a rotation: the book is laid out once, at that size.
     if (width > 0 && height > 0) view->Resize(width, height);
 
     if (loaded) {
+        if (fontsChanged) {
+            doc->forceReinitStyles();
+            view->requestRender();
+        }
         view->Render();
         // The guess fails when the settings change the face drawn: the override turned on or off. The size is put
         // right then, at the cost of a second layout.

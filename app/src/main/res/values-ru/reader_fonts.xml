@@ -1,0 +1,11 @@
+<resources>
+    <string name="font_folder_choose">Выбрать папку шрифтов</string>
+    <string name="font_folder_refresh">Обновить шрифты</string>
+    <string name="font_folder_clear">Убрать папку</string>
+    <string name="font_download">Скачать</string>
+    <string name="font_download_family">Скачать %1$s</string>
+    <string name="font_working">Загрузка шрифтов…</string>
+    <string name="font_folder_failed">Не удалось прочитать папку шрифтов.</string>
+    <string name="font_download_failed">Не удалось скачать шрифт. Попробуйте ещё раз.</string>
+    <string name="font_missing">Шрифт %1$s недоступен. Используется %2$s.</string>
+</resources>

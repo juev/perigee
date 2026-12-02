@@ -76,6 +76,7 @@ import org.evsyukov.perigee.data.ReadAloudEngine
 import org.evsyukov.perigee.data.ReaderPreferences
 import org.evsyukov.perigee.data.ReaderPrefs
 import org.evsyukov.perigee.data.ReadingStatus
+import org.evsyukov.perigee.data.SchemeMode
 import org.evsyukov.perigee.data.TapScheme
 import org.evsyukov.perigee.engine.ReadingBlock
 import org.evsyukov.perigee.library.ImmersiveNoticeSeen
@@ -949,8 +950,8 @@ class ReaderScreenTest {
     fun aDarkRoomTurnsThePageDarkUntilTheReaderChoosesByHand() {
         show()
         waitForBook()
-        model().updatePrefs { it.copy(schemeByLight = true) }
-        rule.waitUntil(TIMEOUT) { model().prefs.value.schemeByLight }
+        model().updatePrefs { it.copy(schemeMode = SchemeMode.Light) }
+        rule.waitUntil(TIMEOUT) { model().prefs.value.schemeMode == SchemeMode.Light }
         model().onLight(2f)
         waitFor("the room is dark: the page goes dark after the level holds") { model().prefs.value.colorScheme == ColorScheme.Night }
         // The page is redrawn in the new colours; touches made meanwhile are dropped.
@@ -962,6 +963,29 @@ class ReaderScreenTest {
         waitFor("the scheme is Day by hand") { model().prefs.value.colorScheme == ColorScheme.Day }
         model().onLight(1f)
         Thread.sleep(LightSensorSwitch.HOLD_MILLIS + 1_000)
+        assertEquals(ColorScheme.Day, model().prefs.value.colorScheme)
+    }
+
+    @Test
+    fun theNightScheduleRepaintsTheCurrentPageUntilTheReaderChoosesByHand() {
+        show()
+        waitForBook()
+        tapPage(0.9f, 0.5f)
+        waitFor("the next page is shown") { shownPage() == 1 }
+        val before = model().state.value.page!!.xpointer
+        val hour = LocalTime.now().hour
+        model().updatePrefs {
+            it.copy(schemeMode = SchemeMode.Schedule, nightFromMinute = ((hour + 23) % 24) * 60, nightToMinute = ((hour + 2) % 24) * 60)
+        }
+        val night = 0xFF000000.toInt() or ReaderViewModel.colorsOf(ColorScheme.Night).background
+        waitFor("the schedule paints the page dark") { model().state.value.page?.bitmap?.getPixel(2, 2) == night }
+        assertEquals(1, shownPage())
+        assertEquals(before, model().state.value.page!!.xpointer)
+        waitForBook()
+        tapPage(0.05f, 0.03f)
+        waitFor("the manual choice returns to Day") { model().prefs.value.colorScheme == ColorScheme.Day }
+        model().onClock(currentMinuteOfDay())
+        rule.waitForIdle()
         assertEquals(ColorScheme.Day, model().prefs.value.colorScheme)
     }
 

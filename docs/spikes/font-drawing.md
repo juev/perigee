@@ -120,7 +120,7 @@ Smoothing off moves the lines at this size too (159 pages against 158), so the t
 
 ```sh
 BUILD=/opt/data/cache/scratch/font-drawing-build engine/tools/desktop/build.sh
-G=/opt/data/cache/scratch/font-drawing-build/cmake/gaps F=engine/src/main/assets/crengine/fonts
+G=/opt/data/cache/scratch/font-drawing-build/cmake/gaps F=engine/tools/desktop/fonts
 BOOK=gaps-book-ru.fb2
 $G --book $BOOK --font Roboto=$F/Roboto-Variable.ttf --face Roboto --size-px 63 \
     --width-px 1032 --height-px 2000 --render-dpi 336 --hyphenation on \

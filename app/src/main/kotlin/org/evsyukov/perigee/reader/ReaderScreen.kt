@@ -107,13 +107,14 @@ import org.evsyukov.perigee.R
 import org.evsyukov.perigee.data.PageTurn
 import org.evsyukov.perigee.data.ReaderPrefs
 import org.evsyukov.perigee.data.RemotePosition
+import org.evsyukov.perigee.data.SchemeMode
 import org.evsyukov.perigee.data.TapScheme
 import org.evsyukov.perigee.diagnostics.Diagnostics
 import org.evsyukov.perigee.engine.EngineTrace
 import org.evsyukov.perigee.engine.Page
 
 /** What the reader opened on top of the page. */
-private enum class Panel { None, Menu, Settings, Contents, Search, Styles, AppearanceProfiles, ReadAloud }
+private enum class Panel { None, Menu, Settings, Fonts, Contents, Search, Styles, AppearanceProfiles, ReadAloud }
 
 /** What a finger moving over the page turned out to be doing. */
 private enum class Drag { Undecided, Brightness, Done }
@@ -156,6 +157,7 @@ fun ReaderScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val prefs by viewModel.prefs.collectAsStateWithLifecycle()
+    val fonts by viewModel.fonts.collectAsStateWithLifecycle()
     val readingSetup by viewModel.readingSetup.collectAsStateWithLifecycle()
     val bookEnd by viewModel.bookEnd.collectAsStateWithLifecycle()
     val openNext by rememberUpdatedState(onOpenNext)
@@ -186,10 +188,13 @@ fun ReaderScreen(
     }
     HideSystemBars(menu = panel == Panel.Menu)
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.paused() }
-    LifecycleEventEffect(Lifecycle.Event.ON_START) { viewModel.resumed() }
+    LifecycleEventEffect(Lifecycle.Event.ON_START) {
+        viewModel.resumed()
+        if (state.book != null) viewModel.onClock(currentMinuteOfDay())
+    }
     val (windowBrightness, dim) = Dimming.split(prefs.brightness, prefs.dimBelowFlicker, MIN_BRIGHTNESS)
     ScreenBrightness(windowBrightness)
-    LightSensor(prefs.schemeByLight, viewModel::onLight)
+    LightSensor(prefs.schemeMode == SchemeMode.Light, viewModel::onLight)
     val lightSensor = remember { LightSensorSwitch.available(context) }
     // Each touch and each new page restart the time the screen stays on.
     val activity = remember { MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST) }
@@ -203,6 +208,9 @@ fun ReaderScreen(
     val ink = Color(0xFF000000 or colors.text.toLong())
     // The warm filter tints the page and the strips around it, not the menus and sheets over them.
     val minute by minuteOfDay()
+    LaunchedEffect(state.book?.id, minute, prefs.schemeMode, prefs.nightFromMinute, prefs.nightToMinute) {
+        if (state.book != null) viewModel.onClock(minute)
+    }
     val tint = Warmth.tintAt(prefs, minute)
     val warmPaper = if (tint == null) paper else Color(paper.red * tint.red, paper.green * tint.green, paper.blue * tint.blue)
 
@@ -487,7 +495,8 @@ fun ReaderScreen(
 
     when (panel) {
         Panel.Settings -> SettingsSheet(
-            prefs, state.fontFaces, state.charsPerLine, lightSensor,
+            prefs, availableFont(prefs.fontFace, state.fontFaces), state.charsPerLine, lightSensor,
+            onFonts = { panel = Panel.Fonts },
             onFontTrial = {
                 panel = Panel.None
                 viewModel.startFontTrial()
@@ -501,6 +510,16 @@ fun ReaderScreen(
             onReadAloud = { panel = Panel.ReadAloud },
             onChange = viewModel::updatePrefs,
         ) { panel = Panel.None }
+        Panel.Fonts -> FontsSheet(
+            fonts, prefs.fontFace,
+            onChoose = { face ->
+                viewModel.updatePrefs { it.copy(fontFace = face) }
+                panel = Panel.Settings
+            },
+            onFolder = viewModel::chooseFontFolder,
+            onDownload = viewModel::downloadFont,
+            onDismiss = { panel = Panel.Settings },
+        )
         Panel.ReadAloud -> ReadAloudSheet(
             prefs,
             onSpeechChange = viewModel::restartSpeechWithCurrentSettings,

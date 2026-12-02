@@ -1,0 +1,81 @@
+diff --git a/crengine/src/lvfntman.cpp b/crengine/src/lvfntman.cpp
+--- a/crengine/src/lvfntman.cpp
++++ b/crengine/src/lvfntman.cpp
+@@ -6058,6 +6058,15 @@
+             if (_faces[i]->documentId == documentId)
+                 _faces.erase(i, 1);
+     }
++    void removeGlobalFace(const lString8& filePath, LVArray<lUInt32>& removed) {
++        for (int i = _faces.length() - 1; i >= 0; i--) {
++            const LVFontFace& face = *_faces[i];
++            if (face.documentId == -1 && face.file_path == filePath) {
++                removed.add(face.id());
++                _faces.erase(i, 1);
++            }
++        }
++    }
+     // Find a face by its identity hash and add docFragmentIdx to its allowed set.
+     // Returns true if a matching face was found (and updated).
+     bool addDocFragmentById(lUInt32 id, int docFragmentIdx) {
+@@ -6276,6 +6285,14 @@
+         for (int i = 0; i < _families.length(); i++)
+             if (_families[i]->getName() == key) return _families[i];
+         return nullptr;
++    }
++
++    void removeGlobalFont(const lString8& filePath, LVArray<lUInt32>& removed) {
++        for (int i = _families.length() - 1; i >= 0; i--) {
++            _families[i]->removeGlobalFace(filePath, removed);
++            if (_families[i]->faceCount() == 0)
++                delete _families.remove(i);
++        }
+     }
+
+     void removeFonts(int documentId) {
+@@ -8094,6 +8111,31 @@
+         return res;
+     }
+
++    void removeGlobalFont(const lString8& filePath) {
++        FONT_MAN_GUARD
++        LVArray<lUInt32> removed;
++        _registry.removeGlobalFont(filePath, removed);
++        _instance_cache.evictFaces(removed);
++    }
++
++    void getGlobalFacesForFiles(const lString8Collection& paths, lString32Collection& names) {
++        FONT_MAN_GUARD
++        for (int i = 0; i < _registry.familyCount(); i++) {
++            const LVFontFamily* family = _registry.familyAt(i);
++            for (int j = 0; j < family->faceCount(); j++) {
++                const LVFontFace& face = family->faceAt(j);
++                if (face.documentId != -1) continue;
++                for (int k = 0; k < paths.length(); k++) {
++                    if (face.file_path != paths[k]) continue;
++                    lString32 name = Utf8ToUnicode(face.typeface);
++                    if (!names.contains(name)) names.add(name);
++                    break;
++                }
++            }
++        }
++        names.sort();
++    }
++
+     /// unregisters all document fonts
+     virtual void UnregisterDocumentFonts(int documentId) {
+         LVArray<lUInt32> face_ids;
+@@ -8393,6 +8435,14 @@
+         return (_library != NULL);
+     }
+ };
++
++void perigeeChangeFontFiles(const lString8Collection& remove, const lString8Collection& add,
++                           const lString8Collection& active, lString32Collection& families) {
++    auto* manager = static_cast<LVFreeTypeFontManager*>(fontMan);
++    for (int i = 0; i < remove.length(); i++) manager->removeGlobalFont(remove[i]);
++    for (int i = 0; i < add.length(); i++) manager->RegisterFont(add[i]);
++    manager->getGlobalFacesForFiles(active, families);
++}
+ #endif // (USE_FREETYPE==1)
+
+ #if (USE_BITMAP_FONTS==1)

@@ -22,7 +22,7 @@ engine/tools/desktop/owner-css.sh        # the owner-css check of that build; ex
 
 GAPS=${TMPDIR:-/tmp}/perigee-gaps-build/cmake/gaps
 R=runs                       # anywhere; README paths below assume the repository root
-F=engine/src/main/assets/crengine/fonts
+F=engine/tools/desktop/fonts
 $GAPS --book BOOK.fb2 --font Roboto=$F/Roboto-Variable.ttf --face Roboto \
     --size-px 28 --width-px 1032 --height-px 2000 --hyphenation on --out $R/Roboto-28-1032-on.csv
 python3 engine/tools/desktop/gaps-report.py --lang ru_RU $R/*.csv

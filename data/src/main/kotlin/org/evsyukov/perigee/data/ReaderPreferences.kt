@@ -47,6 +47,8 @@ enum class ColorScheme(val dark: Boolean) {
     Sepia(false),
 }
 
+enum class SchemeMode { Manual, Light, Schedule }
+
 enum class Alignment { Justify, Left, Center, Right }
 
 /** How the strokes of the letters are snapped to the pixel grid. */
@@ -73,8 +75,9 @@ data class ReaderPrefs(
     val dayScheme: ColorScheme = ColorScheme.Day,
     /** The dark scheme the day/night switch goes to from a light one. */
     val nightScheme: ColorScheme = ColorScheme.Night,
-    /** The light around the screen chooses between [dayScheme] and [nightScheme]. */
-    val schemeByLight: Boolean = false,
+    val schemeMode: SchemeMode = SchemeMode.Manual,
+    val nightFromMinute: Int = 22 * 60,
+    val nightToMinute: Int = 7 * 60,
     val fontFace: String = "Roboto",
     /** The reader's face is drawn over a face the book names; off leaves the book its own. */
     val overrideBookFont: Boolean = true,
@@ -420,7 +423,9 @@ class ReaderPreferences private constructor(private val store: DataStore<Prefere
             colorScheme = p[COLOR_SCHEME].enumOr(d.colorScheme),
             dayScheme = p[DAY_SCHEME].enumOr(d.dayScheme),
             nightScheme = p[NIGHT_SCHEME].enumOr(d.nightScheme),
-            schemeByLight = p[SCHEME_BY_LIGHT] ?: d.schemeByLight,
+            schemeMode = p[SCHEME_MODE].enumOr(if (p[SCHEME_BY_LIGHT] == true) SchemeMode.Light else d.schemeMode),
+            nightFromMinute = p[NIGHT_FROM]?.takeIf { it in ReaderPrefs.WARM_TIMES } ?: d.nightFromMinute,
+            nightToMinute = p[NIGHT_TO]?.takeIf { it in ReaderPrefs.WARM_TIMES } ?: d.nightToMinute,
             fontFace = p[FONT_FACE] ?: d.fontFace,
             overrideBookFont = p[OVERRIDE_BOOK_FONT] ?: d.overrideBookFont,
             fontSize = p[FONT_SIZE] ?: d.fontSize,
@@ -471,7 +476,10 @@ class ReaderPreferences private constructor(private val store: DataStore<Prefere
         p[COLOR_SCHEME] = v.colorScheme.name
         p[DAY_SCHEME] = v.dayScheme.name
         p[NIGHT_SCHEME] = v.nightScheme.name
-        p[SCHEME_BY_LIGHT] = v.schemeByLight
+        p[SCHEME_MODE] = v.schemeMode.name
+        p[SCHEME_BY_LIGHT] = v.schemeMode == SchemeMode.Light
+        p[NIGHT_FROM] = v.nightFromMinute
+        p[NIGHT_TO] = v.nightToMinute
         p[FONT_FACE] = v.fontFace
         p[OVERRIDE_BOOK_FONT] = v.overrideBookFont
         p[FONT_SIZE] = v.fontSize
@@ -526,6 +534,9 @@ class ReaderPreferences private constructor(private val store: DataStore<Prefere
         private val DAY_SCHEME = stringPreferencesKey("day_scheme")
         private val NIGHT_SCHEME = stringPreferencesKey("night_scheme")
         private val SCHEME_BY_LIGHT = booleanPreferencesKey("scheme_by_light")
+        private val SCHEME_MODE = stringPreferencesKey("scheme_mode")
+        private val NIGHT_FROM = intPreferencesKey("night_from_minute")
+        private val NIGHT_TO = intPreferencesKey("night_to_minute")
         private val FONT_FACE = stringPreferencesKey("font_face")
         private val OVERRIDE_BOOK_FONT = booleanPreferencesKey("override_book_font")
         private val FONT_SIZE = intPreferencesKey("font_size")

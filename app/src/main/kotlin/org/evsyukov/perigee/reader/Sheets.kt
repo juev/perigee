@@ -80,6 +80,7 @@ import org.evsyukov.perigee.R
 import org.evsyukov.perigee.data.Alignment as TextAlignment
 import org.evsyukov.perigee.data.Bookmark
 import org.evsyukov.perigee.data.ColorScheme
+import org.evsyukov.perigee.data.SchemeMode
 import org.evsyukov.perigee.data.Hinting
 import org.evsyukov.perigee.data.PageTurn
 import org.evsyukov.perigee.data.Quote
@@ -106,9 +107,10 @@ import org.json.JSONObject
 @Composable
 internal fun SettingsSheet(
     prefs: ReaderPrefs,
-    fontFaces: List<String>,
+    fontFace: String,
     charsPerLine: Int?,
     lightSensor: Boolean,
+    onFonts: () -> Unit,
     onFontTrial: () -> Unit,
     onStyles: () -> Unit,
     onAppearanceProfiles: () -> Unit,
@@ -163,11 +165,30 @@ internal fun SettingsSheet(
                         )
                     },
                 ) { chosen -> onChange { it.withScheme(chosen) } }
-                if (lightSensor) {
-                    Toggle(R.string.setting_scheme_by_light, prefs.schemeByLight) { on -> onChange { it.copy(schemeByLight = on) } }
+                Choice(
+                    R.string.setting_scheme_mode, prefs.schemeMode,
+                    SchemeMode.entries.filter { it != SchemeMode.Light || lightSensor || it == prefs.schemeMode },
+                    label = {
+                        stringResource(
+                            when (it) {
+                                SchemeMode.Manual -> R.string.scheme_mode_manual
+                                SchemeMode.Light -> R.string.scheme_mode_light
+                                SchemeMode.Schedule -> R.string.scheme_mode_schedule
+                            },
+                        )
+                    },
+                ) { chosen -> onChange { it.copy(schemeMode = chosen) } }
+                if (prefs.schemeMode == SchemeMode.Schedule) {
+                    Choice(R.string.setting_night_from, prefs.nightFromMinute, ReaderPrefs.WARM_TIMES, label = { clockTime(it) }) { chosen ->
+                        onChange { it.copy(nightFromMinute = chosen) }
+                    }
+                    Choice(R.string.setting_night_to, prefs.nightToMinute, ReaderPrefs.WARM_TIMES, label = { clockTime(it) }) { chosen ->
+                        onChange { it.copy(nightToMinute = chosen) }
+                    }
                 }
-                Choice(R.string.setting_font, prefs.fontFace, fontFaces, label = { it }) { chosen ->
-                    onChange { it.copy(fontFace = chosen) }
+                Column(Modifier.fillMaxWidth().clickable(onClick = onFonts).padding(vertical = 6.dp).testTag("fonts-open")) {
+                    SettingLabel(R.string.setting_font)
+                    Text(fontFace, style = MaterialTheme.typography.bodyLarge)
                 }
                 // A book that names a font of its own: the reader decides which one is read.
                 Toggle(R.string.setting_override_book_font, prefs.overrideBookFont, "override-book-font") { on ->

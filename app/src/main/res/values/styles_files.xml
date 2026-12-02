@@ -1,0 +1,5 @@
+<resources>
+    <string name="styles_import">Import CSS</string>
+    <string name="styles_export">Export CSS</string>
+    <string name="styles_file_failed">Could not read or write the CSS file.</string>
+</resources>

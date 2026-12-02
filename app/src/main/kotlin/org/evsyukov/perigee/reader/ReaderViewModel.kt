@@ -5,6 +5,7 @@ import android.content.Context
 import android.util.Log
 import android.graphics.Point
 import android.graphics.Rect
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import java.io.File
@@ -33,11 +34,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import org.evsyukov.perigee.R
 import org.evsyukov.perigee.data.Accounts
 import org.evsyukov.perigee.data.Alignment
 import org.evsyukov.perigee.data.Book
 import org.evsyukov.perigee.data.Bookmark
 import org.evsyukov.perigee.data.ColorScheme
+import org.evsyukov.perigee.data.SchemeMode
 import org.evsyukov.perigee.data.Hinting
 import org.evsyukov.perigee.data.Library
 import org.evsyukov.perigee.data.Quote
@@ -170,13 +173,18 @@ class ReaderViewModel internal constructor(
     internal suspend fun restoreAppearance(name: String?): String? {
         val faces = state.value.fontFaces.toSet()
         check(faces.isNotEmpty())
-        lightSwitch.pause()
+        pauseAutomaticScheme()
         return if (name == null) preferences.undoAppearanceProfile(faces)
         else preferences.applyAppearanceProfile(name, faces)
     }
 
     private val _state = MutableStateFlow(ReaderState())
     val state: StateFlow<ReaderState> = _state.asStateFlow()
+
+    private val readerFonts = ReaderFonts(application)
+    private val fontsReady = CompletableDeferred<Unit>()
+    private val _fonts = MutableStateFlow(FontPickerState())
+    internal val fonts: StateFlow<FontPickerState> = _fonts.asStateFlow()
 
     private val _bookEnd = MutableStateFlow<BookEnd?>(null)
     internal val bookEnd = _bookEnd.asStateFlow()
@@ -220,7 +228,7 @@ class ReaderViewModel internal constructor(
             val error = try {
                 if (!preferences.saveReadingSetup(draft.name, draft.before, draft.chosen)) ReadingSetupError.Conflict
                 else {
-                    if (draft.chosen.colorScheme != draft.before.colorScheme) lightSwitch.pause()
+                    if (draft.chosen.colorScheme != draft.before.colorScheme) pauseAutomaticScheme()
                     null
                 }
             } catch (_: IOException) {
@@ -284,11 +292,56 @@ class ReaderViewModel internal constructor(
             }
         }
         viewModelScope.launch {
-            _state.update { it.copy(fontFaces = Engine.fontFaces(application)) }
+            try {
+                showFontChoices(readerFonts.load())
+            } catch (_: IOException) {
+                _state.update { it.copy(fontFaces = Engine.fontFaces(application)) }
+                _fonts.update { it.copy(error = R.string.font_download_failed) }
+            } finally {
+                fontsReady.complete(Unit)
+            }
         }
         viewModelScope.launch {
             for (request in selectRequests) select(request)
         }
+    }
+
+    internal fun chooseFontFolder(folder: Uri?) = changeFonts(R.string.font_folder_failed) {
+        readerFonts.readFolder(folder)
+    }
+
+    internal fun downloadFont(family: String) = changeFonts(R.string.font_download_failed) {
+        readerFonts.download(family)
+    }
+
+    private fun changeFonts(error: Int, change: suspend () -> FontChoices) {
+        if (_fonts.value.working) return
+        _fonts.update { it.copy(working = true, error = null) }
+        viewModelScope.launch {
+            try {
+                fontsReady.await()
+                showFontChoices(change())
+                spareJob?.cancel()
+                sync()
+            } catch (_: IOException) {
+                _fonts.update { it.copy(error = error) }
+            } catch (_: SecurityException) {
+                _fonts.update { it.copy(error = error) }
+            } finally {
+                _fonts.update { it.copy(working = false) }
+            }
+        }
+    }
+
+    private fun showFontChoices(choices: FontChoices) {
+        _state.update { it.copy(fontFaces = choices.available) }
+        _fonts.update { it.copy(choices = choices) }
+    }
+
+    private fun bookLayout(prefs: ReaderPrefs, viewport: Viewport): Triple<Int, Int, EngineSettings> {
+        val face = availableFont(prefs.fontFace, _state.value.fontFaces)
+        val (width, height, settings) = laidOut(prefs.copy(fontFace = face), viewport)
+        return Triple(width, height, settings.copy(fontFilesRevision = Engine.fontFilesRevision))
     }
 
     /** Shows [file]; the same file again changes nothing. */
@@ -429,8 +482,8 @@ class ReaderViewModel internal constructor(
         viewModelScope.launch {
             preferences.update { old ->
                 change(old).also { new ->
-                    // A scheme the reader chose by hand holds over the light around until the next book.
-                    if (new.colorScheme != old.colorScheme) lightSwitch.pause()
+                    if (new.schemeMode != old.schemeMode) resumeAutomaticScheme()
+                    else if (new.colorScheme != old.colorScheme) pauseAutomaticScheme()
                     Diagnostics.event("prefs.request") {
                         "aa=${old.antialiasing}>${new.antialiasing} hint=${old.hinting}>${new.hinting} " +
                             "font=${Diagnostics.token(new.fontFace)} size=${new.fontSize}"
@@ -443,18 +496,38 @@ class ReaderViewModel internal constructor(
         }
     }
 
-    /** Chooses the scheme by the light around, when the reader asked for that. */
-    private val lightSwitch = LightSensorSwitch(viewModelScope) { dark ->
+    private var automaticSchemePaused = false
+    private val lightSwitch = LightSensorSwitch(viewModelScope) { dark -> automaticScheme(SchemeMode.Light) { dark } }
+
+    /** A reading of the light sensor, in lux. */
+    fun onLight(lux: Float) = lightSwitch.onLux(lux)
+
+    internal fun onClock(minute: Int) = automaticScheme(SchemeMode.Schedule) {
+        Warmth.isOn(it.nightFromMinute, it.nightToMinute, minute)
+    }
+
+    private fun automaticScheme(mode: SchemeMode, isDark: (ReaderPrefs) -> Boolean) {
+        if (automaticSchemePaused || _prefs.value.schemeMode != mode) return
         viewModelScope.launch {
             preferences.update { prefs ->
-                if (!prefs.schemeByLight || prefs.colorScheme.dark == dark) prefs
-                else prefs.copy(colorScheme = if (dark) prefs.nightScheme else prefs.dayScheme)
+                if (automaticSchemePaused || prefs.schemeMode != mode) prefs
+                else {
+                    val scheme = if (isDark(prefs)) prefs.nightScheme else prefs.dayScheme
+                    if (prefs.colorScheme == scheme) prefs else prefs.copy(colorScheme = scheme)
+                }
             }
         }
     }
 
-    /** A reading of the light sensor, in lux. */
-    fun onLight(lux: Float) = lightSwitch.onLux(lux)
+    private fun pauseAutomaticScheme() {
+        automaticSchemePaused = true
+        lightSwitch.pause()
+    }
+
+    private fun resumeAutomaticScheme() {
+        automaticSchemePaused = false
+        lightSwitch.resume()
+    }
 
     /** One screen forward or back. */
     fun turn(screens: Int) {
@@ -697,7 +770,7 @@ class ReaderViewModel internal constructor(
 
     /**
      * Starts a font trial over passages of the open book from the page shown on, or from its start when
-     * too little text follows. Each shipped font gets one passage, in random order.
+     * too little text follows. Each available font gets one passage, in random order.
      */
     fun startFontTrial() = act { open ->
         val faces = _state.value.fontFaces.shuffled()
@@ -743,7 +816,7 @@ class ReaderViewModel internal constructor(
     /** Sets the passage of [trial]'s step in its font, as a page of the book would be laid out, and shows it. */
     private suspend fun showTrialPassage(trial: FontTrialState) {
         val viewport = viewport ?: return
-        val (width, height, settings) = laidOut(_prefs.value.copy(twoPagesInLandscape = false), viewport)
+        val (width, height, settings) = bookLayout(_prefs.value.copy(twoPagesInLandscape = false), viewport)
         val file = File(getApplication<Application>().cacheDir, "font-trial.html")
         file.writeText(trialHtml(trial.passages[trial.step], trialLanguage))
         val reader = BookReader.open(
@@ -944,18 +1017,19 @@ class ReaderViewModel internal constructor(
             val open = reader ?: return@launch
             val shown = viewport ?: return@launch
             val other = viewports.otherThan(shown) ?: return@launch
-            val (width, height, settings) = laidOut(_prefs.value, other)
+            val (width, height, settings) = bookLayout(_prefs.value, other)
             open.prepareSpare(Layout(settings, width, height))
         }
     }
 
     private suspend fun openBook(file: File, viewport: Viewport) {
         _state.update { it.copy(busy = true) }
-        lightSwitch.resume()
+        resumeAutomaticScheme()
         try {
+            fontsReady.await()
             val saved = preferences.prefs.first().also { storedPrefs = it }
             val prefs = previewPrefs(saved, _readingSetup.value).also { _prefs.value = it }
-            val target = laidOut(prefs, viewport)
+            val target = bookLayout(prefs, viewport)
             val (width, height, settings) = target
             val open = BookReader.open(
                 getApplication(), file, width, height, settings, densityDpi = viewport.densityDpi,
@@ -981,7 +1055,7 @@ class ReaderViewModel internal constructor(
     }
 
     private suspend fun relayOut(open: BookReader, viewport: Viewport) {
-        val target = laidOut(_prefs.value, viewport)
+        val target = bookLayout(_prefs.value, viewport)
         // Most preferences are about controls and leave the pages as they are.
         if (target == applied) return
         _state.update { it.copy(busy = true) }

@@ -161,6 +161,6 @@ target_include_directories(read-aloud PRIVATE ../../src/main/cpp/jni)
 target_link_libraries(read-aloud PRIVATE crengine)
 enable_testing()
 add_test(NAME read-aloud COMMAND read-aloud
-    "${CMAKE_CURRENT_SOURCE_DIR}/../../src/main/assets/crengine/fonts/Roboto-Variable.ttf"
+    "${CMAKE_CURRENT_SOURCE_DIR}/fonts/Roboto-Variable.ttf"
     "${CRENGINE_DIR}/cr3gui/data/fb2.css"
     "${CMAKE_CURRENT_SOURCE_DIR}/read-aloud.fb2")

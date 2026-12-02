@@ -101,6 +101,8 @@ data class EngineSettings(
      * only. Null, as for one page, lets them use the whole margin, as the app has always done.
      */
     val visibleMarginHorizontal: Int? = null,
+    /** A changed set of font files requires a new layout even when the selected family is the same. */
+    val fontFilesRevision: Int = 0,
 ) {
     /** The engine's gamma for [contrast]. */
     internal val gamma: Double get() = GAMMAS[contrast.coerceIn(CONTRASTS)]

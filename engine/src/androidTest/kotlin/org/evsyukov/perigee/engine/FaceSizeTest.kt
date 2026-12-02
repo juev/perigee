@@ -6,6 +6,7 @@ import android.graphics.Color
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -109,9 +110,12 @@ class FaceSizeTest {
 
     private fun commonest(values: List<Int>): Int = values.groupingBy { it }.eachCount().maxBy { it.value }.key
 
-    private companion object {
-        val SHIPPED = listOf("Comfortaa", "Droid Serif", "Literata", "Merriweather", "Noto Serif", "PT Sans", "PT Serif", "Roboto")
+    private val SHIPPED: List<String> by lazy {
+        val available = runBlocking { Engine.fontFaces(context) }
+        listOf("Literata", "PT Serif", "Roboto", "Noto Serif").filter { it in available }
+    }
 
+    private companion object {
         // 18 dp on the owner's 560 dpi phone, whose render DPI is 336.
         const val SIZE = 63
         const val RENDER_DPI = 336
