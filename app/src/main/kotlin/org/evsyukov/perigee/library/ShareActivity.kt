@@ -39,7 +39,7 @@ import org.evsyukov.perigee.R
 import org.evsyukov.perigee.ui.PerigeeTheme
 
 /**
- * Where another app's "Share" with book files arrives. It stays over the
+ * Where another app's "Share" or "Open with" arrives. It stays over the
  * app that shared them, in that app's task, while the files are copied: the
  * right to read them is given to this activity and lasts while it does. Then
  * it hands what became of them to the reader's screen and brings the app's

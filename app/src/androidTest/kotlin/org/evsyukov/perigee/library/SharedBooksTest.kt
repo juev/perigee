@@ -224,6 +224,15 @@ class SharedBooksTest {
         return found.map { it.activityInfo.name }.toSet()
     }
 
+    private fun viewOffered(type: String): Set<String> {
+        @Suppress("DEPRECATION")
+        val found = context.packageManager.queryIntentActivities(
+            Intent(Intent.ACTION_VIEW).setDataAndType(android.net.Uri.parse("content://sender/book"), type)
+                .setPackage(context.packageName), PackageManager.MATCH_DEFAULT_ONLY,
+        )
+        return found.map { it.activityInfo.name }.toSet()
+    }
+
     @Test
     fun theShareMenuOffersTheAppForBookFilesAndNotForTextOrOtherFiles() {
         val share = setOf(ShareActivity::class.java.name)
@@ -240,6 +249,114 @@ class SharedBooksTest {
             assertEquals(type, emptySet<String>(), offered(Intent.ACTION_SEND, type))
             assertEquals("several of $type", emptySet<String>(), offered(Intent.ACTION_SEND_MULTIPLE, type))
         }
+    }
+
+    @Test
+    fun theOpenWithMenuOffersTheAppForEveryBookTypeAndNotForText() {
+        val open = setOf(ShareActivity::class.java.name)
+        val types = listOf(
+            "application/epub+zip", "application/x-fictionbook+xml", "application/x-fictionbook",
+            "application/x-zip-compressed-fb2", "application/x-mobipocket-ebook", "application/rtf",
+            "application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            "application/vnd.oasis.opendocument.text", "application/vnd.ms-htmlhelp", "application/x-chm",
+            "application/zip", "application/octet-stream",
+        )
+        for (type in types) assertEquals(type, open, viewOffered(type))
+        for (type in listOf("text/plain", "text/html")) assertEquals(type, emptySet<String>(), viewOffered(type))
+    }
+
+    @Test
+    fun viewOpensOneFb2InsideAZip() {
+        val title = title("Open Zip")
+        val plain = fb2(title)
+        val archive = TestFolder.zip(source("one.fb2.zip"), plain)
+        val uri = Sender.stage(archive, "one.fb2.zip")
+        Sender.view("application/zip", uri)
+        val main = main()
+        waitForBook(main, title)
+        assertEquals(1, Sender.opens(uri))
+    }
+
+    @Test
+    fun viewColdOpensBookAndLauncherReturnsToIt() {
+        val title = title("Open Cold")
+        val uri = Sender.stage(fb2(title), "cold.fb2")
+        Sender.view("application/x-fictionbook+xml", uri)
+        val main = main()
+        waitForBook(main, title)
+        instrumentation.runOnMainSync { main.moveTaskToBack(true) }
+        waitFor("app is put away") { mains(Stage.RESUMED).isEmpty() }
+        context.startActivity(launcher())
+        assertSame(main, main())
+        waitForBook(main, title)
+        assertEquals(1, Sender.opens(uri))
+    }
+
+    @Test
+    fun viewReusesRunningTaskAndBackReturnsToTheCaller() {
+        val first = title("View First")
+        Sender.view("application/x-fictionbook+xml", Sender.stage(fb2(first), "first.fb2"))
+        val main = main()
+        waitForBook(main, first)
+        val second = title("View Second")
+        Sender.view("application/x-fictionbook+xml", Sender.stage(fb2(second), "second.fb2"))
+        waitForBook(main, second)
+        assertSame(main, main())
+        val resumes = Sender.resumes()
+        pressBack(main)
+        waitFor("the book closes to the library") { reader(main).state.value.book == null }
+        pressBack(main)
+        waitFor("the caller task returns") { Sender.resumes() > resumes }
+        assertTrue(Sender.alive())
+    }
+
+    @Test
+    fun viewDuplicateKeepsTheOpenBooksPosition() {
+        val title = title("View Duplicate")
+        val file = fb2(title)
+        Sender.view("application/x-fictionbook+xml", Sender.stage(file, "same.fb2"))
+        val main = main()
+        waitForBook(main, title)
+        turn(main)
+        val index = reader(main).state.value.page!!.index
+        val uri = Sender.stage(file, "renamed.fb2")
+        Sender.view("application/octet-stream", uri)
+        waitFor("duplicate import is handled") { Sender.opens(uri) == 1 }
+        waitForBook(main, title)
+        assertEquals(index, reader(main).state.value.page!!.index)
+        assertEquals(1, books().count { it.title == title })
+    }
+
+    @Test
+    fun viewRejectsAnOrdinaryZipWithMultipleFiles() {
+        val one = TestBook.write(source("one.fb2"), title("Archive One"))
+        val two = TestBook.write(source("two.fb2"), title("Archive Two"))
+        val archive = TestFolder.zip(source("many.zip"), one, two)
+        val uri = Sender.stage(archive, "many.zip")
+        Sender.view("application/zip", uri)
+        main()
+        waitForText(string(R.string.import_none))
+        rule.onNodeWithText(string(R.string.import_failed_not_a_book)).assertIsDisplayed()
+        assertEquals(0, books().count { testName.methodName in it.title })
+    }
+
+    @Test
+    fun viewRejectsDamagedBook() {
+        val damaged = source("damaged.fb2").apply { writeBytes(ByteArray(0)) }
+        Sender.view("application/x-fictionbook+xml", Sender.stage(damaged, "Damaged.fb2"))
+        main()
+        waitForText(string(R.string.import_none))
+        rule.onNodeWithText(string(R.string.import_failed_unreadable)).assertIsDisplayed()
+    }
+
+    @Test
+    fun viewWithoutReadGrantDoesNotReadTheBook() {
+        val uri = Sender.stage(fb2(title("Not Granted")), "Not Granted.fb2")
+        Sender.view("application/x-fictionbook+xml", uri, grant = false)
+        main()
+        waitForText(string(R.string.import_none))
+        rule.onNodeWithText(string(R.string.import_failed_denied)).assertIsDisplayed()
+        assertEquals(0, Sender.opens(uri))
     }
 
     // --- One book

@@ -61,8 +61,16 @@ class SharedFilesTest {
     }
 
     @Test
+    fun openWithTakesTheDocumentFromTheDataUri() {
+        val intent = Intent(Intent.ACTION_VIEW).setDataAndType(book, "application/epub+zip")
+            .putExtra(Intent.EXTRA_STREAM, other)
+        intent.clipData = ClipData.newRawUri("", other)
+        assertEquals(listOf(book), sharedFiles(intent))
+        assertEquals(emptyList<Uri>(), sharedFiles(Intent(Intent.ACTION_VIEW)))
+    }
+
+    @Test
     fun anIntentThatSharesNothingIsNoShare() {
         assertNull(sharedFiles(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)))
-        assertNull(sharedFiles(Intent(Intent.ACTION_VIEW, book)))
     }
 }

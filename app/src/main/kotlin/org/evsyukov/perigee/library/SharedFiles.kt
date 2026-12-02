@@ -5,8 +5,8 @@ import android.net.Uri
 import androidx.core.content.IntentCompat
 
 /**
- * The files another app shares with this one: one through "Share", several
- * when a selection is shared together. Null when the intent shares nothing,
+ * The files another app opens or shares with this one. "Open with" takes
+ * the single data URI. Null when the intent hands over nothing,
  * as one that starts the app; empty when it is a share that came without a
  * file. The files are taken from the stream extra, or from the clip when an
  * app puts them only there; the system copies the extra into the clip, so a
@@ -15,6 +15,7 @@ import androidx.core.content.IntentCompat
  */
 internal fun sharedFiles(intent: Intent): List<Uri>? {
     val action = intent.action
+    if (action == Intent.ACTION_VIEW) return listOfNotNull(intent.data)
     if (action != Intent.ACTION_SEND && action != Intent.ACTION_SEND_MULTIPLE) return null
     val streams = try {
         if (action == Intent.ACTION_SEND) {

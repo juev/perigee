@@ -45,15 +45,20 @@ public final class SenderActivity extends Activity {
         Intent asked = getIntent();
         String action = asked.getStringExtra("action");
         ArrayList<Uri> files = asked.getParcelableArrayListExtra("uris");
-        Intent share = new Intent(action).setType(asked.getStringExtra("type")).setPackage(asked.getStringExtra("to"));
-        if (Intent.ACTION_SEND.equals(action)) {
-            share.putExtra(Intent.EXTRA_STREAM, files.get(0));
+        Intent share = new Intent(action).setPackage(asked.getStringExtra("to"));
+        if (Intent.ACTION_VIEW.equals(action)) {
+            share.setDataAndType(files.get(0), asked.getStringExtra("type"));
         } else {
-            share.putParcelableArrayListExtra(Intent.EXTRA_STREAM, files);
+            share.setType(asked.getStringExtra("type"));
+            if (Intent.ACTION_SEND.equals(action)) {
+                share.putExtra(Intent.EXTRA_STREAM, files.get(0));
+            } else {
+                share.putParcelableArrayListExtra(Intent.EXTRA_STREAM, files);
+            }
         }
         if (asked.getBooleanExtra("grant", true)) {
             share.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        } else {
+        } else if (!Intent.ACTION_VIEW.equals(action)) {
             // A share whose stream is not in its clip: the system, which copies the stream into the clip and
             // grants the right to read it, leaves such an intent as it is, and the right is not granted.
             share.setClipData(ClipData.newPlainText("", "a share that grants nothing"));

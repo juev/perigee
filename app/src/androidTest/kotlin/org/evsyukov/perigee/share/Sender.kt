@@ -44,13 +44,21 @@ internal object Sender {
 
     /** Shares the files: one with "Share", several together; with the right to read them unless [grant] is false. */
     fun send(type: String, vararg files: Uri, grant: Boolean = true) {
+        val action = if (files.size == 1) Intent.ACTION_SEND else Intent.ACTION_SEND_MULTIPLE
+        launch(action, type, arrayListOf(*files), grant)
+    }
+
+    /** Opens one file as an external content URI, with or without the right to read it. */
+    fun view(type: String, file: Uri, grant: Boolean = true) = launch(Intent.ACTION_VIEW, type, arrayListOf(file), grant)
+
+    private fun launch(action: String, type: String, files: ArrayList<Uri>, grant: Boolean) {
         val intent = Intent().setClassName(own, SenderActivity::class.java.name)
-            .putExtra("action", if (files.size == 1) Intent.ACTION_SEND else Intent.ACTION_SEND_MULTIPLE)
+            .putExtra("action", action)
             .putExtra("type", type)
-            .putParcelableArrayListExtra("uris", arrayListOf(*files))
+            .putParcelableArrayListExtra("uris", files)
             .putExtra("grant", grant)
             .putExtra("to", app.packageName)
-            // Each share its own: an intent like one before would only bring that one's task back.
+            // Each request its own: an intent like one before would only bring that one's task back.
             .setIdentifier(UUID.randomUUID().toString())
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         app.startActivity(intent)
