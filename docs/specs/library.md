@@ -117,6 +117,8 @@ A book's row shows the cover (or the first letter of the title), title, authors,
 
 Room database `reading.db`, version 2 (`data/schemas`): `books` gained the document address, folder, file size and time, format, language, series, cover flag, added time, favourite mark and status; new tables `folders`, `collections`, `collection_books`. Version 1 databases are migrated automatically, and `MigrationTest` checks that nothing a reader left in a book is lost.
 
+The end-of-book sheet can mark the open book as Read, using the same status and finish date as the library's action. It offers the next available book in the order of the series shelf.
+
 ## Backing up the library
 
 Choose **Export library** from the library menu and save the ZIP with the system document picker. The archive includes book records, reading positions and history, bookmarks, quotes and notes, collections, covers, reading settings and custom CSS. It carries OPDS catalogue names and addresses. Set up OPDS passwords, bookOrbit and external Read aloud connections again on a new device.

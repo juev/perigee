@@ -139,7 +139,7 @@ class MainActivity : ComponentActivity(), VolumeKeyHost {
                             onAbout = { about = true },
                             onStatistics = { statistics = true },
                         )
-                        else -> ReaderScreen(File(path), onClose = { bookPath = null })
+                        else -> ReaderScreen(File(path), onClose = { bookPath = null }, onOpenNext = { bookPath = it.path })
                     }
                     val imported by imports.results.collectAsStateWithLifecycle()
                     ImportResults(

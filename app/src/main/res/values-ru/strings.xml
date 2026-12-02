@@ -424,6 +424,10 @@
     <string name="action_view_list">Показать списком</string>
     <string name="action_about_book">О книге</string>
     <string name="book_read">Читать</string>
+    <string name="book_end">Конец книги</string>
+    <string name="book_end_mark_read">Отметить прочитанной</string>
+    <string name="book_end_marked">Отмечена прочитанной</string>
+    <string name="book_end_next">Следующая в серии</string>
     <string name="book_read_on">Читать дальше</string>
     <string name="book_no_description">Книга о себе ничего не рассказывает.</string>
     <string name="action_rotate">Повернуть экран</string>

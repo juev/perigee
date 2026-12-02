@@ -44,11 +44,14 @@ import org.evsyukov.perigee.data.Quote
 import org.evsyukov.perigee.data.ReadAloudEngine
 import org.evsyukov.perigee.data.ReaderPreferences
 import org.evsyukov.perigee.data.ReaderPrefs
+import org.evsyukov.perigee.data.ReadingStatus
 import org.evsyukov.perigee.data.RemotePosition
 import org.evsyukov.perigee.diagnostics.Diagnostics
 import org.evsyukov.perigee.engine.BookReader
 import org.evsyukov.perigee.engine.Engine
 import org.evsyukov.perigee.engine.EngineSettings
+import org.evsyukov.perigee.library.localCopy
+import org.evsyukov.perigee.library.nextInSeries
 import org.evsyukov.perigee.engine.EngineTrace
 import org.evsyukov.perigee.engine.Highlight
 import org.evsyukov.perigee.engine.HintingMode
@@ -175,6 +178,9 @@ class ReaderViewModel internal constructor(
     private val _state = MutableStateFlow(ReaderState())
     val state: StateFlow<ReaderState> = _state.asStateFlow()
 
+    private val _bookEnd = MutableStateFlow<BookEnd?>(null)
+    internal val bookEnd = _bookEnd.asStateFlow()
+
     private val _prefs = MutableStateFlow(ReaderPrefs())
     val prefs: StateFlow<ReaderPrefs> = _prefs.asStateFlow()
     private var storedPrefs = ReaderPrefs()
@@ -288,6 +294,7 @@ class ReaderViewModel internal constructor(
     /** Shows [file]; the same file again changes nothing. */
     fun open(file: File) {
         if (this.file == file) return
+        _bookEnd.value = null
         _readingSetup.value = null
         stopSpeech()
         this.file = file
@@ -299,6 +306,7 @@ class ReaderViewModel internal constructor(
 
     /** Puts the book away; the screen is free to show another. */
     fun close() {
+        _bookEnd.value = null
         _readingSetup.value = null
         stopSpeech()
         file = null
@@ -386,6 +394,7 @@ class ReaderViewModel internal constructor(
         reader = null
         applied = null
         history.clear()
+        _bookEnd.value = null
         _state.update { ReaderState(fontFaces = it.fontFaces) }
     }
 
@@ -456,7 +465,7 @@ class ReaderViewModel internal constructor(
     internal fun turnFromAccessibility(page: Page, screens: Int): Boolean {
         val canTurn = when (screens) {
             -1 -> page.index > 0
-            1 -> page.index + page.turnStep < page.pageCount
+            1 -> true
             else -> false
         }
         return canTurn && _state.value.page === page && turnsWaiting == 0 && enqueueTurn(screens)
@@ -467,7 +476,13 @@ class ReaderViewModel internal constructor(
         // must not pile up and then fire all at once.
         val open = reader ?: return false
         val shown = _state.value
-        if (shown.busy || turnsWaiting >= MAX_TURNS_WAITING) return false
+        if (shown.busy || _bookEnd.value != null || turnsWaiting >= MAX_TURNS_WAITING) return false
+        val page = shown.page ?: return false
+        if (screens == 1 && turnsWaiting == 0 && page.index + page.turnStep >= page.pageCount) {
+            val book = shown.book ?: return false
+            offerBookEnd(book)
+            return true
+        }
         val run = speechRequest?.takeIf {
             when (it.state.value.phase) {
                 SpeechPhase.Starting, SpeechPhase.Playing, SpeechPhase.Paused -> true
@@ -475,7 +490,6 @@ class ReaderViewModel internal constructor(
             }
         }
         if (run != null) {
-            val page = shown.page ?: return false
             if (turnsWaiting == 0 && page.index == turnTarget(page, screens)) return false
             enqueueSpeechTurn(open, run, screens)
             return true
@@ -493,6 +507,47 @@ class ReaderViewModel internal constructor(
             show(page, turned = screens.coerceIn(-1, 1))
         }
         return true
+    }
+
+    private fun offerBookEnd(book: Book) {
+        val loading = BookEnd(book.id, book.status == ReadingStatus.Read, busy = true)
+        _bookEnd.value = loading
+        viewModelScope.launch {
+            val books = library.books().first()
+            val current = books.firstOrNull { it.id == book.id }
+            val ready = current?.let { loading.copy(marked = it.status == ReadingStatus.Read, next = nextInSeries(it, books), busy = false) }
+            if (_bookEnd.value === loading) _bookEnd.value = ready
+        }
+    }
+
+    internal fun dismissBookEnd() {
+        _bookEnd.value = null
+    }
+
+    internal fun markBookFinished() {
+        val shown = _bookEnd.value ?: return
+        if (shown.busy || shown.marked) return
+        val saving = shown.copy(busy = true)
+        _bookEnd.value = saving
+        viewModelScope.launch {
+            library.markFinished(shown.bookId)
+            SyncWork.soon(getApplication())
+            if (_bookEnd.value === saving) _bookEnd.value = shown.copy(marked = true)
+        }
+    }
+
+    internal fun openNextBook(onOpen: (File) -> Unit) {
+        val shown = _bookEnd.value ?: return
+        val nextId = shown.next?.id ?: return
+        if (shown.busy) return
+        val opening = shown.copy(busy = true, openFailed = false)
+        _bookEnd.value = opening
+        viewModelScope.launch {
+            val file = library.book(nextId)?.let { localCopy(getApplication(), library, it) }
+            if (_bookEnd.value !== opening) return@launch
+            _bookEnd.value = if (file == null) shown.copy(openFailed = true) else null
+            if (file != null) onOpen(file)
+        }
     }
 
     private fun turnTarget(page: Page, screens: Int): Int {

@@ -130,6 +130,41 @@ class ListingTest {
     }
 
     @Test
+    fun nextBookInSeriesSkipsNumberGapsAndOtherSeries() {
+        val current = book("Second", series = "Saga", number = "2")
+        val books = listOf(
+            book("Unnumbered", series = "Saga"),
+            book("Other", series = "Cycle", number = "3"),
+            current,
+            book("Tenth", series = "Saga", number = "10"),
+            book("Seventh", series = "Saga", number = "7"),
+        )
+
+        assertEquals("Seventh", nextInSeries(current, books)?.id)
+    }
+
+    @Test
+    fun nextBookInSeriesUsesTitleThenIdAndLeavesUnnumberedBooksLast() {
+        val current = book("Current", title = "Current", series = "Saga", number = "1")
+        val sameTitleById = book("a", title = "Next", series = "Saga", number = "2")
+        val sameTitleByLaterId = book("b", title = "Next", series = "Saga", number = "2")
+        val unnumbered = book("Unnumbered", series = "Saga")
+
+        assertEquals(sameTitleById, nextInSeries(current, listOf(unnumbered, sameTitleByLaterId, current, sameTitleById)))
+        assertEquals(unnumbered, nextInSeries(sameTitleById, listOf(unnumbered, sameTitleById, current)))
+    }
+
+    @Test
+    fun nextBookInSeriesIsAbsentWithoutASuccessorOrCurrentBook() {
+        val current = book("Last", series = "Saga", number = "2")
+        val otherSeries = book("Other", series = "Cycle", number = "3")
+
+        assertEquals(null, nextInSeries(current, listOf(current, otherSeries)))
+        assertEquals(null, nextInSeries(current, listOf(otherSeries)))
+        assertEquals(null, nextInSeries(book("Single"), listOf(book("Single"))))
+    }
+
+    @Test
     fun collectionsCountTheBooksThatAreStillThere() {
         val books = listOf(book("a"), book("b"))
         val collections = listOf(BookCollection(1, "Travel", 0), BookCollection(2, "Empty", 0))

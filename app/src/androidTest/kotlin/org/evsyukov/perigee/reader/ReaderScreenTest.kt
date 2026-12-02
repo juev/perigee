@@ -68,11 +68,14 @@ import org.evsyukov.perigee.R
 import org.evsyukov.perigee.data.Accounts
 import org.evsyukov.perigee.data.Tokens
 import org.evsyukov.perigee.data.ColorScheme
+import org.evsyukov.perigee.data.FileHash
 import org.evsyukov.perigee.data.Library
+import org.evsyukov.perigee.data.LocalBook
 import org.evsyukov.perigee.data.PageTurn
 import org.evsyukov.perigee.data.ReadAloudEngine
 import org.evsyukov.perigee.data.ReaderPreferences
 import org.evsyukov.perigee.data.ReaderPrefs
+import org.evsyukov.perigee.data.ReadingStatus
 import org.evsyukov.perigee.data.TapScheme
 import org.evsyukov.perigee.engine.ReadingBlock
 import org.evsyukov.perigee.library.ImmersiveNoticeSeen
@@ -1786,6 +1789,84 @@ class ReaderScreenTest {
             rule.onNodeWithText("Words from the web").assertIsDisplayed()
         }
     }
+
+    @Test
+    fun goingPastTheLastPageOffersToFinishAndOpenTheNextBook() {
+        val library = Library.inMemory(activity)
+        val nextTitle = "$title next"
+        val next = TestBook.write(File(activity.cacheDir, "next-series-book.fb2"), title = nextTitle)
+        val bytes = next.readBytes()
+        val current = runBlocking {
+            library.keep(next, LocalBook(FileHash.partialMd5(next), "fb2", nextTitle, emptyList(), "en", "Cycle", "3", false))
+            library.keep(book, LocalBook(FileHash.partialMd5(book), "fb2", title, emptyList(), "en", "Cycle", "1", false))
+        }
+        var active by mutableStateOf(book)
+        val reader = ReaderViewModel(activity.application, library) {}
+        made = reader
+        edgeToEdge()
+        rule.setContent { MaterialTheme { ReaderScreen(active, onClose = {}, viewModel = reader, onOpenNext = { active = it }) } }
+        waitForBook()
+        rule.runOnIdle { reader.goToProgress(1f) }
+        waitFor("the last page is shown") { reader.state.value.page?.let { it.index + it.turnStep >= it.pageCount } == true }
+        val last = checkNotNull(reader.state.value.page)
+        rule.onNodeWithTag("book-end").assertDoesNotExist()
+        tapPage(0.9f, 0.5f)
+        waitForTag("book-end")
+        assertEquals(ReadingStatus.Reading, runBlocking { library.book(current.id)?.status })
+        rule.onNodeWithText(string(R.string.offer_stay)).performScrollTo().performClick()
+        assertEquals(last.xpointer, reader.state.value.page?.xpointer)
+
+        val action = rule.onNodeWithTag("page").fetchSemanticsNode().config.getOrNull(SemanticsActions.CustomActions)
+            ?.single { it.label == string(R.string.book_end) }
+        assertTrue(rule.runOnIdle { action?.action() == true })
+        waitForTextInReader(string(R.string.book_end_next))
+        rule.onNodeWithText(string(R.string.book_end_mark_read)).performScrollTo().performClick()
+        waitForTextInReader(string(R.string.book_end_marked))
+        val finished = runBlocking { checkNotNull(library.book(current.id)) }
+        assertEquals(ReadingStatus.Read, finished.status)
+        assertTrue(finished.finishedAt > 0)
+
+        assertTrue(next.delete())
+        rule.onNodeWithText(string(R.string.book_read)).performScrollTo().performClick()
+        waitForTextInReader(string(R.string.book_unavailable))
+        assertEquals(last.xpointer, reader.state.value.page?.xpointer)
+        next.writeBytes(bytes)
+        rule.onNodeWithText(string(R.string.book_read)).performScrollTo().performClick()
+        waitFor("the next book is open") { reader.state.value.book?.title == nextTitle && reader.state.value.page != null }
+        assertEquals(finished.finishedAt, runBlocking { library.book(current.id)?.finishedAt })
+    }
+
+    @Test
+    fun theLastSpreadOffersToFinishAnAlreadyReadBookWithoutAMissingNextBook() {
+        val library = Library.inMemory(activity)
+        val saved = runBlocking {
+            library.open(book, title, "").also { library.markFinished(it.id) }
+            checkNotNull(library.lastOpened())
+        }
+        val reader = ReaderViewModel(activity.application, library) {}
+        made = reader
+        rule.setContent {
+            MaterialTheme {
+                BoxWithConstraints {
+                    Box(Modifier.height(maxHeight / 3)) {
+                        ReaderScreen(book, onClose = {}, viewModel = reader)
+                    }
+                }
+            }
+        }
+        waitFor("a spread is shown") { reader.state.value.let { !it.busy && it.page?.turnStep == 2 } }
+        rule.runOnIdle { reader.goToProgress(1f) }
+        waitFor("the last spread is shown") { reader.state.value.page?.let { it.index + it.turnStep >= it.pageCount } == true }
+        rule.onNodeWithTag("book-end").assertDoesNotExist()
+        tapPage(0.9f, 0.5f)
+        waitForTextInReader(string(R.string.book_end_marked))
+        rule.onNodeWithText(string(R.string.book_end_next)).assertDoesNotExist()
+        rule.onNodeWithText(string(R.string.book_end_mark_read)).assertDoesNotExist()
+        assertEquals(saved.finishedAt, runBlocking { library.book(saved.id)?.finishedAt })
+    }
+
+    private fun waitForTextInReader(text: String) =
+        rule.waitUntil(TIMEOUT) { rule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
 
     private companion object {
         // An emulator on a shared CI machine can stall for seconds; only a failing wait lasts this long.
