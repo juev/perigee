@@ -32,7 +32,7 @@
 #include "lvstsheet.h"
 #include "lvtinydom.h"
 
-#include "../../src/main/cpp/jni/face_size.h"
+#include "../../src/main/cpp/jni/font_metrics.h"
 #include "../../src/main/cpp/jni/owner_css.h"
 
 // The stream of PERIGEE_GAPS_CSV, defined by the hook in lvtextfm.cpp: the page markers go through it so
@@ -68,7 +68,7 @@ const char* EXTRA_CSS =
         "            [--paragraph on|off [--tolerance 300] [--hyphen-penalty 50] [--paragraph-log FILE]]\n"
         "            [--repair on|off [--hyphen-penalty 50] [--paragraph-log FILE]]\n"
         "            [--lang ru-US]\n"
-        "            [--text FILE] [--same-size on|off] [--switch-face NAME] [--user-css FILE]\n"
+        "            [--text FILE] [--switch-face NAME] [--user-css FILE]\n"
         "            [--antialias on|off] [--hinting 0|1|2] [--kerning 0|1|2|3] [--fractional 0|1|2|3]\n"
         "            [--monospace-scale 100] [--embedded-fonts on|off]\n");
     std::exit(2);
@@ -159,7 +159,7 @@ std::string ownerCssOf(const std::string& userCssFile) {
 
 int main(int argc, char** argv) {
     std::string book, face, out, hyphenation, data = GAPS_DATA_DIR, css = "fb2.css", capEm, png, text;
-    std::string lookahead = "off", paragraph = "off", repair = "off", lang, tolerance, hyphenPenalty, paragraphLog, sameSize = "on", switchFace, userCss;
+    std::string lookahead = "off", paragraph = "off", repair = "off", lang, tolerance, hyphenPenalty, paragraphLog, switchFace, userCss;
     std::set<int> only;
     std::vector<std::pair<std::string, std::string>> fonts;
     int size = 0, width = 0, height = 0, dpi = 336, weight = 400, lineSpacing = 120, condensing = 75;
@@ -193,7 +193,7 @@ int main(int argc, char** argv) {
         else if (flag == "--paragraph-log") paragraphLog = value;
         else if (flag == "--png") png = value;
         else if (flag == "--text") text = value;
-        else if (flag == "--same-size") sameSize = value;
+
         else if (flag == "--switch-face") switchFace = value;
         else if (flag == "--user-css") userCss = value;
         else if (flag == "--pages") only = toPages(value);
@@ -214,7 +214,6 @@ int main(int argc, char** argv) {
     if (hyphenation != "on" && hyphenation != "off") usage("--hyphenation wants on or off");
     if (lookahead != "on" && lookahead != "off") usage("--lookahead wants on or off");
     if (paragraph != "on" && paragraph != "off") usage("--paragraph wants on or off");
-    if (sameSize != "on" && sameSize != "off") usage("--same-size wants on or off");
     if (repair != "on" && repair != "off") usage("--repair wants on or off");
     if (antialias != "on" && antialias != "off") usage("--antialias wants on or off");
     if (embeddedFonts != "on" && embeddedFonts != "off") usage("--embedded-fonts wants on or off");
@@ -319,22 +318,17 @@ int main(int argc, char** argv) {
         return 1;
     }
     base << "\r\n" << EXTRA_CSS;
-    // The size of the face the book's text is drawn in, the reader's while the document is not loaded;
-    // setSize sets one and says whether it differs from the size set before.
-    auto sizeFor = [&](ldomDocument* doc, const std::string& picked) {
-        return sameSize == "on" ? perigee::sizeOfDrawnFace(doc, lString8(picked.c_str()), size, weight)
-                                : perigee::FaceSize{size, lString8(), lString8(picked.c_str())};
-    };
-    perigee::FaceSize faceSize = sizeFor(nullptr, face);
-    auto setSize = [&](const perigee::FaceSize& next, bool force) {
-        const bool same = next.em == faceSize.em && next.css == faceSize.css;
-        faceSize = next;
+    // The reader's size is the em of the face itself; setSize says whether it differs from the size set before.
+    int appliedSize = -1;
+    auto setSize = [&](int next, bool force) {
+        const bool same = next == appliedSize;
+        appliedSize = next;
         if (same && !force) return false;
-        view.setFontSize(next.em);
-        view.setStyleSheet(perigee::composeStylesheet(base, next.css, ownerCss), false);
+        view.setFontSize(next);
+        view.setStyleSheet(perigee::composeStylesheet(base, lString8(), ownerCss), false);
         return true;
     };
-    setSize(faceSize, true);
+    setSize(size, true);
     view.Resize(width, height);
 
     // NativeEngine.load
@@ -349,37 +343,24 @@ int main(int argc, char** argv) {
     // --kerning replaces it, as in create.
     props->setInt(PROP_FONT_KERNING, kerning);
     view.propsApply(props);
-    // Loaded, the elements have their styles and name the face the book's text is drawn in.
-    setSize(sizeFor(view.getDocument(), face), false);
     auto started = std::chrono::steady_clock::now();
     view.Render();
-    // The app's check, for a book read back from its cache; this tool keeps none, so it lays out again only
-    // when the face read before the layout is not the one the layout draws.
-    if (setSize(sizeFor(view.getDocument(), face), false)) view.Render();
     auto rendered = std::chrono::steady_clock::now();
     // The rows of the paragraph log after this marker are the paragraphs planned again while drawing.
     if (FILE* log = perigeeGapsParagraphLog()) std::fprintf(log, "#draw\n");
     // What NativeEngine.applySettings does when the reader picks another face in an open book.
     if (!switchFace.empty()) {
         auto asked = std::chrono::steady_clock::now();
-        // The styles are still those of the face picked first: a book drawn in it is drawn in the one picked now.
-        const bool readersFace = perigee::drawnFace(view.getDocument()).face == face.c_str();
-        const perigee::FaceSize next = sizeFor(readersFace ? nullptr : view.getDocument(), switchFace);
-        auto measured = std::chrono::steady_clock::now();
         props = LVCreatePropsContainer();
         props->setString(PROP_FONT_FACE, switchFace.c_str());
         view.propsApply(props);
-        setSize(next, false);
         view.Render();
-        const int layouts = setSize(sizeFor(view.getDocument(), switchFace), false) ? 2 : 1;
-        if (layouts == 2) view.Render();
         auto laidOut = std::chrono::steady_clock::now();
-        auto us = [](std::chrono::steady_clock::duration d) {
-            return static_cast<long>(std::chrono::duration_cast<std::chrono::microseconds>(d).count());
+        auto ms = [](std::chrono::steady_clock::duration d) {
+            return static_cast<long>(std::chrono::duration_cast<std::chrono::milliseconds>(d).count());
         };
-        std::printf("switch to %s: measuring %ld us, laying out %ld ms, %d pages, em %d px for %s, %d layout%s\n",
-                    switchFace.c_str(), us(measured - asked), us(laidOut - measured) / 1000, view.getPageCount(), faceSize.em,
-                    faceSize.face.c_str(), layouts, layouts == 1 ? "" : "s");
+        std::printf("switch to %s: laying out %ld ms, %d pages, em %d px for %s\n",
+                    switchFace.c_str(), ms(laidOut - asked), view.getPageCount(), size, switchFace.c_str());
         return 0;
     }
 
@@ -436,16 +417,15 @@ int main(int argc, char** argv) {
                 lookahead.c_str(), paragraph.c_str(), antialias.c_str(), hinting, kerning, fractional, monospaceScale,
                 embeddedFonts.c_str(), pages);
     {
-        // The face the size is worked out for, reached as the book reaches it when the book carries it.
+        // The face the text is drawn in, reached as the book reaches it when the book carries it.
         const perigee::DrawnFace drawn = perigee::drawnFace(view.getDocument());
-        const bool own = drawn.face == faceSize.face;
-        LVFontRef font = perigee::regularFont(faceSize.face, faceSize.em, weight, faceSize.em, own ? drawn.documentId : -1,
+        const bool own = drawn.face == face.c_str();
+        LVFontRef font = perigee::regularFont(lString8(face.c_str()), size, weight, size, own ? drawn.documentId : -1,
                                               own ? drawn.docFragmentIdx : -1);
         std::printf("size: em %d px (asked %d, drawn %d) for %s, text drawn in %s, x-height %.2f px, caps %.2f px, "
-                    "font height %d px%s%s\n", faceSize.em, size, view.getFontSize(), faceSize.face.c_str(),
+                    "font height %d px\n", size, size, view.getFontSize(), face.c_str(),
                     drawn.face.empty() ? "nothing" : drawn.face.c_str(), font->getExtraMetric(font_metric_x_height, false) / 64.0,
-                    font->getExtraMetric(font_metric_cap_height, false) / 64.0, font->getHeight(),
-                    faceSize.css.empty() ? "" : ", ", faceSize.css.empty() ? "" : "line height set by the rule");
+                    font->getExtraMetric(font_metric_cap_height, false) / 64.0, font->getHeight());
     }
     if (paragraph == "on")
         std::printf("paragraph breaker: tolerance %s, hyphen penalty %s\n", tolerance.empty() ? "300" : tolerance.c_str(),

@@ -571,20 +571,6 @@ class EngineFeaturesTest {
     }
 
     @Test
-    fun contrastDarkensTheLettersAndMovesNoLine() {
-        val file = TestBooks.epub(dir)
-        fun page(contrast: Int) = open(file, base.copy(contrast = contrast)).use { doc ->
-            val hit = doc.search("quick brown fox").first().range
-            Triple(doc.render(), doc.pageCount, doc.rects(hit.start, hit.end))
-        }
-        val (plain, plainPages, plainWord) = page(0)
-        val (dark, darkPages, darkWord) = page(EngineSettings.CONTRASTS.last)
-        assertTrue("darker strokes cover more of the page", ink(dark) > ink(plain) * 11 / 10)
-        assertEquals("the same pages", plainPages, darkPages)
-        assertEquals("a word stays where it was", plainWord, darkWord)
-    }
-
-    @Test
     fun boldWordStartsDarkenTheStartAndLightenTheTail() {
         val file = TestBooks.epub(dir)
         // "paragraph" has nine letters: the first three are 600, the other six 300.
@@ -819,6 +805,41 @@ class EngineFeaturesTest {
         assertTrue("paragraph spacing", pages(base.copy(paragraphSpacingPercent = 100)) > tight)
         assertTrue("line spacing", pages(base.copy(paragraphSpacingPercent = 0, lineSpacingPercent = 150)) > tight)
         assertTrue("margins", pages(base.copy(paragraphSpacingPercent = 0, marginHorizontal = 120)) > tight)
+    }
+
+    @Test
+    fun lineSpacingMovesNoWordSideways() {
+        val file = TestBooks.epub(dir)
+        fun wordRects(lineSpacing: Int): List<Triple<Int, Int, Int>> =
+            open(file, roomyLine.copy(lineSpacingPercent = lineSpacing, paragraphSpacingPercent = 0)).use { doc ->
+                val hit = doc.search("The quick brown fox jumps over the lazy dog").first()
+                doc.rects(hit.range.start, hit.range.end).map { Triple(it.left, it.right, it.width()) }
+            }
+        val tight = wordRects(100)
+        val loose = wordRects(200)
+        assertTrue("the phrase is on the first page: $tight", tight.isNotEmpty())
+        assertEquals("line spacing moves the words neither across nor apart: $tight against $loose", tight, loose)
+    }
+
+    @Test
+    fun lineSpacingMovesNoWordSidewaysBesideAFloat() {
+        val file = File(dir, "float-line-spacing.html").apply {
+            writeText(
+                """<!DOCTYPE html><html><head><meta charset="utf-8"/><style>
+body { margin: 0 } div.float { float: left; width: 120px; height: 240px; background: #888 }
+</style></head><body><p><div class="float"></div>${"The quick brown fox jumps over the lazy dog. ".repeat(80)}</p></body></html>""",
+            )
+        }
+        fun wordRects(lineSpacing: Int): List<Triple<Int, Int, Int>> =
+            open(file, roomyLine.copy(lineSpacingPercent = lineSpacing, paragraphSpacingPercent = 0)).use { doc ->
+                val hit = doc.search("The quick brown fox jumps over the lazy dog").first()
+                doc.goToPage(hit.page)
+                doc.rects(hit.range.start, hit.range.end).map { Triple(it.left, it.right, it.width()) }
+            }
+        val tight = wordRects(100)
+        val loose = wordRects(200)
+        assertTrue("the phrase is beside the float: $tight", tight.isNotEmpty())
+        assertEquals("line spacing moves the words neither across nor apart: $tight against $loose", tight, loose)
     }
 
     @Test

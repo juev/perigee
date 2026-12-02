@@ -2,6 +2,7 @@ package org.evsyukov.perigee.reader
 
 import org.evsyukov.perigee.data.ColorScheme
 import org.evsyukov.perigee.data.ReaderPrefs
+import org.evsyukov.perigee.data.SchemeMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -35,5 +36,11 @@ class OledSchemeTest {
         assertEquals("Night until another dark scheme is chosen", ColorScheme.Night, night.colorScheme)
         assertEquals(ColorScheme.Sepia, night.toggledNight().colorScheme)
         assertEquals("choosing a dark scheme keeps the light one to return to", ColorScheme.Sepia, sepia.withScheme(ColorScheme.Oled).toggledNight().colorScheme)
+    }
+
+    @Test
+    fun aSchemeChosenByHandSelectsManualMode() {
+        assertEquals(SchemeMode.Manual, ReaderPrefs(schemeMode = SchemeMode.Light).withScheme(ColorScheme.Sepia).schemeMode)
+        assertEquals(SchemeMode.Manual, ReaderPrefs(schemeMode = SchemeMode.Schedule).toggledNight().schemeMode)
     }
 }

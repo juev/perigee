@@ -214,10 +214,6 @@ internal fun SettingsSheet(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 WeightSlider(prefs.fontWeight) { chosen -> onChange { it.copy(fontWeight = chosen) } }
-                // Darker strokes step by step, with no line moved; the page is painted again as the thumb is let go.
-                StepSlider(R.string.setting_contrast, prefs.contrast, EngineSettings.CONTRASTS, "contrast") { chosen ->
-                    onChange { it.copy(contrast = chosen) }
-                }
                 Toggle(R.string.setting_bold_word_starts, prefs.boldWordStarts) { on -> onChange { it.copy(boldWordStarts = on) } }
                 // How the letters are drawn; each of these lays the book out again, keeping the place.
                 // Hidden until #147 is fixed, see ReaderViewModel.GLYPH_DRAWING_CHOSEN.

@@ -106,28 +106,29 @@ class EngineDocument private constructor(
             settings.antialiasing, settings.hinting.engine, settings.ligatures, settings.fractionalPositioning,
             settings.monospaceSizePercent, settings.overhangLimit,
         )
-        NativeEngine.setGamma(settings.gamma)
         colors = settings.colors
         EngineTrace.sink?.event("doc.applied", "doc=$traceId engine_hint=${NativeEngine.hintingMode()}")
     }
 
     /**
-     * Paints the pages in the colours and contrast of [settings]; nothing moves, and the book is not laid out
-     * again. The rest of [settings] is left as it was applied.
+     * Paints the pages in the colours of [settings]; nothing moves, and the book is not laid out again.
+     * The rest of [settings] is left as it was applied.
      */
     fun repaint(settings: EngineSettings) {
         EngineTrace.sink?.event("doc.repaint", "doc=$traceId")
         NativeEngine.setColors(checked(), settings.colors.text, settings.colors.background)
-        NativeEngine.setGamma(settings.gamma)
         this.colors = settings.colors
     }
+
+    /** The em the view draws regular text at, in pixels. */
+    internal val engineFontSize: Int get() = NativeEngine.fontSize(checked())
 
     /** Whether the book's text is shaped in full, ligatures and all, as its script needs. */
     internal val fullShaping: Boolean get() = NativeEngine.kerningMode(checked()) == 3
 
     /**
-     * The face the book's own text is drawn in, the one its size is worked out for (`face_size.h`): a font the
-     * book carries is named by its `@font-face` family. Empty before a book is laid out.
+     * The face the book's own text is drawn in (`font_metrics.h`): a font the book carries is named by its
+     * `@font-face` family. Empty before a book is laid out.
      */
     internal val drawnFace: String get() = NativeEngine.drawnFace(checked())
 

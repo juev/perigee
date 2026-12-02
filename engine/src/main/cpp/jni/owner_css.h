@@ -1,5 +1,5 @@
-// The stylesheet a view is given: the format's, the app's rules, the size rule and, last and apart, the CSS
-// the owner wrote. engine_jni.cpp, the desktop gaps tool and its owner-css check build it here alike.
+// The stylesheet a view is given: the format's, the app's rules and, last and apart, the CSS the owner wrote.
+// engine_jni.cpp, the desktop gaps tool and its owner-css check build it here alike.
 #pragma once
 
 #include "lvstring.h"
@@ -12,12 +12,12 @@ namespace perigee {
 /// without the patch reads the whole text as one sheet, as before.
 constexpr const char* OWNER_CSS_MARKER = "/*perigee:owner-css*/";
 
-/// [base] is the format stylesheet and the app's rules, [sizeCss] the rule of face_size.h. The owner's
-/// [ownerCss] is put after the marker as it was written; without any, the text has no marker and the
-/// engine no owner's sheet.
-inline lString8 composeStylesheet(const lString8& base, const lString8& sizeCss, const lString8& ownerCss) {
+/// [base] is the format stylesheet and the app's rules, [extraCss] rules added before the owner's layer.
+/// The owner's [ownerCss] is put after the marker as it was written; without any, the text has no marker
+/// and the engine no owner's sheet.
+inline lString8 composeStylesheet(const lString8& base, const lString8& extraCss, const lString8& ownerCss) {
     lString8 css = base;
-    css << "\r\n" << sizeCss;
+    if (!extraCss.empty()) css << "\r\n" << extraCss;
     if (!ownerCss.empty()) css << "\r\n" << OWNER_CSS_MARKER << ownerCss;
     return css;
 }

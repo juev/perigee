@@ -173,9 +173,14 @@ class ReaderViewModel internal constructor(
     internal suspend fun restoreAppearance(name: String?): String? {
         val faces = state.value.fontFaces.toSet()
         check(faces.isNotEmpty())
-        pauseAutomaticScheme()
-        return if (name == null) preferences.undoAppearanceProfile(faces)
+        val scheme = preferences.prefs.first().colorScheme
+        val missingFace = if (name == null) preferences.undoAppearanceProfile(faces)
         else preferences.applyAppearanceProfile(name, faces)
+        if (preferences.prefs.first().colorScheme != scheme) {
+            lightSwitch.pause()
+            preferences.update { it.copy(schemeMode = SchemeMode.Manual) }
+        }
+        return missingFace
     }
 
     private val _state = MutableStateFlow(ReaderState())
@@ -228,7 +233,9 @@ class ReaderViewModel internal constructor(
             val error = try {
                 if (!preferences.saveReadingSetup(draft.name, draft.before, draft.chosen)) ReadingSetupError.Conflict
                 else {
-                    if (draft.chosen.colorScheme != draft.before.colorScheme) pauseAutomaticScheme()
+                    if (draft.chosen.colorScheme != draft.before.colorScheme) {
+                        preferences.update { it.copy(schemeMode = SchemeMode.Manual) }
+                    }
                     null
                 }
             } catch (_: IOException) {
@@ -482,8 +489,9 @@ class ReaderViewModel internal constructor(
         viewModelScope.launch {
             preferences.update { old ->
                 change(old).also { new ->
-                    if (new.schemeMode != old.schemeMode) resumeAutomaticScheme()
-                    else if (new.colorScheme != old.colorScheme) pauseAutomaticScheme()
+                    if (new.schemeMode != old.schemeMode) {
+                        if (new.schemeMode == SchemeMode.Manual) lightSwitch.pause() else lightSwitch.resume()
+                    }
                     Diagnostics.event("prefs.request") {
                         "aa=${old.antialiasing}>${new.antialiasing} hint=${old.hinting}>${new.hinting} " +
                             "font=${Diagnostics.token(new.fontFace)} size=${new.fontSize}"
@@ -496,7 +504,6 @@ class ReaderViewModel internal constructor(
         }
     }
 
-    private var automaticSchemePaused = false
     private val lightSwitch = LightSensorSwitch(viewModelScope) { dark -> automaticScheme(SchemeMode.Light) { dark } }
 
     /** A reading of the light sensor, in lux. */
@@ -507,26 +514,16 @@ class ReaderViewModel internal constructor(
     }
 
     private fun automaticScheme(mode: SchemeMode, isDark: (ReaderPrefs) -> Boolean) {
-        if (automaticSchemePaused || _prefs.value.schemeMode != mode) return
+        if (_prefs.value.schemeMode != mode) return
         viewModelScope.launch {
             preferences.update { prefs ->
-                if (automaticSchemePaused || prefs.schemeMode != mode) prefs
+                if (prefs.schemeMode != mode) prefs
                 else {
                     val scheme = if (isDark(prefs)) prefs.nightScheme else prefs.dayScheme
                     if (prefs.colorScheme == scheme) prefs else prefs.copy(colorScheme = scheme)
                 }
             }
         }
-    }
-
-    private fun pauseAutomaticScheme() {
-        automaticSchemePaused = true
-        lightSwitch.pause()
-    }
-
-    private fun resumeAutomaticScheme() {
-        automaticSchemePaused = false
-        lightSwitch.resume()
     }
 
     /** One screen forward or back. */
@@ -1024,7 +1021,6 @@ class ReaderViewModel internal constructor(
 
     private suspend fun openBook(file: File, viewport: Viewport) {
         _state.update { it.copy(busy = true) }
-        resumeAutomaticScheme()
         try {
             fontsReady.await()
             val saved = preferences.prefs.first().also { storedPrefs = it }
@@ -1257,7 +1253,6 @@ class ReaderViewModel internal constructor(
                 overrideBookFont = prefs.overrideBookFont,
                 fontSize = px(prefs.fontSize),
                 fontWeight = prefs.fontWeight,
-                contrast = prefs.contrast.coerceIn(EngineSettings.CONTRASTS),
                 boldWordStarts = prefs.boldWordStarts,
                 antialiasing = drawing.antialiasing,
                 hinting = when (drawing.hinting) {

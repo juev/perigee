@@ -961,6 +961,8 @@ class ReaderScreenTest {
         // The reader takes the light scheme back by the corner: the light around decides nothing more for this book.
         tapPage(0.05f, 0.03f)
         waitFor("the scheme is Day by hand") { model().prefs.value.colorScheme == ColorScheme.Day }
+        assertEquals("the hand choice is visible in the settings", SchemeMode.Manual, model().prefs.value.schemeMode)
+        assertEquals("and stored", SchemeMode.Manual, runBlocking { preferences.prefs.first() }.schemeMode)
         model().onLight(1f)
         Thread.sleep(LightSensorSwitch.HOLD_MILLIS + 1_000)
         assertEquals(ColorScheme.Day, model().prefs.value.colorScheme)
@@ -984,6 +986,7 @@ class ReaderScreenTest {
         waitForBook()
         tapPage(0.05f, 0.03f)
         waitFor("the manual choice returns to Day") { model().prefs.value.colorScheme == ColorScheme.Day }
+        assertEquals(SchemeMode.Manual, model().prefs.value.schemeMode)
         model().onClock(currentMinuteOfDay())
         rule.waitForIdle()
         assertEquals(ColorScheme.Day, model().prefs.value.colorScheme)
@@ -1452,7 +1455,7 @@ class ReaderScreenTest {
         // what each position gives.
         fun top(tag: String) = rule.onNodeWithTag(tag).fetchSemanticsNode().positionInRoot.y
         assertTrue("after the size", top("two-pages") > top("font-size"))
-        assertTrue("before the contrast", top("two-pages") < top("contrast"))
+        assertTrue("before line spacing", top("two-pages") < top("line-spacing"))
         // The settings of how glyphs are drawn are hidden until #147 is fixed.
         for (hidden in listOf("antialiasing", "hinting", "ligatures", "fractional")) {
             assertTrue("$hidden is not shown", rule.onAllNodes(hasTestTag(hidden)).fetchSemanticsNodes().isEmpty())

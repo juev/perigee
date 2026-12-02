@@ -83,8 +83,6 @@ data class ReaderPrefs(
     val overrideBookFont: Boolean = true,
     val fontSize: Int = 18,
     val fontWeight: Int = 400,
-    /** How dark letters are drawn, 0 as the font has them; the steps are `EngineSettings.CONTRASTS`. */
-    val contrast: Int = 0,
     /** The opening third of words of five or more letters in 600, the rest in 300. */
     val boldWordStarts: Boolean = false,
     /** Grey edges on the strokes; off draws every pixel of a letter black or white. */
@@ -143,11 +141,12 @@ data class ReaderPrefs(
 ) {
     /** Choosing a scheme by hand; it becomes the one the day/night switch goes to on its side, light or dark. */
     fun withScheme(scheme: ColorScheme): ReaderPrefs =
-        if (scheme.dark) copy(colorScheme = scheme, nightScheme = scheme) else copy(colorScheme = scheme, dayScheme = scheme)
+        if (scheme.dark) copy(colorScheme = scheme, nightScheme = scheme, schemeMode = SchemeMode.Manual)
+        else copy(colorScheme = scheme, dayScheme = scheme, schemeMode = SchemeMode.Manual)
 
     /** The day/night switch: from a dark scheme to the last light one, and from a light one to the last dark one. */
     fun toggledNight(): ReaderPrefs =
-        copy(colorScheme = if (colorScheme.dark) dayScheme else nightScheme)
+        copy(colorScheme = if (colorScheme.dark) dayScheme else nightScheme, schemeMode = SchemeMode.Manual)
 
     companion object {
         /**
@@ -380,7 +379,6 @@ class ReaderPreferences private constructor(private val store: DataStore<Prefere
         HINTING -> Hinting.entries.any { it.name == value }
         FONT_SIZE -> value as Int in ReaderPrefs.FONT_SIZES
         FONT_WEIGHT -> value as Int in 100..950
-        CONTRAST -> value as Int in 0..4
         FRACTIONAL_POSITIONING -> value as Int in ReaderPrefs.FRACTIONAL_STEPS
         MONOSPACE_SIZE -> value as Int in ReaderPrefs.MONOSPACE_SIZES
         LINE_SPACING -> value as Int in ReaderPrefs.LINE_SPACINGS
@@ -430,7 +428,6 @@ class ReaderPreferences private constructor(private val store: DataStore<Prefere
             overrideBookFont = p[OVERRIDE_BOOK_FONT] ?: d.overrideBookFont,
             fontSize = p[FONT_SIZE] ?: d.fontSize,
             fontWeight = p[FONT_WEIGHT] ?: d.fontWeight,
-            contrast = p[CONTRAST] ?: d.contrast,
             boldWordStarts = p[BOLD_WORD_STARTS] ?: d.boldWordStarts,
             antialiasing = p[ANTIALIASING] ?: d.antialiasing,
             hinting = p[HINTING].enumOr(d.hinting),
@@ -484,7 +481,6 @@ class ReaderPreferences private constructor(private val store: DataStore<Prefere
         p[OVERRIDE_BOOK_FONT] = v.overrideBookFont
         p[FONT_SIZE] = v.fontSize
         p[FONT_WEIGHT] = v.fontWeight
-        p[CONTRAST] = v.contrast
         p[BOLD_WORD_STARTS] = v.boldWordStarts
         p[ANTIALIASING] = v.antialiasing
         p[HINTING] = v.hinting.name
@@ -541,7 +537,8 @@ class ReaderPreferences private constructor(private val store: DataStore<Prefere
         private val OVERRIDE_BOOK_FONT = booleanPreferencesKey("override_book_font")
         private val FONT_SIZE = intPreferencesKey("font_size")
         private val FONT_WEIGHT = intPreferencesKey("font_weight")
-        private val CONTRAST = intPreferencesKey("contrast")
+        // "contrast", the glyph gamma of the removed Contrast setting, is no longer read: an old value is left
+        // on disk and ignored. The name is not to be reused.
         private val BOLD_WORD_STARTS = booleanPreferencesKey("bold_word_starts")
         private val ANTIALIASING = booleanPreferencesKey("antialiasing")
         private val HINTING = stringPreferencesKey("hinting")
@@ -590,7 +587,7 @@ class ReaderPreferences private constructor(private val store: DataStore<Prefere
         private val APPEARANCE_UNDO = stringPreferencesKey("appearance_profile_undo")
         private val APPEARANCE_KEYS = listOf(
             COLOR_SCHEME, DAY_SCHEME, NIGHT_SCHEME, FONT_FACE, OVERRIDE_BOOK_FONT, FONT_SIZE, FONT_WEIGHT,
-            CONTRAST, BOLD_WORD_STARTS, ANTIALIASING, HINTING, LIGATURES, FRACTIONAL_POSITIONING, MONOSPACE_SIZE,
+            BOLD_WORD_STARTS, ANTIALIASING, HINTING, LIGATURES, FRACTIONAL_POSITIONING, MONOSPACE_SIZE,
             FULL_SIZE_FOOTNOTES, LINE_SPACING, ALIGNMENT, HYPHENATION, PARAGRAPH_SPACING, PARAGRAPH_INDENT,
             PAGE_MARGINS, TWO_PAGES,
         )

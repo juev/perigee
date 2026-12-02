@@ -13,28 +13,33 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * One setting, one size of letters and one distance between lines in every face. Measured on the page
- * as drawn: a book of nothing but the letter x gives bands of ink as tall as the x-height.
+ * The reading size is the nominal em of the chosen face. Each face keeps its own x-height, widths and
+ * natural line height; the line-spacing percentage scales whatever height the face or the book gives.
  */
 @RunWith(AndroidJUnit4::class)
-class FaceSizeTest {
+class FaceMetricsTest {
     private val context: Context = InstrumentationRegistry.getInstrumentation().targetContext
     private val dir: File = File(context.cacheDir, "books").apply { mkdirs() }
 
     @Test
-    fun lettersAreOneSizeInEveryFace() {
-        val sizes = SHIPPED.associateWith { measure(book(), it).letters }
-        assertTrue("x-height within a pixel: $sizes", sizes.values.max() - sizes.values.min() <= 1)
+    fun theRequestedSizeReachesTheEngineUnchanged() {
+        for (face in SHIPPED) {
+            EngineDocument.open(context, book(), WIDTH, HEIGHT, EngineSettings(fontFace = face, fontSize = SIZE), RENDER_DPI)
+                .use { doc -> assertEquals("$face keeps the requested em", SIZE, doc.engineFontSize) }
+        }
     }
 
     @Test
-    fun linesAreOneDistanceApartInEveryFace() {
-        val distances = SHIPPED.associateWith { measure(book(), it).lines }
-        assertTrue("line distance within a pixel: $distances", distances.values.max() - distances.values.min() <= 1)
+    fun facesKeepTheirOwnLetterAndLineMetrics() {
+        val sizes = SHIPPED.associateWith { measure(book(), it) }
+        assertTrue(
+            "a face is no longer resized to Roboto's x-height and line height: $sizes",
+            sizes.values.map { it.letters to it.lines }.distinct().size > 1,
+        )
     }
 
     @Test
-    fun theLineSpacingSettingMeansTheSameInEveryFace() {
+    fun theLineSpacingSettingScalesEveryFace() {
         val wider = SHIPPED.associateWith {
             measure(book(), it, lineSpacingPercent = 150).lines.toDouble() / measure(book(), it).lines
         }
@@ -42,20 +47,19 @@ class FaceSizeTest {
     }
 
     @Test
-    fun aSizeTheEngineUsedToCutOffIsDrawn() {
-        val large = measure(book(), "Roboto", fontSize = 100).letters
-        val larger = measure(book(), "Roboto", fontSize = 140).letters
-        assertTrue("x-height grows with the setting: $large -> $larger", larger > large * 13 / 10)
-    }
-
-    /** Set by the book, a line height is in ems of the face drawn, so the larger em has the wider lines. */
-    @Test
     fun aBookThatSetsItsLineHeightKeepsIt() {
         val styled = book("body { line-height: 2; }")
         val roboto = measure(styled, "Roboto").lines
         val serif = measure(styled, "PT Serif").lines
-        assertTrue("$roboto px in Roboto", roboto > measure(book(), "Roboto").lines)
-        assertTrue("PT Serif's em is larger than Roboto's: $roboto, $serif", serif > roboto)
+        assertTrue("$roboto px in Roboto against ${measure(book(), "Roboto").lines} unset", roboto > measure(book(), "Roboto").lines)
+        assertTrue("one em means the same line height in both faces: $roboto, $serif", kotlin.math.abs(roboto - serif) <= 1)
+    }
+
+    @Test
+    fun aSizeTheEngineUsedToCutOffIsDrawn() {
+        val large = measure(book(), "Roboto", fontSize = 100).letters
+        val larger = measure(book(), "Roboto", fontSize = 140).letters
+        assertTrue("x-height grows with the setting: $large -> $larger", larger > large * 13 / 10)
     }
 
     @Test

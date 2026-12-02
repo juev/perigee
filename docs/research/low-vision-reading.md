@@ -18,8 +18,8 @@ The question is how a reader with reduced vision can read a book comfortably for
 
 1. **Larger print helps up to a point, then the screen width sets the limit.** Below the critical print size (CPS) reading slows; above it, more size buys little speed but costs characters per line. Below some number of characters per line, reading slows again. On a narrow display the two limits can leave no size at which reading reaches near-maximum speed.[^3] This is a mechanism, not a prescription for any reader.
 2. **There is no measured minimum line length for Perigee, and none in the literature fits all readers.** The 2020 study found 8 characters per line for 80 % of maximum speed in 10 readers with low vision; a 2022 report on the same work says 9 and picks 13 for its own procedure.[^3][^2] These are lower bounds from English-language tests, not an ideal line length.
-3. **Typeface labels alone do not predict reading performance, and gains trade against each other.** Fonts designed for macular degeneration were no better than Courier, and the fonts most legible at the smallest sizes were read more slowly at large sizes.[^8] Perigee already sets every face to Roboto's x-height ([baseline](low-vision-baseline.md#typography)); that removes a confound but proves nothing about which face reads best. The sources read do not establish low-vision efficacy for a specific Cyrillic font.
-4. **Polarity and contrast are individual.** A subset of readers with low vision read faster with light text on dark, according to a narrative review; this is not universal and does not show less fatigue.[^5] Perigee's "Contrast" control is a glyph gamma, not a WCAG contrast ratio.
+3. **Typeface labels alone do not predict reading performance, and gains trade against each other.** Fonts designed for macular degeneration were no better than Courier, and the fonts most legible at the smallest sizes were read more slowly at large sizes.[^8] At the baseline Perigee set every face to Roboto's x-height ([baseline](low-vision-baseline.md#typography)); that normalization was removed in [#246](https://github.com/juev/perigee/issues/246), so the same setting now leaves each face's visible size to that face. The sources read do not establish low-vision efficacy for a specific Cyrillic font.
+4. **Polarity and contrast are individual.** A subset of readers with low vision read faster with light text on dark, according to a narrative review; this is not universal and does not show less fatigue.[^5] At the baseline Perigee's "Contrast" control was a glyph gamma, not a WCAG contrast ratio; it was removed in [#245](https://github.com/juev/perigee/issues/245).
 5. **No evidence read decides paging against vertical scrolling.** The positive "scrolling" study tested one line of text moving sideways, not a scrolled page: comprehension was higher than with static text or RSVP, but reading was slower than static text.[^10]
 6. **RSVP gave the worst comprehension in the one patient study read**, and the tested RSVP presentation did not permit ordinary rereading.[^10]
 7. **Line-tracking aids are promising but unproven for comprehension or comfort.** A gaze-aware line highlight shortened line switching in a small desktop study without making it significantly more accurate.[^12] For a simple ruler or typoscope only practice guidance was found.[^13]
@@ -45,7 +45,7 @@ The second constraint is line length. With the screen width fixed, every step up
 
 What this means for Perigee, from the source:
 
-- Font size is 10 to 40 dp and normalised to Roboto's x-height ([baseline](low-vision-baseline.md#typography)). A dp is not an angular size: the same setting subtends different visual angles at different viewing distances, so the setting cannot be read as a print size in the clinical sense.
+- Font size is 10 to 48 dp and is the nominal em of the face; x-height normalization was removed in [#246](https://github.com/juev/perigee/issues/246) ([baseline](low-vision-baseline.md#typography)). A dp is not an angular size: the same setting subtends different visual angles at different viewing distances, so the setting cannot be read as a print size in the clinical sense.
 - The settings sheet already shows an estimate of characters per line under the margin switch ([spec](https://github.com/juev/perigee/blob/6bce6fa9993b7f9ef93e97516cfb8e3ca1ed0782/docs/specs/reader.md#L176)). Nobody has measured what minimum is comfortable for a reader of Perigee, and the 8, 9 and 13 above are not targets for it.
 - Text is reflowed by the engine at every size: Perigee does not magnify a bitmap of a fixed page.
 
@@ -57,11 +57,11 @@ The conclusion is not "use smaller print to fit more text". Print below a reader
 
 | Lever | Perigee now | Strongest evidence read | Supports | Does not support |
 |---|---|---|---|---|
-| Print size, x-height | 10–40 dp; x-height normalised across faces | RA/CPS/MRS psychophysics[^4][^3] | Size up to CPS matters; reserve needed | A universal size; dp as visual angle |
+| Print size, x-height | 10–48 dp; nominal em, x-height follows each face since #246 | RA/CPS/MRS psychophysics[^4][^3] | Size up to CPS matters; reserve needed | A universal size; dp as visual angle |
 | Typeface | Shipped and device faces; rough speed trial | MD fonts, 19 patients;[^8] simulated LV;[^7] vendor study[^25] | No universal winner | Any "low-vision font"; Cyrillic claims |
 | Letter width, letter spacing | Width by face only; no letter-spacing setting found in `ReaderPrefs` (user CSS not checked for it) | Abstract, 20 AMD;[^9] MD fonts[^8] | Better RA near CPS | Faster MRS; condensed faces to fit text |
 | Line and word spacing | Line spacing 80–200 %, paragraph spacing; no word-spacing setting found | Narrative review[^5] | Some benefit for some readers | A default value |
-| Weight, stroke darkening | Weight; "Contrast" as gamma 1.0–1.8 | Indirect, normal vision[^5] | Heavier than standard did not speed reading | A WCAG ratio; benefit of bold |
+| Weight | Weight; the old gamma control was removed in #245 | Indirect, normal vision[^5] | Heavier than standard did not speed reading | A WCAG ratio; benefit of bold |
 | Polarity, colours | Day, Night, OLED, Sepia | Narrative review[^5] | Light-on-dark faster for a subset | Universal benefit; less fatigue |
 | Line width, reflow | Reflowed pages; chars-per-line hint | Display studies[^3][^2] | Reflow avoids panning; a line-length floor exists | A Perigee minimum; 8 or 13 as targets |
 | Landscape, two pages | Two pages in landscape by default; one-page switch | Display width interaction[^3] | Width widens the usable size range | That two half-width pages are better or worse |
@@ -80,7 +80,7 @@ The conclusion is not "use smaller print to fit more text". Print below a reader
 
 ### Typography
 
-Equal nominal sizes do not mean equal letters. In the review literature, an advantage of one face at the same point size vanished once the space the text took was equated.[^5] Perigee's x-height normalisation already handles this for size, but faces still differ in width, so the same setting gives different characters per line.
+Equal nominal sizes do not mean equal letters. In the review literature, an advantage of one face at the same point size vanished once the space the text took was equated.[^5] Since [#246](https://github.com/juev/perigee/issues/246) Perigee leaves nominal size to the chosen face, and faces differ in both height and width, so the same setting gives different characters per line and a different visible letter size.
 
 Width and spacing pull in two directions. In readers with macular degeneration, wider spacing improved RA and CPS but lowered MRS; a narrow variant of one font gave an 18 % higher MRS but worse RA.[^8] The 2021 abstract reports a small, measurable effect of spacing and width on RA near critical sizes in 20 readers with AMD; it gives no speed or long-form result.[^9] The 2022 report notes that a wider font's smaller CPS is offset by the space it takes, so font choice hardly changes the display width needed.[^2] A vendor study found width benefits on a distance recognition task with four-letter Latin strings;[^25] that task is not reading connected text, and the vendor tested its own font.
 
@@ -94,7 +94,7 @@ Footnotes in Perigee are set at 80 % of the text size ([baseline](low-vision-bas
 
 Reduced contrast sensitivity makes text contrast more important, and for some readers any loss of contrast slows reading.[^5] The same review reports that a subset read 10 % to 50 % faster with bright letters on black; reduced light scatter is one proposed reason.[^5] Light-on-dark is therefore a choice for some readers, not a default for all, and nothing read shows that it reduces fatigue. Coloured filters are a different intervention: one small trial in Cochrane found no speed gain, with low certainty.[^1]
 
-Perigee's four schemes and gamma steps exist already. Gamma darkens glyph edges; it does not compute or guarantee a contrast ratio between text and page ([baseline](low-vision-baseline.md#contrast-is-a-gamma-not-a-ratio)).
+Perigee's four colour schemes exist. At the baseline it also had gamma steps; they changed glyph edges without computing or guaranteeing a contrast ratio between text and page ([baseline](low-vision-baseline.md#contrast-was-a-gamma-not-a-ratio)), and were removed in [#245](https://github.com/juev/perigee/issues/245).
 
 ### Width, reflow, landscape and larger displays
 
