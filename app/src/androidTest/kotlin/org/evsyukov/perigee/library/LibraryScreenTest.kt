@@ -345,6 +345,49 @@ class LibraryScreenTest {
     }
 
     @Test
+    fun correctedDetailsAreSearchableAndCanBeResetWithoutChangingTheFileValues() {
+        shelve(found("Original Title", "File Author", "Original Series", "1"))
+        show()
+        waitForText("Original Title")
+        rule.onNodeWithContentDescription(string(R.string.action_search)).performClick()
+        rule.onNodeWithTag("library-search").performTextReplacement("Original Title")
+        openPageOf("Original Title")
+
+        fun editDetails() = onPage(hasContentDescription(string(R.string.book_metadata_edit))).performClick()
+        fun field(name: String) = rule.onNodeWithTag("metadata-$name").performScrollTo()
+        fun save() = rule.onNodeWithText(string(R.string.action_save)).performClick()
+        editDetails()
+        field("title").performTextReplacement("Corrected Title")
+        field("authors").performTextReplacement("Corrected Author\nAnother Author")
+        field("series").performTextReplacement("Corrected Series")
+        save()
+        waitForText("Corrected Title")
+        onPage(hasText("Corrected Author")).assertIsDisplayed()
+        onPage(hasText("Another Author")).assertIsDisplayed()
+        onPage(hasText(string(R.string.series_line, "Corrected Series", "1"))).assertIsDisplayed()
+        assertEquals("Original Title", runBlocking { library.book("Original Title")?.title })
+        assertEquals("File Author", runBlocking { library.book("Original Title")?.author })
+
+        onPage(hasContentDescription(string(R.string.action_back))).performClick()
+        rule.onNodeWithTag("library-search").performTextReplacement("Corrected Title")
+        waitForText("Corrected Title")
+        openPageOf("Corrected Title")
+        editDetails()
+        field("title")
+        rule.onNodeWithContentDescription(string(R.string.book_metadata_reset_field, string(R.string.book_metadata_title))).performClick()
+        save()
+        waitForText("Original Title")
+        onPage(hasText("Corrected Author")).assertIsDisplayed()
+
+        editDetails()
+        rule.onNodeWithText(string(R.string.book_metadata_reset_all)).performScrollTo().performClick()
+        save()
+        waitForText("File Author")
+        onPage(hasText(string(R.string.series_line, "Original Series", "1"))).assertIsDisplayed()
+        assertEquals(null, runBlocking { library.book("Original Title")?.authorOverride })
+    }
+
+    @Test
     fun booksAreShownAsAGridOfCoversWithTheirMarksInTheMenu() {
         shelve(found("Gridded", author = "Grid Author"), found("Other"))
         show()

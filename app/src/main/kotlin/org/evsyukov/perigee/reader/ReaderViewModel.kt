@@ -1009,6 +1009,11 @@ class ReaderViewModel internal constructor(
         watching?.cancel()
         watching = viewModelScope.launch {
             launch {
+                library.observeBook(book.id).collect { updated ->
+                    _state.update { if (updated != null && it.book?.id == book.id) it.copy(book = updated) else it }
+                }
+            }
+            launch {
                 library.bookmarks(book.id).collectLatest { bookmarks ->
                     _state.update { it.copy(bookmarks = bookmarks) }
                     _state.value.page?.let { markBookmark(it) }

@@ -24,6 +24,9 @@ internal interface ReadingDao {
     @Query("SELECT * FROM books WHERE id = :id")
     suspend fun book(id: String): Book?
 
+    @Query("SELECT * FROM books WHERE id = :id")
+    fun observeBook(id: String): Flow<Book?>
+
     @Query("SELECT * FROM books WHERE openedAt > 0 ORDER BY openedAt DESC LIMIT 1")
     suspend fun lastOpened(): Book?
 
@@ -48,6 +51,25 @@ internal interface ReadingDao {
 
     @Query("UPDATE books SET path = :path WHERE id = :id")
     suspend fun setPath(id: String, path: String)
+
+    @Query(
+        "UPDATE books SET titleOverride = :title, authorOverride = :author, seriesOverride = :series, " +
+            "seriesNumberOverride = :seriesNumber, languageOverride = :language WHERE id = :bookId",
+    )
+    suspend fun setMetadataOverrides(
+        bookId: String, title: String?, author: String?, series: String?, seriesNumber: String?, language: String?,
+    )
+
+    @Query(
+        "UPDATE books SET titleOverride = COALESCE(titleOverride, :title), " +
+            "authorOverride = COALESCE(authorOverride, :author), " +
+            "seriesOverride = COALESCE(seriesOverride, :series), " +
+            "seriesNumberOverride = COALESCE(seriesNumberOverride, :seriesNumber), " +
+            "languageOverride = COALESCE(languageOverride, :language) WHERE id = :bookId",
+    )
+    suspend fun fillMetadataOverrides(
+        bookId: String, title: String?, author: String?, series: String?, seriesNumber: String?, language: String?,
+    )
 
     @Update
     suspend fun update(book: Book)
@@ -192,7 +214,7 @@ internal interface ReadingDao {
     @Query("SELECT * FROM page_reads WHERE startedAt >= :since AND startedAt < :until ORDER BY startedAt, id")
     fun pageReads(since: Long, until: Long): Flow<List<PageRead>>
 
-    @Query("SELECT id, title, finishedAt FROM books")
+    @Query("SELECT id, COALESCE(titleOverride, title) AS title, finishedAt FROM books")
     fun readingActivityBooks(): Flow<List<ReadingActivityBook>>
 
     @Query("SELECT p.* FROM page_reads p JOIN books b ON b.id = p.bookId WHERE p.id > :afterId AND p.sent = 0 AND b.serverFileId IS NOT NULL ORDER BY p.id LIMIT :limit")
@@ -495,7 +517,7 @@ internal class RatingsTimedApart : AutoMigrationSpec {
 @androidx.room.Entity(tableName = "backup_restore")
 internal data class BackupRestore(@androidx.room.PrimaryKey val directory: String)
 
-internal const val READING_SCHEMA_VERSION = 18
+internal const val READING_SCHEMA_VERSION = 19
 
 @Database(
     entities = [
@@ -511,6 +533,7 @@ internal const val READING_SCHEMA_VERSION = 18
         AutoMigration(from = 12, to = 13), AutoMigration(from = 13, to = 14),
         AutoMigration(from = 14, to = 15, spec = RatingsTimedApart::class),
         AutoMigration(from = 15, to = 16), AutoMigration(from = 16, to = 17), AutoMigration(from = 17, to = 18),
+        AutoMigration(from = 18, to = 19),
     ],
 )
 internal abstract class ReadingDatabase : RoomDatabase() {

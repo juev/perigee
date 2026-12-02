@@ -113,6 +113,46 @@ class LibraryTest {
     }
 
     @Test
+    fun metadataOverridesSurviveRescansAndCanBeClearedIndependently() = runBlocking {
+        val folder = library.addFolder("content://tree/metadata", "Metadata")
+        library.found(folder.id, found("metadata-id", "content://tree/metadata/book.fb2", "File title", listOf("File author"), "Books", "1", true))
+        library.setMetadataOverrides(
+            "metadata-id",
+            BookMetadataOverrides(title = "My title", author = "", series = "", seriesNumber = "2.5", language = "ru"),
+        )
+
+        library.found(folder.id, found("metadata-id", "content://tree/metadata/book.fb2", "Updated file title", listOf("Updated author"), "Updated series", "3", true))
+
+        val book = checkNotNull(library.book("metadata-id"))
+        assertEquals("source fields stay available to sync", "Updated file title", book.title)
+        assertEquals("the override wins for display", "My title", book.effectiveTitle)
+        assertEquals("Updated author", book.author)
+        assertEquals(emptyList<String>(), book.effectiveAuthors)
+        assertEquals("", book.effectiveSeries)
+        assertEquals("2.5", book.effectiveSeriesNumber)
+        assertEquals("ru", book.effectiveLanguage)
+
+        library.setMetadataOverrides("metadata-id", BookMetadataOverrides(author = "", seriesNumber = "2.5", language = "ru"))
+        val reset = checkNotNull(library.book("metadata-id"))
+        assertEquals("Updated file title", reset.effectiveTitle)
+        assertEquals("Updated series", reset.effectiveSeries)
+        assertEquals(emptyList<String>(), reset.effectiveAuthors)
+        assertEquals("2.5", reset.effectiveSeriesNumber)
+
+        val moved = found("metadata-id", "content://tree/metadata/moved.fb2", "Moved book", listOf("File author"), "Books", "4", false)
+        library.found(folder.id, moved)
+        assertEquals("ru", library.book("metadata-id")?.effectiveLanguage)
+        assertEquals("2.5", library.book("metadata-id")?.effectiveSeriesNumber)
+
+        library.found(folder.id, moved.copy(id = "replacement-id", title = "Replacement"))
+        val replacement = checkNotNull(library.book("replacement-id"))
+        assertEquals("Replacement", replacement.effectiveTitle)
+        assertEquals(listOf("File author"), replacement.effectiveAuthors)
+        assertEquals("4", replacement.effectiveSeriesNumber)
+        assertNull(library.book("metadata-id")?.uri)
+    }
+
+    @Test
     fun foundBooksAreListedWithWhatTheySay() = runBlocking {
         val folder = library.addFolder("content://tree/books", "Books")
         library.found(

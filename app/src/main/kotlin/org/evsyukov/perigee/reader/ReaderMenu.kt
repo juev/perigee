@@ -96,12 +96,12 @@ internal fun ReaderMenu(
                     }
                     Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
                         Text(
-                            state.book?.title.orEmpty(),
+                            state.book?.effectiveTitle.orEmpty(),
                             style = MaterialTheme.typography.titleMedium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        val author = state.book?.authorLine.orEmpty()
+                        val author = state.book?.effectiveAuthorLine.orEmpty()
                         if (author.isNotEmpty()) {
                             Text(author, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }

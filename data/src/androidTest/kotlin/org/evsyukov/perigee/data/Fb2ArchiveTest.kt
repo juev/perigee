@@ -85,6 +85,7 @@ class Fb2ArchiveTest {
     fun whatTheReaderLeftInABookMovesWithItToItsNewFingerprint() = runBlocking<Unit> {
         val file = File(dir, "old.fb2.zip").apply { writeText("an archive as it was kept") }
         val old = library.open(file, "Archived", "An Author")
+        library.setMetadataOverrides(old.id, BookMetadataOverrides(title = "Reader title", series = "Reader series"))
         library.savePosition(old.id, "/body/p[1]", 0.1f)
         library.savePosition(old.id, "/body/p[9]", 0.6f)
         library.setRating(old.id, 4)
@@ -101,6 +102,8 @@ class Fb2ArchiveTest {
         assertNull(library.book(old.id))
         val now = checkNotNull(library.book("new-id"))
         assertEquals("Archived", now.title)
+        assertEquals("Reader title", now.effectiveTitle)
+        assertEquals("Reader series", now.effectiveSeries)
         assertEquals("fb2", now.format)
         assertEquals("/body/p[9]", now.xpointer)
         assertEquals(0.6f, now.progress)
@@ -120,11 +123,13 @@ class Fb2ArchiveTest {
     @Test
     fun bookAlreadyReadUnderTheNewFingerprintKeepsItsOwnPlace() = runBlocking<Unit> {
         val archive = library.open(File(dir, "a.fb2.zip").apply { writeText("archive") }, "Archived", "")
+        library.setMetadataOverrides(archive.id, BookMetadataOverrides(title = "Archive title", series = "From archive"))
         library.savePosition(archive.id, "/body/p[1]", 0.1f)
         library.savePosition(archive.id, "/body/p[2]", 0.2f)
         library.addBookmark(archive.id, "/body/p[2]", "from the archive", null)
         val plainFile = File(dir, "a.fb2").apply { writeText("the book itself") }
         val plain = library.open(plainFile, "Plain", "")
+        library.setMetadataOverrides(plain.id, BookMetadataOverrides(title = "Plain title"))
         library.savePosition(plain.id, "/body/p[1]", 0.1f)
         library.savePosition(plain.id, "/body/p[8]", 0.8f)
 
@@ -133,6 +138,8 @@ class Fb2ArchiveTest {
         val now = checkNotNull(library.book(plain.id))
         assertEquals("/body/p[8]", now.xpointer)
         assertEquals(plainFile.path, now.path)
+        assertEquals("an existing target override wins", "Plain title", now.effectiveTitle)
+        assertEquals("an empty target field inherits the archive override", "From archive", now.effectiveSeries)
         assertEquals("bookmarks are not lost either way", "from the archive", library.bookmarks(plain.id).first().single().text)
         assertEquals(1, library.books().first().size)
     }

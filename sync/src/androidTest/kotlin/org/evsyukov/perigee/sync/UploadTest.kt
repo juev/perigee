@@ -13,6 +13,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.evsyukov.perigee.data.Accounts
 import org.evsyukov.perigee.data.Book
+import org.evsyukov.perigee.data.BookMetadataOverrides
 import org.evsyukov.perigee.data.FileHash
 import org.evsyukov.perigee.data.Library
 import org.evsyukov.perigee.data.LocalBook
@@ -336,6 +337,7 @@ class UploadTest {
     fun likenessGoesWhenTheServersBookDoes() = runBlocking<Unit> {
         signIn()
         val (book, _) = book("Here Today", "An Author")
+        library.setMetadataOverrides(book.id, BookMetadataOverrides(title = "The reader's title", author = "Another author"))
         serverHas(serverBook(7, "Here Today", "An Author"))
         orbit.matchLibrary(all = true)
         assertEquals(7L, library.book(book.id)?.serverLikeId)

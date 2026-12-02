@@ -14,21 +14,21 @@ internal data class QuoteExport(
     val bookmarks: List<Bookmark>,
     val readingOrder: Map<String, Int>,
 ) {
-    val fileName: String get() = quoteExportFileName(book.title)
+    val fileName: String get() = quoteExportFileName(book.effectiveTitle)
 
     fun markdown(bookmarksHeading: String, zone: ZoneId, noChapterHeading: String = "No chapter"): String = buildString {
-        val series = if (book.series.isNotBlank() && book.seriesNumber.isNotBlank()) {
-            "${book.series} #${book.seriesNumber}"
-        } else book.series
+        val series = if (book.effectiveSeries.isNotBlank() && book.effectiveSeriesNumber.isNotBlank()) {
+            "${book.effectiveSeries} #${book.effectiveSeriesNumber}"
+        } else book.effectiveSeries
         appendLine("---")
-        appendLine("title: ${yaml(book.title)}")
-        appendLine("authors: [${book.authors.joinToString(", ") { yaml(it) }}]")
+        appendLine("title: ${yaml(book.effectiveTitle)}")
+        appendLine("authors: [${book.effectiveAuthors.joinToString(", ") { yaml(it) }}]")
         appendLine("series: ${yaml(series)}")
         appendLine("format: ${yaml(book.format.uppercase(Locale.ROOT))}")
         appendLine("progress: ${book.progress.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f}")
         appendLine("---")
         appendLine()
-        appendLine("# ${heading(book.title)}")
+        appendLine("# ${heading(book.effectiveTitle)}")
 
         val orderedQuotes = quotes.sortedBy { readingOrder[it.start] ?: Int.MAX_VALUE }
         var chapter: String? = null

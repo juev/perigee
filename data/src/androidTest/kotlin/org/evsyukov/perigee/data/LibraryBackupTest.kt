@@ -38,6 +38,7 @@ class LibraryBackupTest {
             OfflineLibrary(folder.newFolder()).use { to ->
                 val file = folder.newFile("example.fb2").apply { writeText("the book file itself") }
                 val id = from.library.open(file, "Example", "Author").id
+                from.library.setMetadataOverrides(id, BookMetadataOverrides(title = "Reader title", author = "Reader author", language = "ru"))
                 val cover = from.addCover(id)
                 from.library.savePosition(id, "/body/p[8]", 0.6f)
                 from.library.setStatus(id, ReadingStatus.Read)
@@ -70,6 +71,10 @@ class LibraryBackupTest {
                         assertTrue(it.isNull(1))
                         assertTrue(it.isNull(2))
                     }
+                    db.rawQuery("SELECT titleOverride, authorOverride, languageOverride FROM books", null).use {
+                        assertTrue(it.moveToFirst())
+                        assertEquals(listOf("Reader title", "Reader author", "ru"), List(3) { column -> it.getString(column) })
+                    }
                 }
                 assertFalse(unpacked.resolve(BackupArchive.PREFERENCES).readBytes().decodeToString().contains("tts-secret"))
 
@@ -80,6 +85,10 @@ class LibraryBackupTest {
                 assertNull(to.library.book(old))
                 assertEquals(0.6f, to.library.book(id)?.progress)
                 assertEquals("/body/p[8]", to.library.book(id)?.xpointer)
+                assertEquals("Reader title", to.library.book(id)?.effectiveTitle)
+                assertEquals("Reader author", to.library.book(id)?.effectiveAuthor)
+                assertEquals("ru", to.library.book(id)?.effectiveLanguage)
+                assertEquals("statistics use the corrected title", "Reader title", to.library.readingActivityBooks().first().single().title)
                 assertEquals(ReadingStatus.Read, to.library.book(id)?.status)
                 assertEquals(1000L, to.library.readingActivityBooks().first().single().finishedAt)
                 assertEquals(4, to.library.book(id)?.rating)

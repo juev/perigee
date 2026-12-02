@@ -31,6 +31,15 @@ class QuoteExportTest {
         assertEquals("a".repeat(79) + ".md", quoteExportFileName("a".repeat(79) + "📖"))
     }
 
+    @Test fun exportsCorrectedBookDetails() {
+        val export = export(book().copy(titleOverride = "Corrected Title", authorOverride = "Grace", seriesOverride = "Other Series", seriesNumberOverride = "2"))
+        val markdown = export.markdown("Bookmarks", ZoneId.of("UTC"))
+        assertEquals("Corrected Title.md", export.fileName)
+        assertTrue(markdown.contains("authors: [\"Grace\"]"))
+        assertTrue(markdown.contains("series: \"Other Series #2\""))
+        assertTrue(markdown.contains("# Corrected Title"))
+    }
+
     @Test fun quoteWithoutNoteIsQuotedAndDated() {
         val markdown = export(quotes = listOf(quote("A quote"))).markdown("Bookmarks", ZoneId.of("UTC"))
         assertTrue(markdown.contains("1970-01-01\n> A quote"))

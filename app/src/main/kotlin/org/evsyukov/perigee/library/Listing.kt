@@ -36,8 +36,8 @@ fun listing(
     val words = query.trim()
     if (shelf.grouped && group == null) {
         val groups = when (shelf) {
-            Shelf.Authors -> books.flatMap { book -> book.authors.ifEmpty { listOf("") } }.counted()
-            Shelf.Series -> books.filter { it.series.isNotEmpty() }.map { it.series }.counted()
+            Shelf.Authors -> books.flatMap { book -> book.effectiveAuthors.ifEmpty { listOf("") } }.counted()
+            Shelf.Series -> books.filter { it.effectiveSeries.isNotEmpty() }.map { it.effectiveSeries }.counted()
             else -> {
                 val present = books.mapTo(HashSet()) { it.id }
                 val sizes = members.filter { it.bookId in present }.groupingBy { it.collectionId }.eachCount()
@@ -52,8 +52,8 @@ fun listing(
         Shelf.Favorites -> books.filter { it.favorite }
         Shelf.ToRead -> books.filter { it.status == ReadingStatus.ToRead }
         Shelf.Read -> books.filter { it.status == ReadingStatus.Read }
-        Shelf.Authors -> books.filter { if (group.isNullOrEmpty()) it.authors.isEmpty() else group in it.authors }
-        Shelf.Series -> books.filter { it.series == group }
+        Shelf.Authors -> books.filter { if (group.isNullOrEmpty()) it.effectiveAuthors.isEmpty() else group in it.effectiveAuthors }
+        Shelf.Series -> books.filter { it.effectiveSeries == group }
         Shelf.Collections -> {
             val inGroup = members.filter { it.collectionId.toString() == group }.mapTo(HashSet()) { it.bookId }
             books.filter { it.id in inGroup }
@@ -63,8 +63,8 @@ fun listing(
         onShelf
     } else {
         onShelf.filter { book ->
-            book.title.contains(words, ignoreCase = true) || book.author.contains(words, ignoreCase = true) ||
-                book.series.contains(words, ignoreCase = true)
+            book.effectiveTitle.contains(words, ignoreCase = true) || book.effectiveAuthor.contains(words, ignoreCase = true) ||
+                book.effectiveSeries.contains(words, ignoreCase = true)
         }
     }
     // A series is read in its own order whatever the reader sorts other shelves by.
@@ -78,15 +78,15 @@ private fun List<String>.counted(): List<Group> =
 // Letters are compared as the reader's language orders them, not by their codes.
 private val collator: Collator get() = Collator.getInstance().apply { strength = Collator.SECONDARY }
 
-private val byTitle: Comparator<Book> get() = compareBy(collator) { it.title }
+private val byTitle: Comparator<Book> get() = compareBy(collator) { it.effectiveTitle }
 
 private val inSeries: Comparator<Book>
-    get() = compareBy<Book> { it.seriesNumber.toFloatOrNull() ?: Float.MAX_VALUE }.then(byTitle).thenBy { it.id }
+    get() = compareBy<Book> { it.effectiveSeriesNumber.toFloatOrNull() ?: Float.MAX_VALUE }.then(byTitle).thenBy { it.id }
 
 /** The next available book after [current] in its series, regardless of gaps in the numbering. */
 internal fun nextInSeries(current: Book, books: List<Book>): Book? {
-    if (current.series.isEmpty()) return null
-    val ordered = books.filter { it.series == current.series }.sortedWith(inSeries)
+    if (current.effectiveSeries.isEmpty()) return null
+    val ordered = books.filter { it.effectiveSeries == current.effectiveSeries }.sortedWith(inSeries)
     val currentIndex = ordered.indexOfFirst { it.id == current.id }
     if (currentIndex < 0) return null
     return ordered.getOrNull(currentIndex + 1)
@@ -96,6 +96,6 @@ private fun order(sort: BookSort): Comparator<Book> = when (sort) {
     BookSort.Recent -> compareByDescending<Book> { it.openedAt }.thenByDescending { it.addedAt }.then(byTitle)
     BookSort.Title -> byTitle
     // Books without an author go last, not first.
-    BookSort.Author -> compareBy<Book> { it.author.isEmpty() }.thenBy(collator) { it.authorLine }.then(byTitle)
+    BookSort.Author -> compareBy<Book> { it.effectiveAuthor.isEmpty() }.thenBy(collator) { it.effectiveAuthorLine }.then(byTitle)
     BookSort.Added -> compareByDescending<Book> { it.addedAt }.then(byTitle)
 }

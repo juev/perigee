@@ -56,7 +56,7 @@ internal fun BookEndSheet(ending: BookEnd, onMark: () -> Unit, onRead: () -> Uni
                 Text(stringResource(R.string.book_end_next), style = MaterialTheme.typography.titleMedium)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Cover(next, covers, Modifier.size(width = 48.dp, height = 72.dp))
-                    Text(next.title, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                    Text(next.effectiveTitle, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
                 }
                 Button(onClick = onRead, enabled = !ending.busy) { Text(stringResource(R.string.book_read)) }
                 if (ending.openFailed) {
