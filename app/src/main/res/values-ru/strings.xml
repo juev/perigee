@@ -575,4 +575,15 @@
     <string name="server_collection_empty">В этой коллекции нет книг</string>
     <string name="server_collection_search_hint">Найти в этой коллекции</string>
     <string name="server_account_sync">Аккаунт и синхронизация</string>
+    <string name="backup_export">Экспортировать библиотеку</string>
+    <string name="backup_restore">Восстановить библиотеку</string>
+    <string name="backup_restore_title">Заменить библиотеку?</string>
+    <string name="backup_restore_warning">Восстановление заменит записи библиотеки, каталоги и настройки чтения и завершит вход в bookOrbit на этом устройстве. Файлов книг в архиве нет. После восстановления добавьте папки заново. Локальные копии книг из архива останутся доступны. Остальные копии во внутреннем хранилище могут быть удалены при очистке. Адреса и названия каталогов восстановятся без паролей.</string>
+    <string name="backup_restore_action">Заменить библиотеку</string>
+    <string name="backup_exported">Библиотека экспортирована</string>
+    <string name="backup_export_failed">Не удалось экспортировать библиотеку</string>
+    <string name="backup_restored">Библиотека восстановлена</string>
+    <string name="backup_restore_failed">Не удалось восстановить библиотеку. Данные не изменены.</string>
+    <string name="backup_restore_pending">Записи библиотеки восстановлены. При следующем запуске Perigee закончит перенос настроек и обложек.</string>
+    <string name="backup_unsupported">Резервная копия создана более новой версией Perigee</string>
 </resources>

@@ -22,7 +22,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import java.io.File
+import java.io.IOException
 import org.evsyukov.perigee.data.Library
+import org.evsyukov.perigee.data.LibraryBackup
 import org.evsyukov.perigee.diagnostics.Diagnostics
 import org.evsyukov.perigee.legal.AboutScreen
 import org.evsyukov.perigee.legal.LicensesScreen
@@ -61,6 +63,11 @@ class MainActivity : ComponentActivity(), VolumeKeyHost {
                     // Until the last book is looked up there is nothing to show, not even the library.
                     var ready by rememberSaveable { mutableStateOf(false) }
                     LaunchedEffect(Unit) {
+                        try {
+                            LibraryBackup.get(this@MainActivity).recover()
+                        } catch (e: IOException) {
+                            Toast.makeText(this@MainActivity, R.string.backup_restore_pending, Toast.LENGTH_LONG).show()
+                        }
                         if (!ready) {
                             // The app starts on the book the reader left, as long as its file is still there.
                             val last = if (sharing) null else lastBook(this@MainActivity)

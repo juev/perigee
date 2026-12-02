@@ -113,6 +113,14 @@ A book's row shows the cover (or the first letter of the title), title, authors,
 
 Room database `reading.db`, version 2 (`data/schemas`): `books` gained the document address, folder, file size and time, format, language, series, cover flag, added time, favourite mark and status; new tables `folders`, `collections`, `collection_books`. Version 1 databases are migrated automatically, and `MigrationTest` checks that nothing a reader left in a book is lost.
 
+## Backing up the library
+
+Choose **Export library** from the library menu and save the ZIP with the system document picker. The archive includes book records, reading positions and history, bookmarks, quotes and notes, collections, covers, reading settings and custom CSS. It carries OPDS catalogue names and addresses. Set up OPDS passwords, bookOrbit and external Read aloud connections again on a new device.
+
+Choose **Restore library**, pick the ZIP and confirm to replace the library's records, catalogues and reading settings. Perigee also signs out of bookOrbit on this device. This keeps an older backup from sending the restored set of marks as a replacement for the device's current marks on the server. The archive carries no book files or folder permissions. Add the folders or import the books again to make them readable. Perigee reconnects the records to files by fingerprint. App-owned copies that match restored records stay readable on this device. The scanner can eventually remove unmatched app-owned copies. Files in external folders stay there.
+
+The archive contains `manifest.json`, a portable `reading.db`, `reader.preferences_pb` and JPEG files under `covers/`. The manifest identifies the archive format and app and schema versions and records the export time and row counts. The copy has no bookOrbit account, pending server position offers, OPDS passwords or external Read aloud credentials. Restore checks the archive and migrates a supported older database in private storage before replacing rows in a Room transaction. A damaged or unsupported archive leaves the library intact. If the app stops after committing the rows, it finishes installing the staged settings and covers on its next start.
+
 ## Tests
 
 - `:engine` `DescribeTest` — what `Engine.describe` reads from FB2 and EPUB, covers, no traces in the engine's cache, files that are not books.

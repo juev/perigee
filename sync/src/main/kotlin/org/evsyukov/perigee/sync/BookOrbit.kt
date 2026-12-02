@@ -1332,7 +1332,7 @@ class BookOrbit(
     internal fun sessionFailure(reply: Reply): IOException = failure(reply)
 
     /** Done between rounds of syncing, never during one: what a round read of a book is not sent over what [block] changed. */
-    internal suspend fun <T> betweenRounds(block: suspend () -> T): T = syncing.withLock { block() }
+    suspend fun <T> betweenRounds(block: suspend () -> T): T = syncing.withLock { block() }
 
     /** A request with the session's token, renewed first when it has run out or is not taken. */
     private suspend fun jwt(method: String, path: String, body: JSONObject? = null, owner: String? = null): Reply {
