@@ -58,6 +58,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -139,11 +140,20 @@ internal fun ReaderMenu(
                     ) {
                         Icon(Icons.Filled.Refresh, contentDescription = null)
                     }
-                    Text(
-                        stringResource(R.string.page_of, page.index + 1, page.pageCount),
-                        Modifier.weight(1f).testTag("position"),
-                        style = MaterialTheme.typography.titleMedium,
-                    )
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            stringResource(R.string.page_of, page.index + 1, page.pageCount),
+                            Modifier.testTag("position"),
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        state.syncStatus?.let { status ->
+                            val tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                SyncStatusIcon(status, Modifier.size(14.dp), tint, decorative = true)
+                                Text(stringResource(status.label), style = MaterialTheme.typography.bodySmall, color = tint)
+                            }
+                        }
+                    }
                     val marked = state.pageBookmark != null
                     IconButton(
                         onClick = onToggleBookmark,
@@ -170,6 +180,21 @@ internal fun ReaderMenu(
             }
         }
     }
+}
+
+private val ReaderSyncStatus.label: Int get() = when (this) {
+    ReaderSyncStatus.Waiting -> R.string.reader_sync_waiting
+    ReaderSyncStatus.SignIn -> R.string.reader_sync_sign_in
+}
+
+@Composable
+internal fun SyncStatusIcon(status: ReaderSyncStatus, modifier: Modifier, tint: Color, decorative: Boolean = false) {
+    Icon(
+        painterResource(R.drawable.reader_sync_pending),
+        contentDescription = if (decorative) null else stringResource(status.label),
+        modifier = modifier,
+        tint = tint,
+    )
 }
 
 /** The actionable node owns the name; its drawn icon is decorative. */
