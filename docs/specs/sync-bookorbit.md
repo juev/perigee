@@ -202,6 +202,8 @@ The server remembers fingerprints it was asked about and did not know, and lists
 
 ## Syncing what is read
 
+When the open book has changes waiting, including recorded page reads, its progress line shows a sync icon. Open the reader menu to see whether the changes are waiting or the saved session needs a new sign-in. The icon clears after the last change is confirmed. It stays hidden when the reader uses the library without a bookOrbit account.
+
 Requirements R7 and R9. `BookOrbit.sync()` is one round: the reader's places, status, rating and review, and the pages read, for the books the server has. It goes through the devices' channel, so nothing of it happens for a server of a version the app was not made for, or while the channel is not ready.
 
 ### Places

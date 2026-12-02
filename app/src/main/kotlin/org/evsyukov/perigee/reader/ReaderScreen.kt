@@ -414,6 +414,13 @@ fun ReaderScreen(file: File, onClose: () -> Unit, viewModel: ReaderViewModel = v
                         color = ink,
                         modifier = Modifier.align(Alignment.BottomCenter),
                     )
+                    if (reading) state.syncStatus?.let { status ->
+                        SyncStatusIcon(
+                            status,
+                            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 5.dp).size(14.dp),
+                            tint = ink,
+                        )
+                    }
                 }
             }
         }

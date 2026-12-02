@@ -5,6 +5,9 @@ import androidx.room.withTransaction
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
 /**
@@ -165,10 +168,12 @@ class Library internal constructor(internal val database: ReadingDatabase, priva
     suspend fun remove(bookId: String) = dao.deleteBook(bookId)
 
     /** Whether the reader left anything in the book that the server has not been told of yet, as far as it is to be told. */
-    suspend fun unsent(bookId: String): Boolean {
-        val book = dao.book(bookId) ?: return false
-        return book.syncUnsent || (book.serverFileId != null && dao.hasPageReads(bookId))
-    }
+    suspend fun unsent(bookId: String): Boolean = observeUnsent(bookId).first()
+
+    /** The same queue as [unsent], including pages that have yet to reach the server. */
+    fun observeUnsent(bookId: String): Flow<Boolean> = dao.bookSyncQueue(bookId).map { queue ->
+        queue != null && (queue.book.syncUnsent || (queue.book.serverFileId != null && queue.hasUnsentPageReads))
+    }.distinctUntilChanged()
 
     fun folders(): Flow<List<Folder>> = dao.folders()
 
