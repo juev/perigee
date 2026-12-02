@@ -45,6 +45,12 @@ class Library internal constructor(internal val database: ReadingDatabase, priva
 
     suspend fun setStatus(bookId: String, status: ReadingStatus) = dao.setStatus(bookId, status, now())
 
+    /** Finishes the book once, without queuing a duplicate status or changing the finish date of a re-read. */
+    suspend fun markFinished(bookId: String) = database.withTransaction {
+        val book = dao.book(bookId) ?: return@withTransaction
+        if (book.status != ReadingStatus.Read) setStatus(bookId, ReadingStatus.Read)
+    }
+
     /** One to five stars; null takes the rating off. */
     suspend fun setRating(bookId: String, rating: Int?) = dao.setRating(bookId, rating?.coerceIn(1, 5), now())
 

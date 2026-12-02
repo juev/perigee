@@ -81,7 +81,16 @@ private val collator: Collator get() = Collator.getInstance().apply { strength =
 private val byTitle: Comparator<Book> get() = compareBy(collator) { it.title }
 
 private val inSeries: Comparator<Book>
-    get() = compareBy<Book> { it.seriesNumber.toFloatOrNull() ?: Float.MAX_VALUE }.then(byTitle)
+    get() = compareBy<Book> { it.seriesNumber.toFloatOrNull() ?: Float.MAX_VALUE }.then(byTitle).thenBy { it.id }
+
+/** The next available book after [current] in its series, regardless of gaps in the numbering. */
+internal fun nextInSeries(current: Book, books: List<Book>): Book? {
+    if (current.series.isEmpty()) return null
+    val ordered = books.filter { it.series == current.series }.sortedWith(inSeries)
+    val currentIndex = ordered.indexOfFirst { it.id == current.id }
+    if (currentIndex < 0) return null
+    return ordered.getOrNull(currentIndex + 1)
+}
 
 private fun order(sort: BookSort): Comparator<Book> = when (sort) {
     BookSort.Recent -> compareByDescending<Book> { it.openedAt }.thenByDescending { it.addedAt }.then(byTitle)

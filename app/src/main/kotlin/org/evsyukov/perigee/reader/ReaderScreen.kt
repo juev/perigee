@@ -148,10 +148,17 @@ internal fun startsOnBottomEdge(y: Float, height: Int, edge: Float): Boolean = y
 
 /** A book on the whole screen. */
 @Composable
-fun ReaderScreen(file: File, onClose: () -> Unit, viewModel: ReaderViewModel = viewModel()) {
+fun ReaderScreen(
+    file: File,
+    onClose: () -> Unit,
+    viewModel: ReaderViewModel = viewModel(),
+    onOpenNext: (File) -> Unit = {},
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val prefs by viewModel.prefs.collectAsStateWithLifecycle()
     val readingSetup by viewModel.readingSetup.collectAsStateWithLifecycle()
+    val bookEnd by viewModel.bookEnd.collectAsStateWithLifecycle()
+    val openNext by rememberUpdatedState(onOpenNext)
     val previousUserCss by viewModel.previousUserCss.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -169,6 +176,7 @@ fun ReaderScreen(file: File, onClose: () -> Unit, viewModel: ReaderViewModel = v
     }
     BackHandler {
         when {
+            bookEnd != null -> viewModel.dismissBookEnd()
             readingSetup != null -> viewModel.cancelReadingSetup()
             state.selection != null || state.quoteTouch != null -> viewModel.clearSelection()
             panel != Panel.None -> panel = Panel.None
@@ -187,7 +195,7 @@ fun ReaderScreen(file: File, onClose: () -> Unit, viewModel: ReaderViewModel = v
     val activity = remember { MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST) }
     LaunchedEffect(state.page) { activity.tryEmit(Unit) }
     ScreenOn(prefs.screenOnMinutes, activity)
-    VolumeKeys(prefs.volumeKeysTurnPages && panel == Panel.None) { forward -> viewModel.turn(if (forward) 1 else -1) }
+    VolumeKeys(prefs.volumeKeysTurnPages && panel == Panel.None && bookEnd == null) { forward -> viewModel.turn(if (forward) 1 else -1) }
 
     // The page shown sets the colours around it: a new scheme reaches the strips and the page together.
     val colors = state.page?.colors ?: ReaderViewModel.colorsOf(prefs.colorScheme)
@@ -263,9 +271,11 @@ fun ReaderScreen(file: File, onClose: () -> Unit, viewModel: ReaderViewModel = v
                     val pageLabel = stringResource(R.string.page_description, shown.index + 1, shown.pageCount)
                     val hidden = abs(shown.bitmap.height - area.height) > area.height / 10
                     val reading = !hidden && !state.busy && panel == Panel.None && state.fontTrial == null &&
-                        readingSetup == null && state.selection == null && state.quoteTouch == null && state.offer == null
+                        readingSetup == null && bookEnd == null && state.selection == null && state.quoteTouch == null && state.offer == null
                     val stillReading by rememberUpdatedState(reading)
-                    val nextPage = stringResource(R.string.accessibility_next_page)
+                    val nextPage = stringResource(
+                        if (shown.index + shown.turnStep < shown.pageCount) R.string.accessibility_next_page else R.string.book_end,
+                    )
                     val previousPage = stringResource(R.string.accessibility_previous_page)
                     val openControls = stringResource(R.string.accessibility_open_reader_controls)
                     val chunk = speech?.takeIf {
@@ -318,7 +328,7 @@ fun ReaderScreen(file: File, onClose: () -> Unit, viewModel: ReaderViewModel = v
                                         if (shown.index > 0) add(CustomAccessibilityAction(previousPage) {
                                             stillReading && viewModel.turnFromAccessibility(shown, -1)
                                         })
-                                        if (shown.index + shown.turnStep < shown.pageCount) add(CustomAccessibilityAction(nextPage) {
+                                        add(CustomAccessibilityAction(nextPage) {
                                             stillReading && viewModel.turnFromAccessibility(shown, 1)
                                         })
                                     }
@@ -513,6 +523,9 @@ fun ReaderScreen(file: File, onClose: () -> Unit, viewModel: ReaderViewModel = v
             onDismiss = { panel = Panel.None },
         )
         Panel.None, Panel.Menu, Panel.Styles -> Unit
+    }
+    bookEnd?.let { ending ->
+        BookEndSheet(ending, viewModel::markBookFinished, { viewModel.openNextBook(openNext) }, viewModel::dismissBookEnd)
     }
     readingSetup?.let { draft ->
         ReadingSetupSheet(draft, prefs, viewModel::changeReadingSetup, viewModel::moveReadingSetup,
