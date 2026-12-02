@@ -92,5 +92,6 @@ internal data class QuoteExport(
 }
 
 internal fun quoteExportFileName(title: String): String =
-    title.replace(Regex("[\\\\/:*?\"<>|#\\p{Cntrl}]"), "_").take(80)
-        .trim { it.isWhitespace() || it == '.' || it.isHighSurrogate() }.ifBlank { "quotes" } + ".md"
+    title.replace(Regex("[\\\\/:*?\"<>|#\\p{Cntrl}]"), "_")
+        .trim { it.isWhitespace() || it == '.' }.take(80)
+        .trimEnd { it.isHighSurrogate() || it.isWhitespace() || it == '.' }.ifBlank { "quotes" } + ".md"

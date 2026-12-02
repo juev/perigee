@@ -27,6 +27,8 @@ class QuoteExportTest {
         assertTrue(markdown.startsWith("---\ntitle: \"A # title / name\""))
         assertTrue(markdown.contains("# A \\# title / name"))
         assertEquals("A _ title _ name.md", export(book("A / title ? name")).fileName)
+        assertEquals("📖 Книга.md", quoteExportFileName("📖 Книга"))
+        assertEquals("a".repeat(79) + ".md", quoteExportFileName("a".repeat(79) + "📖"))
     }
 
     @Test fun quoteWithoutNoteIsQuotedAndDated() {
