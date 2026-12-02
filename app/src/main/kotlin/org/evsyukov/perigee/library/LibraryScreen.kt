@@ -390,7 +390,10 @@ fun LibraryScreen(
             onClose = { showFolders = false },
         )
     }
-    val about = (state.listing as? Listing.Books)?.books?.firstOrNull { it.id == aboutOf }
+    val about = aboutOf?.let { id ->
+        val book by remember(model, id) { model.bookDetails(id) }.collectAsStateWithLifecycle(initialValue = null)
+        book
+    }
     if (about != null) {
         BookPage(
             about, model.covers, serverLine(about, state.signedIn, state.sending[about.id]),
@@ -399,6 +402,7 @@ fun LibraryScreen(
                 open(about)
             },
             onFavorite = { model.setFavorite(about, !about.favorite) },
+            onSaveMetadata = { model.setMetadataOverrides(about.id, it) },
             onClose = { aboutOf = null },
         )
     }
@@ -867,16 +871,16 @@ private fun BookRow(
             if (picking.picked) PickedMark(Modifier.align(Alignment.Center))
         }
         Column(Modifier.weight(1f).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(book.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (book.author.isNotEmpty()) {
-                Text(book.authorLine, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(book.effectiveTitle, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (book.effectiveAuthor.isNotEmpty()) {
+                Text(book.effectiveAuthorLine, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             val faint = MaterialTheme.colorScheme.onSurfaceVariant
-            if (book.series.isNotEmpty()) {
-                val series = if (book.seriesNumber.isEmpty()) {
-                    book.series
+            if (book.effectiveSeries.isNotEmpty()) {
+                val series = if (book.effectiveSeriesNumber.isEmpty()) {
+                    book.effectiveSeries
                 } else {
-                    stringResource(R.string.series_line, book.series, book.seriesNumber)
+                    stringResource(R.string.series_line, book.effectiveSeries, book.effectiveSeriesNumber)
                 }
                 Text(series, style = MaterialTheme.typography.bodySmall, color = faint, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
@@ -895,9 +899,9 @@ private fun BookRow(
         }
         IconButton(onClick = { onFavorite(book) }) {
             if (book.favorite) {
-                Icon(Icons.Filled.Favorite, stringResource(R.string.favorite_remove, book.title), tint = MaterialTheme.colorScheme.primary)
+                Icon(Icons.Filled.Favorite, stringResource(R.string.favorite_remove, book.effectiveTitle), tint = MaterialTheme.colorScheme.primary)
             } else {
-                Icon(Icons.Filled.FavoriteBorder, stringResource(R.string.favorite_add, book.title))
+                Icon(Icons.Filled.FavoriteBorder, stringResource(R.string.favorite_add, book.effectiveTitle))
             }
         }
         BookActions(book, send, onStatus, onRating, onReview, onCollections, onAbout, onRemove, onFavorite = null)
@@ -926,7 +930,7 @@ private fun BookActions(
     var open by remember { mutableStateOf(false) }
     Box(modifier) {
         IconButton(onClick = { open = true }) {
-            Icon(Icons.Filled.MoreVert, stringResource(R.string.book_actions, book.title))
+            Icon(Icons.Filled.MoreVert, stringResource(R.string.book_actions, book.effectiveTitle))
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             DropdownMenuItem(
@@ -1071,10 +1075,10 @@ private fun BookCell(
             )
         }
         Column(Modifier.fillMaxWidth().padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-            Text(book.title, style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(book.effectiveTitle, style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
             val faint = MaterialTheme.colorScheme.onSurfaceVariant
-            if (book.author.isNotEmpty()) {
-                Text(book.authorLine, style = MaterialTheme.typography.bodySmall, color = faint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (book.effectiveAuthor.isNotEmpty()) {
+                Text(book.effectiveAuthorLine, style = MaterialTheme.typography.bodySmall, color = faint, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             val server = serverLine(book, signedIn, sending)
             if (server != null) {
@@ -1131,12 +1135,12 @@ internal fun Cover(book: Book, covers: Covers, modifier: Modifier, titled: Boole
         Box(modifier.clip(shape).background(PLAIN_COVERS[(book.id.hashCode() and 0x7FFFFFFF) % PLAIN_COVERS.size]), Alignment.Center) {
             if (titled) {
                 Text(
-                    book.title, style = MaterialTheme.typography.labelLarge, color = Color.White, textAlign = TextAlign.Center,
+                    book.effectiveTitle, style = MaterialTheme.typography.labelLarge, color = Color.White, textAlign = TextAlign.Center,
                     maxLines = 5, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(8.dp),
                 )
             } else {
                 Text(
-                    book.title.trim().take(1).uppercase(),
+                    book.effectiveTitle.trim().take(1).uppercase(),
                     style = MaterialTheme.typography.titleLarge,
                     color = Color.White,
                 )
@@ -1283,7 +1287,7 @@ private fun ReviewDialog(book: Book, onSave: (String) -> Unit, onClose: () -> Un
                 onValueChange = { if (it.text.length <= Library.REVIEW_MAX_LENGTH) field = it },
                 minLines = 4,
                 maxLines = 12,
-                label = { Text(book.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                label = { Text(book.effectiveTitle, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 modifier = Modifier.fillMaxWidth().testTag("review-text"),
             )
         },
@@ -1297,7 +1301,7 @@ private fun ReviewDialog(book: Book, onSave: (String) -> Unit, onClose: () -> Un
 /** What the reader is told before a book is removed from the device, and when it could not be. */
 @Composable
 private fun RemovalDialog(removal: Removal, onRemove: () -> Unit, onPickFolder: (Folder) -> Unit, onClose: () -> Unit) {
-    val title = removal.book.title
+    val title = removal.book.effectiveTitle
     AlertDialog(
         onDismissRequest = onClose,
         title = { Text(stringResource(R.string.remove_book_title)) },

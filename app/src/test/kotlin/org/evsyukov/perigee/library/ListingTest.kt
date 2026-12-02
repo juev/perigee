@@ -155,6 +155,17 @@ class ListingTest {
     }
 
     @Test
+    fun nextBookInSeriesUsesCorrectedSeriesAndNumber() {
+        val current = book("Current", series = "Saga", number = "1")
+        val second = book("Second", series = "Saga", number = "2").copy(seriesOverride = "")
+        val moved = book("Moved", series = "Other", number = "9").copy(seriesOverride = "Saga", seriesNumberOverride = "3")
+        val fourth = book("Fourth", series = "Saga", number = "4")
+
+        assertEquals(moved, nextInSeries(current, listOf(current, second, moved, fourth)))
+        assertEquals(fourth, nextInSeries(moved, listOf(current, second, moved, fourth)))
+    }
+
+    @Test
     fun nextBookInSeriesIsAbsentWithoutASuccessorOrCurrentBook() {
         val current = book("Last", series = "Saga", number = "2")
         val otherSeries = book("Other", series = "Cycle", number = "3")

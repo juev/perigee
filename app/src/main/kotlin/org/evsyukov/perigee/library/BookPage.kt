@@ -12,6 +12,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material3.Button
@@ -24,6 +25,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
@@ -37,6 +42,7 @@ import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
 import org.evsyukov.perigee.R
 import org.evsyukov.perigee.data.Book
+import org.evsyukov.perigee.data.BookMetadataOverrides
 import org.evsyukov.perigee.data.Covers
 import org.evsyukov.perigee.ui.READABLE_WIDTH
 
@@ -49,8 +55,15 @@ import org.evsyukov.perigee.ui.READABLE_WIDTH
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun BookPage(
-    book: Book, covers: Covers, server: String?, onRead: () -> Unit, onFavorite: () -> Unit, onClose: () -> Unit,
+    book: Book,
+    covers: Covers,
+    server: String?,
+    onRead: () -> Unit,
+    onFavorite: () -> Unit,
+    onSaveMetadata: suspend (BookMetadataOverrides) -> Unit,
+    onClose: () -> Unit,
 ) {
+    var editing by rememberSaveable(book.id) { mutableStateOf(false) }
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         // The page is a window of its own, and the clock and icons over it are not dark by themselves on a light page.
         val window = (LocalView.current.parent as? DialogWindowProvider)?.window
@@ -72,11 +85,14 @@ internal fun BookPage(
                         IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back)) }
                     },
                     actions = {
+                        IconButton(onClick = { editing = true }) {
+                            Icon(Icons.Filled.Edit, stringResource(R.string.book_metadata_edit))
+                        }
                         IconButton(onClick = onFavorite) {
                             if (book.favorite) {
-                                Icon(Icons.Filled.Favorite, stringResource(R.string.favorite_remove, book.title), tint = MaterialTheme.colorScheme.primary)
+                                Icon(Icons.Filled.Favorite, stringResource(R.string.favorite_remove, book.effectiveTitle), tint = MaterialTheme.colorScheme.primary)
                             } else {
-                                Icon(Icons.Filled.FavoriteBorder, stringResource(R.string.favorite_add, book.title))
+                                Icon(Icons.Filled.FavoriteBorder, stringResource(R.string.favorite_add, book.effectiveTitle))
                             }
                         }
                     },
@@ -93,22 +109,22 @@ internal fun BookPage(
                     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                         Cover(book, covers, Modifier.size(width = 120.dp, height = 180.dp), titled = true)
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(book.title, style = MaterialTheme.typography.titleLarge)
-                            for (author in book.author.lines().filter { it.isNotBlank() }) {
+                            Text(book.effectiveTitle, style = MaterialTheme.typography.titleLarge)
+                            for (author in book.effectiveAuthors) {
                                 Text(author, style = MaterialTheme.typography.bodyLarge)
                             }
-                            if (book.series.isNotEmpty()) {
-                                val series = if (book.seriesNumber.isEmpty()) {
-                                    book.series
+                            if (book.effectiveSeries.isNotEmpty()) {
+                                val series = if (book.effectiveSeriesNumber.isEmpty()) {
+                                    book.effectiveSeries
                                 } else {
-                                    stringResource(R.string.series_line, book.series, book.seriesNumber)
+                                    stringResource(R.string.series_line, book.effectiveSeries, book.effectiveSeriesNumber)
                                 }
                                 Text(series, style = MaterialTheme.typography.bodyMedium, color = faint)
                             }
                             val read = if (book.openedAt > 0) stringResource(R.string.percent, (book.progress * 100).toInt()) else null
                             Text(
                                 listOfNotNull(
-                                    book.format.uppercase().ifEmpty { null }, book.language.ifEmpty { null }, read,
+                                    book.format.uppercase().ifEmpty { null }, book.effectiveLanguage.ifEmpty { null }, read,
                                     book.rating?.let { "★".repeat(it) }, server,
                                 ).joinToString(" · "),
                                 style = MaterialTheme.typography.labelMedium, color = faint,
@@ -137,4 +153,5 @@ internal fun BookPage(
             }
         }
     }
+    if (editing) BookMetadataEditor(book, onSaveMetadata, onClose = { editing = false })
 }

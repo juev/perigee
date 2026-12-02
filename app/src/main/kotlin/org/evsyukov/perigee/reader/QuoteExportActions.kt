@@ -80,7 +80,7 @@ internal fun QuoteExportActions(book: Book, prepare: suspend (String) -> QuoteEx
             enabled = !busy,
             onClick = {
                 pendingBook = book.id
-                picker.launch(quoteExportFileName(book.title))
+                picker.launch(quoteExportFileName(book.effectiveTitle))
             },
         ) { Text(stringResource(R.string.quote_export)) }
         TextButton(enabled = !busy, onClick = {

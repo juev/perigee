@@ -24,6 +24,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.evsyukov.perigee.data.Accounts
 import org.evsyukov.perigee.data.Book
+import org.evsyukov.perigee.data.BookMetadataOverrides
 import org.evsyukov.perigee.data.BookCollection
 import org.evsyukov.perigee.data.BookSort
 import org.evsyukov.perigee.data.CollectionBook
@@ -478,6 +479,11 @@ class LibraryViewModel(
 
     /** Shows the books of an author, a series or a collection; null returns to the groups. */
     fun openGroup(group: Group?) = looking.update { it.copy(group = group, query = "") }
+
+    internal fun bookDetails(bookId: String) = library.observeBook(bookId)
+
+    internal suspend fun setMetadataOverrides(bookId: String, overrides: BookMetadataOverrides) =
+        library.setMetadataOverrides(bookId, overrides)
 
     fun setFavorite(book: Book, favorite: Boolean) {
         viewModelScope.launch { library.setFavorite(book.id, favorite) }

@@ -113,6 +113,8 @@ Sorting applies to every list of books: last read first (then last added), by ti
 
 A book's row shows the cover (or the first letter of the title), title, authors, series with the number, how much is read, and the format.
 
+On a book’s page, **Correct book details** edits the title, authors, series, series number or language in the local library. A blank optional field clears that value. Reset a field or all fields to use the current values from the file. The library uses the corrections for display, grouping and search. A scan still reads the book’s metadata, and the same fingerprint keeps its corrections when scanned again or moved. A replacement with a different fingerprint starts with the new file’s values. bookOrbit uses the file’s original metadata for matching and sending.
+
 ## Storage
 
 Room database `reading.db`, version 2 (`data/schemas`): `books` gained the document address, folder, file size and time, format, language, series, cover flag, added time, favourite mark and status; new tables `folders`, `collections`, `collection_books`. Version 1 databases are migrated automatically, and `MigrationTest` checks that nothing a reader left in a book is lost.
@@ -121,7 +123,7 @@ The end-of-book sheet can mark the open book as Read, using the same status and 
 
 ## Backing up the library
 
-Choose **Export library** from the library menu and save the ZIP with the system document picker. The archive includes book records, reading positions and history, bookmarks, quotes and notes, collections, covers, reading settings and custom CSS. It carries OPDS catalogue names and addresses. Set up OPDS passwords, bookOrbit and external Read aloud connections again on a new device.
+Choose **Export library** from the library menu and save the ZIP with the system document picker. The archive includes book records and corrected details, reading positions and history, bookmarks, quotes and notes, collections, covers, reading settings and custom CSS. It carries OPDS catalogue names and addresses. Set up OPDS passwords, bookOrbit and external Read aloud connections again on a new device.
 
 Choose **Restore library**, pick the ZIP and confirm to replace the library's records, catalogues and reading settings. Perigee also signs out of bookOrbit on this device. This keeps an older backup from sending the restored set of marks as a replacement for the device's current marks on the server. The archive carries no book files or folder permissions. Add the folders or import the books again to make them readable. Perigee reconnects the records to files by fingerprint. App-owned copies that match restored records stay readable on this device. The scanner can eventually remove unmatched app-owned copies. Files in external folders stay there.
 

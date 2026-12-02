@@ -35,6 +35,13 @@ class Library internal constructor(internal val database: ReadingDatabase, priva
 
     suspend fun book(id: String): Book? = dao.book(id)
 
+    fun observeBook(id: String): Flow<Book?> = dao.observeBook(id)
+
+    suspend fun setMetadataOverrides(bookId: String, overrides: BookMetadataOverrides) {
+        require(overrides.title?.isNotBlank() != false)
+        dao.setMetadataOverrides(bookId, overrides.title, overrides.author, overrides.series, overrides.seriesNumber, overrides.language)
+    }
+
     /** Every book that can be opened, in no particular order. */
     fun books(): Flow<List<Book>> = dao.books()
 
@@ -144,6 +151,11 @@ class Library internal constructor(internal val database: ReadingDatabase, priva
             serverBookId = null, serverFileId = null, serverCheckedAt = 0, pushedAt = 0, statePushedAt = 0, remoteSeenAt = 0,
             marksSyncedAt = 0, marksChangedAt = now(), serverLikeId = null, serverLikeName = "", uploadSession = null,
             finishedAt = maxOf(old.finishedAt, there?.finishedAt ?: 0L),
+            titleOverride = there?.titleOverride ?: old.titleOverride,
+            authorOverride = there?.authorOverride ?: old.authorOverride,
+            seriesOverride = there?.seriesOverride ?: old.seriesOverride,
+            seriesNumberOverride = there?.seriesNumberOverride ?: old.seriesNumberOverride,
+            languageOverride = there?.languageOverride ?: old.languageOverride,
         )
         when {
             there == null -> {
@@ -153,6 +165,11 @@ class Library internal constructor(internal val database: ReadingDatabase, priva
             }
             there.openedAt == 0L -> dao.update(carried.copy(serverBookId = there.serverBookId, serverFileId = there.serverFileId, serverCheckedAt = there.serverCheckedAt))
             there.finishedAt < carried.finishedAt -> dao.update(there.copy(finishedAt = carried.finishedAt))
+        }
+        if (there != null && there.openedAt > 0L) {
+            dao.fillMetadataOverrides(
+                newId, old.titleOverride, old.authorOverride, old.seriesOverride, old.seriesNumberOverride, old.languageOverride,
+            )
         }
         dao.moveBookmarks(oldId, newId)
         dao.moveQuotes(oldId, newId)

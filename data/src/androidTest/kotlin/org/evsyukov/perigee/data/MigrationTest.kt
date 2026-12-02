@@ -23,6 +23,29 @@ class MigrationTest {
     val helper = MigrationTestHelper(instrumentation, ReadingDatabase::class.java)
 
     @Test
+    fun metadataOverridesAreEmptyAfterUpgradingAnEighteenDatabase() = runBlocking {
+        val name = "metadata-upgrade.db"
+        helper.createDatabase(name, 18).use { db ->
+            db.execSQL(
+                "INSERT INTO books (id, path, title, author, xpointer, progress, openedAt) " +
+                    "VALUES ('metadata', '', 'File title', 'File author', NULL, 0, 0)",
+            )
+        }
+        helper.runMigrationsAndValidate(name, 19, true).close()
+
+        val database = Room.databaseBuilder(instrumentation.targetContext, ReadingDatabase::class.java, name).build()
+        try {
+            val book = checkNotNull(Library(database) { 1000 }.book("metadata"))
+            assertNull(book.titleOverride)
+            assertNull(book.authorOverride)
+            assertEquals("File title", book.effectiveTitle)
+            assertEquals("File author", book.effectiveAuthor)
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
     fun booksOfTheFirstVersionKeepPositionBookmarksAndQuotes() = runBlocking {
         helper.createDatabase(NAME, 1).use { db ->
             db.execSQL(

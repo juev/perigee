@@ -207,7 +207,7 @@ The middle of the page shows two bars and with them the system's status bar, wit
 
 Contents, bookmarks and quotes are three tabs of one sheet; each entry jumps to its place. A quote with a star shows it in the list. Search lists every match with the words around it.
 
-On the **Quotes** tab, **Export quotes** saves a UTF-8 Markdown file with the system document picker. **Share** hands the same file to Android's share sheet. The file name comes from the book title. YAML front matter records the title, authors, series, format and current reading progress. Quotes follow document order under chapter headings, with their dates, a `✱` for starred quotes and notes in italics. Bookmarks have their own heading. If a position no longer resolves, its entry follows the entries that could be placed. A failed write is reported on the Quotes tab.
+On the **Quotes** tab, **Export quotes** saves a UTF-8 Markdown file with the system document picker. **Share** hands the same file to Android's share sheet. The file name comes from the book title. YAML front matter records the title, authors, series, format and current reading progress. An export uses the details shown in the local library, including the reader's corrections. Quotes follow document order under chapter headings, with their dates, a `✱` for starred quotes and notes in italics. Bookmarks have their own heading. If a position no longer resolves, its entry follows the entries that could be placed. A failed write is reported on the Quotes tab.
 
 A thin line at the bottom edge of the page shows the position in the book, with a dot where each top-level chapter starts.
 

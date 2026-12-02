@@ -426,6 +426,16 @@
     <string name="book_end_mark_read">Отметить прочитанной</string>
     <string name="book_end_marked">Отмечена прочитанной</string>
     <string name="book_end_next">Следующая в серии</string>
+    <string name="book_metadata_edit">Исправить сведения о книге</string>
+    <string name="book_metadata_local">Правки действуют в локальной библиотеке.</string>
+    <string name="book_metadata_title">Название</string>
+    <string name="book_metadata_authors">Авторы (по одному на строку)</string>
+    <string name="book_metadata_series">Серия</string>
+    <string name="book_metadata_number">Номер в серии</string>
+    <string name="book_metadata_language">Язык</string>
+    <string name="book_metadata_reset_field">Вернуть значение из файла для поля «%1$s»</string>
+    <string name="book_metadata_reset_all">Вернуть все значения из файла</string>
+    <string name="book_metadata_save_failed">Не удалось сохранить сведения о книге.</string>
     <string name="book_read_on">Читать дальше</string>
     <string name="book_no_description">Книга о себе ничего не рассказывает.</string>
     <string name="action_rotate">Повернуть экран</string>

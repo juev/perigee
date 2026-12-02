@@ -416,6 +416,16 @@
     <string name="book_end_mark_read">Mark as read</string>
     <string name="book_end_marked">Marked as read</string>
     <string name="book_end_next">Next in the series</string>
+    <string name="book_metadata_edit">Correct book details</string>
+    <string name="book_metadata_local">These changes apply to your local library.</string>
+    <string name="book_metadata_title">Title</string>
+    <string name="book_metadata_authors">Authors (one per line)</string>
+    <string name="book_metadata_series">Series</string>
+    <string name="book_metadata_number">Series number</string>
+    <string name="book_metadata_language">Language</string>
+    <string name="book_metadata_reset_field">Use the file’s value for %1$s</string>
+    <string name="book_metadata_reset_all">Use all values from the file</string>
+    <string name="book_metadata_save_failed">Could not save the book details.</string>
     <string name="book_read_on">Read on</string>
     <string name="book_no_description">The book says nothing of what it is about.</string>
     <string name="action_rotate">Turn the screen</string>

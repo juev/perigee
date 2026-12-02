@@ -91,7 +91,25 @@ data class Book(
     @ColumnInfo(defaultValue = "0") val ratingChangedAt: Long = 0,
     /** The last time the reader marked the book Read in the library, in milliseconds since 1970. */
     @ColumnInfo(defaultValue = "0") val finishedAt: Long = 0,
+    /** A local title override; null keeps the title read from the book. */
+    @ColumnInfo(defaultValue = "NULL") val titleOverride: String? = null,
+    /** Local author lines; null keeps the authors read from the book. */
+    @ColumnInfo(defaultValue = "NULL") val authorOverride: String? = null,
+    /** A local series override; null keeps the series read from the book. */
+    @ColumnInfo(defaultValue = "NULL") val seriesOverride: String? = null,
+    /** A local series number override; null keeps the number read from the book. */
+    @ColumnInfo(defaultValue = "NULL") val seriesNumberOverride: String? = null,
+    /** A local language override; null keeps the language read from the book. */
+    @ColumnInfo(defaultValue = "NULL") val languageOverride: String? = null,
 ) {
+    val effectiveTitle: String get() = titleOverride ?: title
+    val effectiveAuthor: String get() = authorOverride ?: author
+    val effectiveAuthors: List<String> get() = effectiveAuthor.split('\n').filter { it.isNotBlank() }
+    val effectiveAuthorLine: String get() = effectiveAuthors.joinToString(", ")
+    val effectiveSeries: String get() = seriesOverride ?: series
+    val effectiveSeriesNumber: String get() = seriesNumberOverride ?: seriesNumber
+    val effectiveLanguage: String get() = languageOverride ?: language
+
     /** The places the reader last jumped from, oldest first: Back returns to the last of them. */
     val jumpedFrom: List<String> get() = jumps.lines().filter { it.isNotEmpty() }
 
@@ -121,6 +139,15 @@ data class Book(
     /** Authors on one line, for showing. */
     val authorLine: String get() = authors.joinToString(", ")
 }
+
+/** Local corrections to file metadata. Null keeps the file's value; empty clears an optional field. */
+data class BookMetadataOverrides(
+    val title: String? = null,
+    val author: String? = null,
+    val series: String? = null,
+    val seriesNumber: String? = null,
+    val language: String? = null,
+)
 
 /** A folder the reader keeps books in, picked through the system and scanned for them. */
 @Entity(tableName = "folders", indices = [Index("uri", unique = true)])
