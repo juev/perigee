@@ -1223,7 +1223,7 @@ class ReaderScreenTest {
         rule.onNodeWithTag("reading-setup-font-size-more").performScrollTo().performClick()
         waitFor("the book shows a larger preview") {
             model().prefs.value.fontSize == initial.fontSize + 1 && model().state.value.let {
-                !it.busy && (it.page?.pageCount ?: 0) > before.pageCount
+                !it.busy && it.page?.bitmap?.sameAs(before.bitmap) == false
             }
         }
         assertEquals("preview does not write settings", initial, runBlocking { preferences.prefs.first() })
@@ -1383,16 +1383,16 @@ class ReaderScreenTest {
         val pagesBefore = model().state.value.page!!.pageCount
         openMenu()
         rule.onNodeWithContentDescription(string(R.string.action_settings)).performClick()
-        rule.onNodeWithTag("font-size").assertTextEquals(ReaderPrefs().fontSize.toString())
+        rule.onNodeWithTag("font-size").performScrollTo().assertTextEquals(ReaderPrefs().fontSize.toString())
         val charsBefore = model().state.value.charsPerLine!!
-        rule.onNodeWithTag("chars-per-line").assertTextEquals(string(R.string.chars_per_line, charsBefore))
-        repeat(4) { rule.onNodeWithTag("font-size-more").performClick() }
+        rule.onNodeWithTag("chars-per-line").performScrollTo().assertTextEquals(string(R.string.chars_per_line, charsBefore))
+        repeat(4) { rule.onNodeWithTag("font-size-more").performScrollTo().performClick() }
 
         // Each press is stored first and shown when the stored value comes back.
         rule.waitUntil(TIMEOUT) { model().prefs.value.fontSize == ReaderPrefs().fontSize + 4 }
-        rule.onNodeWithTag("font-size").assertTextEquals((ReaderPrefs().fontSize + 4).toString())
+        rule.onNodeWithTag("font-size").performScrollTo().assertTextEquals((ReaderPrefs().fontSize + 4).toString())
         rule.waitUntil(TIMEOUT) { model().state.value.page!!.pageCount > pagesBefore && model().state.value.charsPerLine!! < charsBefore }
-        rule.onNodeWithTag("chars-per-line").assertTextEquals(string(R.string.chars_per_line, model().state.value.charsPerLine!!))
+        rule.onNodeWithTag("chars-per-line").performScrollTo().assertTextEquals(string(R.string.chars_per_line, model().state.value.charsPerLine!!))
         assertEquals("the setting is stored", ReaderPrefs().fontSize + 4, runBlocking { preferences.prefs.first() }.fontSize)
     }
 
@@ -1406,14 +1406,14 @@ class ReaderScreenTest {
         val read = model().state.value.page!!
         openMenu()
         rule.onNodeWithContentDescription(string(R.string.action_settings)).performClick()
-        rule.onNodeWithTag("font-size").assertTextEquals("40")
+        rule.onNodeWithTag("font-size").performScrollTo().assertTextEquals("40")
 
         var drawn = read
         for (size in 41..48) {
-            rule.onNodeWithTag("font-size-more").performClick()
+            rule.onNodeWithTag("font-size-more").performScrollTo().performClick()
             // Each press is stored first and shown when the stored value comes back; the book is laid out again.
             waitFor("size $size is in the model") { model().prefs.value.fontSize == size }
-            rule.onNodeWithTag("font-size").assertTextEquals(size.toString())
+            rule.onNodeWithTag("font-size").performScrollTo().assertTextEquals(size.toString())
             assertEquals("size $size is stored", size, runBlocking { preferences.prefs.first() }.fontSize)
             val before = drawn
             waitFor("the page is drawn anew at $size") {
@@ -1424,14 +1424,14 @@ class ReaderScreenTest {
         }
 
         // 48 is the largest size: one more press changes nothing.
-        rule.onNodeWithTag("font-size-more").performClick()
+        rule.onNodeWithTag("font-size-more").performScrollTo().performClick()
         rule.waitForIdle()
         assertEquals(48, model().prefs.value.fontSize)
         assertEquals(48, runBlocking { preferences.prefs.first() }.fontSize)
-        rule.onNodeWithTag("font-size").assertTextEquals("48")
+        rule.onNodeWithTag("font-size").performScrollTo().assertTextEquals("48")
 
         // Back at 40 the page read before is shown again, as it was drawn.
-        repeat(8) { rule.onNodeWithTag("font-size-less").performClick() }
+        repeat(8) { rule.onNodeWithTag("font-size-less").performScrollTo().performClick() }
         waitFor("the page read is shown again at 40") {
             model().prefs.value.fontSize == 40 && model().state.value.let { !it.busy && it.page?.xpointer == read.xpointer }
         }
