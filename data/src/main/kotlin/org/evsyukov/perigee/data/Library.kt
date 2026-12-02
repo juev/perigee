@@ -137,6 +137,7 @@ class Library internal constructor(internal val database: ReadingDatabase, priva
             id = newId, format = format, path = there?.path.orEmpty(), uri = there?.uri ?: old.uri, folderId = there?.folderId ?: old.folderId,
             serverBookId = null, serverFileId = null, serverCheckedAt = 0, pushedAt = 0, statePushedAt = 0, remoteSeenAt = 0,
             marksSyncedAt = 0, marksChangedAt = now(), serverLikeId = null, serverLikeName = "", uploadSession = null,
+            finishedAt = maxOf(old.finishedAt, there?.finishedAt ?: 0L),
         )
         when {
             there == null -> {
@@ -145,7 +146,7 @@ class Library internal constructor(internal val database: ReadingDatabase, priva
                 dao.insert(carried)
             }
             there.openedAt == 0L -> dao.update(carried.copy(serverBookId = there.serverBookId, serverFileId = there.serverFileId, serverCheckedAt = there.serverCheckedAt))
-            else -> Unit
+            there.finishedAt < carried.finishedAt -> dao.update(there.copy(finishedAt = carried.finishedAt))
         }
         dao.moveBookmarks(oldId, newId)
         dao.moveQuotes(oldId, newId)
@@ -328,6 +329,8 @@ class Library internal constructor(internal val database: ReadingDatabase, priva
 
     /** Activity measured by this installation, independent of the current bookOrbit account. */
     fun readingActivity(since: Long, until: Long): Flow<List<PageRead>> = dao.pageReads(since, until)
+
+    fun readingActivityBooks(): Flow<List<ReadingActivityBook>> = dao.readingActivityBooks()
 
     suspend fun pageReadsSent(reads: Collection<PageRead>) {
         if (reads.isNotEmpty()) dao.markPageReadsSent(reads.map { it.id })

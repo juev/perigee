@@ -81,7 +81,8 @@ internal interface ReadingDao {
     // only while a field's time is as it was when the server was asked, so no two changes may share one.
     @Query(
         "UPDATE books SET status = :status, stateChangedAt = MAX(:at, stateChangedAt + 1), " +
-            "statusChangedAt = MAX(:at, stateChangedAt + 1) WHERE id = :id",
+            "statusChangedAt = MAX(:at, stateChangedAt + 1), " +
+            "finishedAt = CASE WHEN :status = 'Read' AND status != 'Read' THEN :at ELSE finishedAt END WHERE id = :id",
     )
     suspend fun setStatus(id: String, status: ReadingStatus, at: Long)
 
@@ -182,6 +183,9 @@ internal interface ReadingDao {
 
     @Query("SELECT * FROM page_reads WHERE startedAt >= :since AND startedAt < :until ORDER BY startedAt, id")
     fun pageReads(since: Long, until: Long): Flow<List<PageRead>>
+
+    @Query("SELECT id, title, finishedAt FROM books")
+    fun readingActivityBooks(): Flow<List<ReadingActivityBook>>
 
     @Query("SELECT p.* FROM page_reads p JOIN books b ON b.id = p.bookId WHERE p.id > :afterId AND p.sent = 0 AND b.serverFileId IS NOT NULL ORDER BY p.id LIMIT :limit")
     suspend fun pageReadsToSend(limit: Int, afterId: Long): List<PageRead>
@@ -483,7 +487,7 @@ internal class RatingsTimedApart : AutoMigrationSpec {
 @androidx.room.Entity(tableName = "backup_restore")
 internal data class BackupRestore(@androidx.room.PrimaryKey val directory: String)
 
-internal const val READING_SCHEMA_VERSION = 17
+internal const val READING_SCHEMA_VERSION = 18
 
 @Database(
     entities = [
@@ -498,7 +502,7 @@ internal const val READING_SCHEMA_VERSION = 17
         AutoMigration(from = 9, to = 10), AutoMigration(from = 10, to = 11), AutoMigration(from = 11, to = 12),
         AutoMigration(from = 12, to = 13), AutoMigration(from = 13, to = 14),
         AutoMigration(from = 14, to = 15, spec = RatingsTimedApart::class),
-        AutoMigration(from = 15, to = 16), AutoMigration(from = 16, to = 17),
+        AutoMigration(from = 15, to = 16), AutoMigration(from = 16, to = 17), AutoMigration(from = 17, to = 18),
     ],
 )
 internal abstract class ReadingDatabase : RoomDatabase() {

@@ -89,6 +89,8 @@ data class Book(
      * of the status, the rating and the review counts on from the one before, so two in one millisecond differ.
      */
     @ColumnInfo(defaultValue = "0") val ratingChangedAt: Long = 0,
+    /** The last time the reader marked the book Read in the library, in milliseconds since 1970. */
+    @ColumnInfo(defaultValue = "0") val finishedAt: Long = 0,
 ) {
     /** The places the reader last jumped from, oldest first: Back returns to the last of them. */
     val jumpedFrom: List<String> get() = jumps.lines().filter { it.isNotEmpty() }
@@ -329,3 +331,5 @@ data class PageRead(
     val seconds: Int,
     @ColumnInfo(defaultValue = "0") val sent: Boolean = false,
 )
+
+data class ReadingActivityBook(val id: String, val title: String, val finishedAt: Long)

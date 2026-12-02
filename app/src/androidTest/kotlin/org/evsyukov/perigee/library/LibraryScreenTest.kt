@@ -117,7 +117,7 @@ class LibraryScreenTest {
         library.keep(file, LocalBook(FileHash.partialMd5(file), format, title, listOf("Test Author"), "en", "", "", false)).id
     }
 
-    private fun show() {
+    private fun show(onStatistics: () -> Unit = {}) {
         val covers = Covers(File(activity.cacheDir, "screen-covers"))
         val model = LibraryViewModel(
             activity.application, library, LibraryPreferences.get(activity), covers, orbit = orbit, accounts = accounts,
@@ -128,6 +128,7 @@ class LibraryScreenTest {
                 LibraryScreen(
                     onOpen = { opened = it }, onOpenFile = { askedForFile = true }, onCatalogs = {},
                     onServer = { wentToServer = true }, onAbout = { wentToAbout = true }, model = model,
+                    onStatistics = onStatistics,
                 )
             }
         }
@@ -378,6 +379,15 @@ class LibraryScreenTest {
         rule.onNodeWithContentDescription(string(R.string.action_more)).performClick()
         rule.onNodeWithText(string(R.string.action_about)).performClick()
         assertTrue(wentToAbout)
+    }
+
+    @Test
+    fun theLibraryMenuOffersReadingStatistics() {
+        var askedForStatistics = false
+        show { askedForStatistics = true }
+        rule.onNodeWithContentDescription(string(R.string.action_more)).performClick()
+        rule.onNodeWithText(string(R.string.reading_statistics)).performClick()
+        assertTrue(askedForStatistics)
     }
 
     @Test

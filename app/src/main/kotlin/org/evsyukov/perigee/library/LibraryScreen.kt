@@ -144,6 +144,7 @@ fun LibraryScreen(
     onServer: () -> Unit,
     onAbout: () -> Unit,
     model: LibraryViewModel = viewModel(),
+    onStatistics: () -> Unit = {},
 ) {
     val state by model.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -315,6 +316,7 @@ fun LibraryScreen(
                             LibraryMenu(
                                 onFolders = { showFolders = true }, onRescan = model::rescan, onCatalogs = onCatalogs,
                                 onServer = onServer, onOpenFile = onOpenFile, onAbout = onAbout,
+                                onStatistics = onStatistics,
                                 onExport = { exportPicker.launch("perigee-library.zip") },
                                 onRestore = { restorePicker.launch(arrayOf("application/zip", "application/octet-stream")) },
                                 enabled = !backupBusy,
@@ -602,7 +604,7 @@ private fun Tick(shown: Boolean) {
 @Composable
 private fun LibraryMenu(
     onFolders: () -> Unit, onRescan: () -> Unit, onCatalogs: () -> Unit, onServer: () -> Unit, onOpenFile: () -> Unit,
-    onAbout: () -> Unit, onExport: () -> Unit, onRestore: () -> Unit, enabled: Boolean,
+    onAbout: () -> Unit, onStatistics: () -> Unit, onExport: () -> Unit, onRestore: () -> Unit, enabled: Boolean,
 ) {
     var open by remember { mutableStateOf(false) }
     Box {
@@ -611,6 +613,7 @@ private fun LibraryMenu(
             val items = listOf(
                 R.string.action_folders to onFolders, R.string.action_rescan to onRescan,
                 R.string.action_catalogs to onCatalogs, R.string.action_server to onServer, R.string.open_book to onOpenFile,
+                R.string.reading_statistics to onStatistics,
                 R.string.backup_export to onExport, R.string.backup_restore to onRestore,
                 R.string.action_about to onAbout,
             )
