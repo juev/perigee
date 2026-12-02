@@ -4,6 +4,8 @@
     <string name="cannot_open">Этот файл не удаётся открыть.</string>
     <string name="close_book">Закрыть</string>
     <string name="page_of">%1$d из %2$d</string>
+    <string name="reader_sync_waiting">Ожидает синхронизации</string>
+    <string name="reader_sync_sign_in">Войдите снова для синхронизации</string>
     <string name="page_description">Страница %1$d из %2$d</string>
     <string name="accessibility_next_page">Следующая страница</string>
     <string name="accessibility_previous_page">Предыдущая страница</string>

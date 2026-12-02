@@ -66,6 +66,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.evsyukov.perigee.R
 import org.evsyukov.perigee.data.Accounts
+import org.evsyukov.perigee.data.Tokens
 import org.evsyukov.perigee.data.ColorScheme
 import org.evsyukov.perigee.data.Library
 import org.evsyukov.perigee.data.PageTurn
@@ -171,6 +172,106 @@ class ReaderScreenTest {
         tapPage(0.5f, 0.5f)
         // What a touch means is settled on the engine thread, a moment later.
         waitForTag("position")
+    }
+
+    @Test
+    fun syncStatusFollowsTheOpenBookWithoutMovingItsPage() {
+        val library = Library.inMemory(activity)
+        val accounts = Accounts.of(library)
+        val another = TestBook.write(File(activity.cacheDir, "other-sync-status.fb2"), title = "$title other")
+        val id = runBlocking {
+            accounts.signIn("https://books.example.com", "reader", "Reader", Tokens("access", Long.MAX_VALUE, "refresh", Long.MAX_VALUE), "3.8.0")
+            val local = library.open(book, title, "")
+            library.onServer(local.id, 7, 70)
+            library.stateSent(local.id, local.stateChangedAt)
+            local.id
+        }
+        var active by mutableStateOf(book)
+        val reader = ReaderViewModel(activity.application, library) {}
+        made = reader
+        edgeToEdge()
+        rule.setContent { MaterialTheme { ReaderScreen(active, onClose = {}, viewModel = reader) } }
+        waitForBook()
+        val page = reader.state.value.page!!
+        val waiting = string(R.string.reader_sync_waiting)
+        val signIn = string(R.string.reader_sync_sign_in)
+        rule.onNodeWithContentDescription(waiting).assertDoesNotExist()
+
+        runBlocking {
+            library.addPageRead(id, 1, page.pageCount, 100, 8)
+            library.addBookmark(id, page.xpointer, "", null)
+        }
+        waitFor("the book has changes waiting") { reader.state.value.syncStatus == ReaderSyncStatus.Waiting }
+        rule.onNodeWithContentDescription(waiting).assertIsDisplayed()
+        assertEquals(page.xpointer, reader.state.value.page?.xpointer)
+        assertEquals(page.pageCount, reader.state.value.page?.pageCount)
+        openMenu()
+        rule.onNodeWithText(waiting).assertIsDisplayed()
+        tapPage(0.5f, 0.5f)
+
+        runBlocking {
+            val marked = checkNotNull(library.book(id))
+            library.marksSynced(id, marked.marksChangedAt)
+            assertTrue("the page read is still pending", library.unsent(id))
+            accounts.saveTokens(Tokens("", 0, "", 0))
+        }
+        waitFor("the session needs sign-in") { reader.state.value.syncStatus == ReaderSyncStatus.SignIn }
+        rule.onNodeWithContentDescription(signIn).assertIsDisplayed()
+
+        rule.runOnIdle { active = another }
+        waitFor("the other book is shown") { reader.state.value.book?.title == "$title other" && reader.state.value.page != null }
+        rule.onNodeWithContentDescription(signIn).assertDoesNotExist()
+        rule.runOnIdle { active = book }
+        waitFor("the first book still has a page read waiting") { reader.state.value.syncStatus == ReaderSyncStatus.SignIn }
+
+        runBlocking { library.pageReadsSent(library.pageReadsToSend(10)) }
+        waitFor("the queue clears after its last page read") { reader.state.value.syncStatus == null }
+        rule.onNodeWithContentDescription(signIn).assertDoesNotExist()
+
+        runBlocking {
+            library.addPageRead(id, 1, page.pageCount, 200, 8)
+            accounts.signOut()
+        }
+        rule.waitForIdle()
+        rule.onNodeWithContentDescription(waiting).assertDoesNotExist()
+        rule.onNodeWithContentDescription(signIn).assertDoesNotExist()
+    }
+
+    @Test
+    fun syncIconFitsTheNarrowBottomMarginOnANightSpreadWithAFootnote() {
+        val note = "Zebras on the plain"
+        book = TestBook.write(File(activity.cacheDir, "sync-status-note.fb2"), title = title, note = "$note.")
+        val library = Library.inMemory(activity)
+        runBlocking {
+            Accounts.of(library).signIn(
+                "https://books.example.com", "reader", "Reader", Tokens("access", Long.MAX_VALUE, "refresh", Long.MAX_VALUE), "3.8.0",
+            )
+            val local = library.open(book, title, "")
+            library.onServer(local.id, 7, 70)
+            preferences.update { it.withScheme(ColorScheme.Night) }
+        }
+        val reader = ReaderViewModel(activity.application, library) {}
+        made = reader
+        edgeToEdge()
+        rule.setContent {
+            MaterialTheme {
+                BoxWithConstraints {
+                    Box(Modifier.height(maxHeight / 3)) {
+                        ReaderScreen(book, onClose = {}, viewModel = reader)
+                    }
+                }
+            }
+        }
+        waitFor("a night spread with pending changes is shown") {
+            reader.state.value.let { !it.busy && it.page?.turnStep == 2 && it.syncStatus == ReaderSyncStatus.Waiting }
+        }
+
+        val page = rule.onNodeWithTag("page").fetchSemanticsNode().boundsInRoot
+        val noteBounds = rule.onNodeWithText(note, substring = true).fetchSemanticsNode().boundsInRoot
+        val icon = rule.onNodeWithContentDescription(string(R.string.reader_sync_waiting))
+            .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue("the icon sits below the footnote", icon.top >= noteBounds.bottom)
+        assertTrue("the icon stays inside the page edge", icon.bottom < page.bottom && icon.right < page.right)
     }
 
     // --- R1: the book opens, turns, and is found where it was left

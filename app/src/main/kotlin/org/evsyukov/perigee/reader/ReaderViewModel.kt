@@ -33,6 +33,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import org.evsyukov.perigee.data.Accounts
 import org.evsyukov.perigee.data.Alignment
 import org.evsyukov.perigee.data.Book
 import org.evsyukov.perigee.data.Bookmark
@@ -95,6 +96,8 @@ sealed interface TapResult {
     data object Nothing : TapResult
 }
 
+enum class ReaderSyncStatus { Waiting, SignIn }
+
 data class ReaderState(
     val book: Book? = null,
     val failed: Boolean = false,
@@ -115,6 +118,7 @@ data class ReaderState(
     val search: SearchState = SearchState(),
     /** A place the reader got to somewhere else, later than here, and has not decided about. */
     val offer: RemotePosition? = null,
+    val syncStatus: ReaderSyncStatus? = null,
     /** About how many characters a line of the book holds as it is laid out; null when the pages shown are not text enough. */
     val charsPerLine: Int? = null,
     /** A font trial under way or just finished; null when there is none. */
@@ -157,6 +161,7 @@ class ReaderViewModel internal constructor(
     constructor(application: Application) : this(application, Library.get(application), bookOpened = { Server.bookOpened(application, it) })
 
     private val preferences = ReaderPreferences.get(application)
+    private val accounts = Accounts.of(library)
     internal val appearancePreferences get() = preferences
 
     internal suspend fun restoreAppearance(name: String?): String? {
@@ -956,6 +961,17 @@ class ReaderViewModel internal constructor(
             }
             launch {
                 library.offerOf(book.id).collect { offer -> _state.update { it.copy(offer = offer) } }
+            }
+            launch {
+                combine(library.observeUnsent(book.id), accounts.account()) { pending, account ->
+                    when {
+                        !pending || account == null -> null
+                        accounts.tokensOf(account)?.refresh.isNullOrEmpty() -> ReaderSyncStatus.SignIn
+                        else -> ReaderSyncStatus.Waiting
+                    }
+                }.collect { status ->
+                    _state.update { if (it.book?.id == book.id) it.copy(syncStatus = status) else it }
+                }
             }
             launch {
                 library.quotes(book.id).collectLatest { quotes ->

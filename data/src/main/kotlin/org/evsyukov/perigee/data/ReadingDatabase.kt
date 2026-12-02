@@ -14,6 +14,11 @@ import androidx.room.migration.AutoMigrationSpec
 import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
+internal data class BookSyncQueue(
+    @androidx.room.Embedded val book: Book,
+    val hasUnsentPageReads: Boolean,
+)
+
 @Dao
 internal interface ReadingDao {
     @Query("SELECT * FROM books WHERE id = :id")
@@ -59,8 +64,11 @@ internal interface ReadingDao {
     @Query("SELECT path FROM books WHERE path != ''")
     suspend fun copies(): List<String>
 
-    @Query("SELECT EXISTS(SELECT 1 FROM page_reads WHERE bookId = :bookId AND sent = 0)")
-    suspend fun hasPageReads(bookId: String): Boolean
+    @Query(
+        "SELECT books.*, EXISTS(SELECT 1 FROM page_reads WHERE bookId = :bookId AND sent = 0) AS hasUnsentPageReads " +
+            "FROM books WHERE id = :bookId",
+    )
+    fun bookSyncQueue(bookId: String): Flow<BookSyncQueue?>
 
     @Query("UPDATE OR IGNORE bookmarks SET bookId = :to WHERE bookId = :from")
     suspend fun moveBookmarks(from: String, to: String)
