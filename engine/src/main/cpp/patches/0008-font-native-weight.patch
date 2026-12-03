@@ -1,0 +1,158 @@
+--- a/crengine/src/lvrend.cpp
++++ b/crengine/src/lvrend.cpp
+@@ -2387,7 +2387,7 @@
+ void LVRendSetBaseFontWeight( int weight )
+ {
+-    if ( weight < 1 )
++    if ( weight < 0 )
+         weight = 1;
+     else if ( weight>999 )
+         weight = 999;
+     rend_font_base_weight = weight;
+@@ -2507,16 +2507,19 @@
+         fw = (int)style->font_weight;
+     else
+         fw = 400;
+-    fw += (rend_font_base_weight - 400);
++    if (rend_font_base_weight != 0)
++        fw += (rend_font_base_weight - 400);
+     // Although the css standard does not regulate the use of weight over 900,
+     //   https://www.w3.org/TR/CSS21/fonts.html#propdef-font-weight
+     //   https://developer.mozilla.org/ru/docs/Web/CSS/font-weight
+     // in practice there are fonts with "ExtraBlack" weight (950),
+     // which visually looks more bolder than "Black" (900).
+     if ( fw<1 )
+         fw = 1;
+     else if ( fw>999 )
+         fw = 999;
++    if (rend_font_base_weight == 0 && style->font_weight == css_fw_normal)
++        fw = 0; // Ask for the resolved face's native normal weight, leaving numeric CSS weights alone.
+     // printf("cssd_font_family: %d %s", style->font_family, style->font_name.c_str());
+     // wght/ital are passed via the weight/italic params below, not here:
+     // GetFont's computeVariations() derives those from weight/italic and
+@@ -10994,27 +10997,28 @@
+     // font-weight
+     // acording to https://developer.mozilla.org/en-US/docs/Web/CSS/font-weight#meaning_of_relative_weights
+     // With some liberty at ends if 100 is really too thin
++    const int parentWeight = parent_style->font_weight == css_fw_normal ? 400 : parent_style->font_weight;
+     switch( pstyle->font_weight )
+     {
+     case css_fw_inherit:
+         pstyle->font_weight = parent_style->font_weight;
+         break;
+     case css_fw_normal:
+-        pstyle->font_weight = 400;
++        // Keep the keyword distinct from a book's explicit numeric 400.
+         break;
+     case css_fw_bold:
+         pstyle->font_weight = 700;
+         break;
+     case css_fw_bolder:
+-        if (parent_style->font_weight < 400)
++        if (parentWeight < 400)
+             pstyle->font_weight = 400;
+-        else if (parent_style->font_weight < 600)
++        else if (parentWeight < 600)
+             pstyle->font_weight = 700;
+         else
+             pstyle->font_weight = 900;
+         break;
+     case css_fw_lighter:
+-        if (parent_style->font_weight < 400)
++        if (parentWeight < 400)
+             pstyle->font_weight = 100;
+-        else if (parent_style->font_weight < 600)
++        else if (parentWeight < 600)
+             pstyle->font_weight = 300;
+--- a/crengine/src/lvstsheet.cpp
++++ b/crengine/src/lvstsheet.cpp
+@@ -4316,7 +4316,7 @@
+                 {
+                     lUInt16 fw_val;
+                     if ( g >= 0 ) {
+-                        fw_val = (g != css_g_initial) ? css_fw_inherit : 400;
++                        fw_val = (g != css_g_initial) ? css_fw_inherit : css_fw_normal;
+                     }
+                     else {
+                         int kw = parse_name( decl, css_fw_kw_names, -1 );
+--- a/crengine/src/lvtinydom.cpp
++++ b/crengine/src/lvtinydom.cpp
+@@ -107,7 +107,8 @@
+ /// increment following value to force re-formatting of old book after load
+ // The raster cover fallback changes the intrinsic size of an EPUB cover wrapped in SVG.
+ // The loose-line repair now uses a cutoff independent of line spacing.
+-#define FORMATTING_VERSION_ID 0x0038
++// Normal font weight now resolves against the chosen face instead of a fixed 400.
++#define FORMATTING_VERSION_ID 0x0039
+ 
+ #ifndef DOC_DATA_COMPRESSION_LEVEL
+ /// data compression level (0=no compression, 1=fast compressions, 3=normal compression)
+@@ -5212,7 +5213,7 @@
+     s->font_family = def_font->getFontFamily();
+     s->font_size = css_length_t(css_val_screen_px, def_font->getSize()); // we use screen_px, as we got the real font size from FontManager
+     s->font_name = def_font->getTypeFace();
+-    s->font_weight = 400;
++    s->font_weight = css_fw_normal;
+     s->font_style = css_fs_normal;
+     s->font_features = css_length_t(css_val_unspecified, 0);
+     s->font_optical_sizing = css_fos_auto; // CSS initial value; enables opsz auto-injection
+--- a/crengine/src/lvfntman.cpp
++++ b/crengine/src/lvfntman.cpp
+@@ -5950,6 +5950,7 @@
+     LVByteArrayRef     buf;          // non-null for in-memory fonts
+     // Variable-font axis ranges; for static fonts min==max.
+     bool  _has_wght; float _wght_min, _wght_max;
++    float _wght_default = 400.0f;
+     bool  _has_opsz; float _opsz_min, _opsz_max;
+     bool  _has_ital; float _ital_min, _ital_max;
+     bool  _has_slnt; float _slnt_min, _slnt_max;
+@@ -6468,7 +6469,7 @@
+         LVFontVariations computed;
+         // wght and ital/slnt are derived from the weight/italic CSS properties.
+         if (f._has_wght) {
+-            float w = (float)weight;
++            float w = weight == 0 && f.hasWeightAxis() ? f._wght_default : (float)weight;
+             if (w < f._wght_min) w = f._wght_min;
+             if (w > f._wght_max) w = f._wght_max;
+             computed.set(LVFONT_TAG_WGHT, w);
+@@ -6526,8 +6527,10 @@
+         // Try document-embedded faces first, then system faces.
++        // Auto uses normal's matching rules, then draws at the matched face's native weight.
++        const int matchWeight = weight == 0 ? 400 : weight;
+         const LVFontFace* face = pickBestWeight(
+-                preferred.length() > 0 ? preferred : fallback, weight);
++                preferred.length() > 0 ? preferred : fallback, matchWeight);
+         if (!face)
+             face = pickBestWeight(
+-                    sys_preferred.length() > 0 ? sys_preferred : sys_fallback, weight);
++                    sys_preferred.length() > 0 ? sys_preferred : sys_fallback, matchWeight);
+         if (!face) return m;
+ 
+@@ -6729,6 +6732,7 @@
+                 h = h * 31 + (lUInt32)face.face_index;
+                 h = h * 31 + (lUInt32)(unsigned)(int)face._wght_min;
+                 h = h * 31 + (lUInt32)(unsigned)(int)face._wght_max;
++                h = h * 31 + (lUInt32)(lInt64)(face._wght_default * 65536.0f);
+                 h = h * 31 + (lUInt32)face.is_italic;
+                 hash += h;
+             }
+@@ -7688,6 +7692,8 @@
+                 for (FT_UInt ai = 0; ai < mm_var->num_axis; ai++) {
+                     lUInt32 tag      = (lUInt32)mm_var->axis[ai].tag;
+                     float   minValue = mm_var->axis[ai].minimum / 65536.0f;
+                     float   maxValue = mm_var->axis[ai].maximum / 65536.0f;
+                     def.setAxisInfo(tag, minValue, maxValue);
++                    if (tag == LVFONT_TAG_WGHT)
++                        def._wght_default = mm_var->axis[ai].def / 65536.0f;
+                     #ifdef DEBUG_VAR_FONT
+@@ -7872,6 +7878,10 @@
+                          typeface.c_str(), weight, (int)italic, (int)css_family);
+             return LVFontRef(NULL);
+         }
++        if (weight == 0) {
++            weight = m.face->hasWeightAxis() ? (int)m.computed_variations.get(LVFONT_TAG_WGHT)
++                                             : m.face->getStaticWeight();
++        }
+ 
+         // 2. Build instance cache key.
+         int face_size = size;

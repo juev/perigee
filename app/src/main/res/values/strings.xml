@@ -61,6 +61,7 @@
     <string name="progress_line">Position in the book</string>
 
     <string name="settings_title">Reading settings</string>
+    <string name="screen_controls_title">Screen and controls</string>
     <string name="reading_setup_title">Reading setup</string>
     <string name="reading_setup_size_hint">Try a text size that feels comfortable on this page.</string>
     <string name="reading_setup_step">%1$d of %2$d: %3$s</string>
@@ -128,8 +129,18 @@
     <string name="font_trial_use">Use %1$s</string>
     <string name="font_trial_too_short">There is too little text here for a trial.</string>
     <string name="setting_override_book_font">Use my font over the one the book sets</string>
+    <string name="book_styles_title">Book formatting</string>
+    <string name="book_styles_hint">These settings apply to all books. Overrides only affect properties set by the book. Bold and italic text are preserved.</string>
+    <string name="book_styles_ignore_line_height">Ignore the book’s line spacing</string>
+    <string name="book_styles_margins">Margins and indents</string>
+    <string name="book_styles_alignment">Alignment</string>
+    <string name="book_styles_colors">Text and background colors</string>
+    <string name="book_styles_letter_spacing">Letter spacing</string>
+    <string name="book_styles_custom_css">Custom CSS</string>
     <string name="setting_font_size">Font size</string>
     <string name="setting_font_weight">Font boldness</string>
+    <string name="action_reset_font_weight">Reset</string>
+    <string name="font_weight_auto">Font default</string>
     <string name="setting_bold_word_starts">Bold word starts</string>
     <string name="setting_antialiasing">Smoothing</string>
     <string name="setting_hinting">Hinting</string>
@@ -154,7 +165,7 @@
     <string name="chars_per_line">≈%1$d characters per line</string>
     <string name="setting_two_pages">Two pages in landscape</string>
     <string name="hint_two_pages">On, two pages side by side. Off, one page across the whole width: more room on each line for larger letters.</string>
-    <string name="setting_code_size">Code size</string>
+    <string name="setting_code_size">Code font size</string>
     <string name="setting_full_size_footnotes">Footnotes as large as the text</string>
     <string name="setting_volume_keys">Volume keys turn pages</string>
     <string name="setting_brightness_gesture">Brightness by sliding along the left edge</string>
@@ -435,9 +446,6 @@
     <string name="book_read_on">Read on</string>
     <string name="book_no_description">The book says nothing of what it is about.</string>
     <string name="action_rotate">Turn the screen</string>
-    <string name="setting_styles">Book styles</string>
-    <string name="setting_styles_own">Your CSS is applied over the built-in style</string>
-    <string name="setting_styles_none">The built-in style</string>
     <string name="styles_title">Book styles</string>
     <string name="styles_hint">Ordinary CSS: the properties set here win over the reading settings and the book styles, the rest stays as it was. !important orders only these rules among themselves.</string>
     <string name="styles_unbalanced">Braces { }, comments /* */ or quotes do not pair up: fix them to save.</string>

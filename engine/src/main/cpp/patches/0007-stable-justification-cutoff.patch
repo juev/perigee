@@ -1,0 +1,22 @@
+--- a/crengine/src/lvtextfm.cpp
++++ b/crengine/src/lvtextfm.cpp
+@@ -2877,7 +2877,7 @@
+         for ( int i=0; i<m_length; i++ )
+             if ( (m_flags[i] & LCHAR_IS_OBJECT) || m_text[i] == '\n' || (m_srcs[i]->flags & LTEXT_IS_FIRST_LINE_CLONE) )
+                 return false;
+-        return getCurrentLineWidth() > 3 * m_pbuffer->strut_height;
++        return getCurrentLineWidth() > 6 * ((LVFont *)m_srcs[0]->t.font)->getSize(); // Use em, independent of line spacing.
+     }
+ 
+     /// Perigee repair: a paragraph breaker applied only where a line is loose.
+--- a/crengine/src/lvtinydom.cpp
++++ b/crengine/src/lvtinydom.cpp
+@@ -106,6 +106,7 @@
+ #define CACHE_FILE_FORMAT_VERSION "3.05.83p"
+ /// increment following value to force re-formatting of old book after load
+ // The raster cover fallback changes the intrinsic size of an EPUB cover wrapped in SVG.
+-#define FORMATTING_VERSION_ID 0x0037
++// The loose-line repair now uses a cutoff independent of line spacing.
++#define FORMATTING_VERSION_ID 0x0038
+ 
+ #ifndef DOC_DATA_COMPRESSION_LEVEL

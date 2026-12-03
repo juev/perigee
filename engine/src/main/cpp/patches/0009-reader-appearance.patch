@@ -1,0 +1,127 @@
+--- a/crengine/src/lvdocview.cpp
++++ b/crengine/src/lvdocview.cpp
+@@ -59,6 +59,22 @@
+ 
+ /// to avoid showing title/author if coverpage image present
+ #define NO_TEXT_IN_COVERPAGE
+ 
++static constexpr char PERIGEE_BOOK_STYLE_OVERRIDES[] = "perigee.book.style.overrides";
++// Keep the overrides in the layout cache's document flags.
++static constexpr unsigned PERIGEE_BOOK_STYLE_SHIFT = 8;
++static constexpr lUInt32 PERIGEE_BOOK_STYLE_MASK = 0x7Fu;
++
++static void perigeeSetBookStyleOverrides(lxmlDocBase * doc, lUInt32 overrides)
++{
++    const lUInt32 flags = doc->getDocFlags() & ~(PERIGEE_BOOK_STYLE_MASK << PERIGEE_BOOK_STYLE_SHIFT);
++    doc->setDocFlags(flags | ((overrides & PERIGEE_BOOK_STYLE_MASK) << PERIGEE_BOOK_STYLE_SHIFT));
++}
++
++lUInt32 perigeeBookStyleOverrides(lxmlDocBase * doc)
++{
++    return (doc->getDocFlags() >> PERIGEE_BOOK_STYLE_SHIFT) & PERIGEE_BOOK_STYLE_MASK;
++}
++
+ const char
+ 		* def_stylesheet =
+@@ -4958,6 +4974,8 @@
+ 			PROP_FOOTNOTES, true));
+ 	m_doc->setDocFlag(DOC_FLAG_ENABLE_INTERNAL_STYLES, m_props->getBoolDef(
+ 			PROP_EMBEDDED_STYLES, true));
++    perigeeSetBookStyleOverrides(m_doc,
++            m_props->getIntDef(PERIGEE_BOOK_STYLE_OVERRIDES, 0));
+     m_doc->setDocFlag(DOC_FLAG_ENABLE_DOC_FONTS, m_props->getBoolDef(
+             PROP_EMBEDDED_FONTS, true));
+     m_doc->setDocFlag(DOC_FLAG_NONLINEAR_PAGEBREAK, m_props->getBoolDef(
+@@ -7132,6 +7150,11 @@
+             value = lString32::itoa( m_rotateAngle );
+ #endif
++        } else if (name == PERIGEE_BOOK_STYLE_OVERRIDES) {
++            if (m_doc)
++                perigeeSetBookStyleOverrides(m_doc,
++                        props->getIntDef(PERIGEE_BOOK_STYLE_OVERRIDES, 0));
++            REQUEST_RENDER("propsApply book style overrides")
+         } else if (name == PROP_EMBEDDED_STYLES) {
+             bool value = props->getBoolDef(PROP_EMBEDDED_STYLES, true);
+             if (m_doc) // not when noDefaultDocument=true
+                 getDocument()->setDocFlag(DOC_FLAG_ENABLE_INTERNAL_STYLES, value);
+--- a/crengine/src/lvstsheet.cpp
++++ b/crengine/src/lvstsheet.cpp
+@@ -3748,6 +3748,56 @@
+         break; \
+     }
+ 
++lUInt32 perigeeBookStyleOverrides(lxmlDocBase * doc);
++
++// Flags follow BookStyleOverride in the reader's preferences. Other CSS survives.
++static lUInt32 perigeeBookStyleGroup(css_decl_code property)
++{
++    switch (property) {
++    case cssd_font_size:
++    case cssd_font_optical_sizing:
++        return 1; // Font size
++    case cssd_line_height:
++        return 2;
++    case cssd_letter_spacing:
++        return 32;
++    case cssd_text_align:
++    case cssd_text_align_last:
++    case cssd_text_align_last2:
++        return 8;
++    case cssd_hyphenate:
++    case cssd_hyphenate2:
++    case cssd_hyphenate3:
++    case cssd_hyphenate4:
++    case cssd_hyphenate5:
++    case cssd_hyphenate6:
++        return 64;
++    case cssd_text_indent:
++    case cssd_margin:
++    case cssd_margin_left:
++    case cssd_margin_right:
++    case cssd_margin_top:
++    case cssd_margin_bottom:
++    case cssd_padding:
++    case cssd_padding_left:
++    case cssd_padding_right:
++    case cssd_padding_top:
++    case cssd_padding_bottom:
++        return 4; // Margins and indents
++    case cssd_color:
++    case cssd_background:
++    case cssd_background_color:
++    case cssd_background_image:
++    case cssd_background_repeat:
++    case cssd_background_position:
++    case cssd_background_size:
++    case cssd_background_size2:
++        return 16; // Colors and background
++    default:
++        return 0;
++    }
++}
++
+ bool LVCssDeclaration::parse( const char * &decl, bool higher_importance, lxmlDocBase * doc, lString32 codeBase )
+ {
+     if ( !decl )
+@@ -3766,6 +3816,10 @@
+ 
+     SerialBuf buf(512, true);
+ 
++    // A lower-priority source here is the book's sheet or an inline style. The app's sheet
++    // and the reader's own CSS both pass higher_importance, and @supports still tests engine support.
++    const lUInt32 bookStyleOverrides = !_check_if_supported && !higher_importance && doc
++            ? perigeeBookStyleOverrides(doc) : 0;
+     bool ignoring = false;
+     while ( *decl && *decl != stop_char ) {
+         skip_spaces( decl );
+@@ -3774,6 +3828,10 @@
+             // Skip until next -cr-only-if:
+             next_property( decl );
+             continue;
++        }
++        if ( bookStyleOverrides && (bookStyleOverrides & perigeeBookStyleGroup(prop_code)) ) {
++            next_property( decl );
++            continue;
+         }
+         // Parse inherit/initial/unset early, as it applies to all properties
+         int g = parse_name( decl, css_global_keyword_names, -1 );

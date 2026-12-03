@@ -39,6 +39,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -114,7 +115,9 @@ import org.evsyukov.perigee.engine.EngineTrace
 import org.evsyukov.perigee.engine.Page
 
 /** What the reader opened on top of the page. */
-private enum class Panel { None, Menu, Settings, Fonts, Contents, Search, Styles, AppearanceProfiles, ReadAloud }
+private enum class Panel {
+    None, Menu, Settings, Fonts, Contents, Search, BookStyles, Styles, ScreenControls, AppearanceProfiles, ReadAloud,
+}
 
 /** What a finger moving over the page turned out to be doing. */
 private enum class Drag { Undecided, Brightness, Done }
@@ -166,6 +169,7 @@ fun ReaderScreen(
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
     var panel by rememberSaveable { mutableStateOf(Panel.None) }
+    val settingsScroll = rememberScrollState()
     val speech by viewModel.speech.collectAsStateWithLifecycle()
     LaunchedEffect(speech?.phase) {
         if (readingSetup == null && (speech?.phase == SpeechPhase.Failed || speech?.phase == SpeechPhase.NoVoice)) panel = Panel.Menu
@@ -181,6 +185,8 @@ fun ReaderScreen(
             bookEnd != null -> viewModel.dismissBookEnd()
             readingSetup != null -> viewModel.cancelReadingSetup()
             state.selection != null || state.quoteTouch != null -> viewModel.clearSelection()
+            panel == Panel.Styles -> panel = Panel.BookStyles
+            panel == Panel.BookStyles || panel == Panel.ScreenControls -> panel = Panel.Settings
             panel != Panel.None -> panel = Panel.None
             state.canGoBack -> viewModel.goBack()
             else -> close()
@@ -454,7 +460,12 @@ fun ReaderScreen(
                 onClose = close,
                 onSearch = { panel = Panel.Search },
                 onContents = { panel = Panel.Contents },
-                onSettings = { panel = Panel.Settings },
+                onSettings = {
+                    scope.launch {
+                        settingsScroll.scrollTo(0)
+                        panel = Panel.Settings
+                    }
+                },
                 onToggleBookmark = viewModel::toggleBookmark,
                 onGoBack = viewModel::goBack,
                 onSeek = viewModel::goToProgress,
@@ -482,26 +493,27 @@ fun ReaderScreen(
                 onClose = viewModel::closeFontTrial,
             )
         }
-        // Over the page rather than a sheet: Back closes it as it closes the sheets.
+        // The CSS editor needs the full screen and returns to Book formatting.
         if (panel == Panel.Styles) {
             StylesScreen(
                 css = prefs.userCss,
                 previous = previousUserCss.firstOrNull(),
                 onSave = { css -> viewModel.updatePrefs { it.copy(userCss = css) } },
-                onClose = { panel = Panel.None },
+                onClose = { panel = Panel.BookStyles },
             )
         }
     }
 
     when (panel) {
         Panel.Settings -> SettingsSheet(
-            prefs, availableFont(prefs.fontFace, state.fontFaces), state.charsPerLine, lightSensor,
+            prefs, availableFont(prefs.fontFace, state.fontFaces), state.charsPerLine, settingsScroll,
             onFonts = { panel = Panel.Fonts },
             onFontTrial = {
                 panel = Panel.None
                 viewModel.startFontTrial()
             },
-            onStyles = { panel = Panel.Styles },
+            onBookStyles = { panel = Panel.BookStyles },
+            onScreenControls = { panel = Panel.ScreenControls },
             onAppearanceProfiles = { panel = Panel.AppearanceProfiles },
             onReadingSetup = {
                 viewModel.startReadingSetup()
@@ -510,6 +522,17 @@ fun ReaderScreen(
             onReadAloud = { panel = Panel.ReadAloud },
             onChange = viewModel::updatePrefs,
         ) { panel = Panel.None }
+        Panel.BookStyles -> BookStylesSheet(
+            prefs,
+            onChange = viewModel::updatePrefs,
+            onStyles = { panel = Panel.Styles },
+            onDismiss = { panel = Panel.Settings },
+        )
+        Panel.ScreenControls -> ScreenControlsSheet(
+            prefs, lightSensor,
+            onChange = viewModel::updatePrefs,
+            onDismiss = { panel = Panel.Settings },
+        )
         Panel.Fonts -> FontsSheet(
             fonts, prefs.fontFace,
             onChoose = { face ->

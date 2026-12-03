@@ -104,7 +104,7 @@ class EngineDocument private constructor(
             settings.hyphenation, settings.footnotes, settings.twoPages,
             settings.colors.text, settings.colors.background, renderDpi, width, height, settings.boldWordStarts,
             settings.antialiasing, settings.hinting.engine, settings.ligatures, settings.fractionalPositioning,
-            settings.monospaceSizePercent, settings.overhangLimit,
+            settings.monospaceSizePercent, settings.overhangLimit, settings.bookStyleOverrides,
         )
         colors = settings.colors
         EngineTrace.sink?.event("doc.applied", "doc=$traceId engine_hint=${NativeEngine.hintingMode()}")

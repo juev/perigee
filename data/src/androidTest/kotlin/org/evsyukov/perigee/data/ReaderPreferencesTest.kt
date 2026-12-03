@@ -89,6 +89,39 @@ class ReaderPreferencesTest {
     }
 
     @Test
+    fun nativeWeightIsDefaultAndSavedNumericWeightsStayManual() = runBlocking<Unit> {
+        val stored = store(file)
+        val reader = preferences(stored)
+        assertEquals(ReaderPrefs.AUTO_FONT_WEIGHT, reader.prefs.first().fontWeight)
+        stored.edit { it[intPreferencesKey("font_weight")] = 400 }
+        assertEquals(400, reader.prefs.first().fontWeight)
+        reader.update { it.copy(fontWeight = ReaderPrefs.AUTO_FONT_WEIGHT) }
+        reader.saveAppearanceProfile("Font default")
+        reader.update { it.copy(fontWeight = 650) }
+        reader.applyAppearanceProfile("Font default", setOf(ReaderPrefs().fontFace))
+        assertEquals(ReaderPrefs.AUTO_FONT_WEIGHT, reader.prefs.first().fontWeight)
+    }
+
+    @Test
+    fun theOldCombinedOverrideBecomesSeparateChoices() = runBlocking<Unit> {
+        val stored = store(file)
+        val reader = preferences(stored)
+        assertTrue(reader.prefs.first().bookStyleOverrides.isEmpty())
+        stored.edit {
+            it[booleanPreferencesKey("use_reader_appearance")] = true
+            it[booleanPreferencesKey("override_book_font")] = false
+        }
+        assertEquals(BookStyleOverride.entries.toSet(), reader.prefs.first().bookStyleOverrides)
+        assertTrue("the old combined mode also forced the reader font", reader.prefs.first().overrideBookFont)
+        val leading = setOf(BookStyleOverride.LineHeight)
+        reader.update { it.copy(overrideBookFont = false, bookStyleOverrides = leading) }
+        jobs.removeAt(jobs.lastIndex).cancelAndJoin()
+        val reopened = preferences(store(file)).prefs.first()
+        assertEquals(leading, reopened.bookStyleOverrides)
+        assertFalse(reopened.overrideBookFont)
+    }
+
+    @Test
     fun aSchemeChosenByHandRemainsManualAcrossRestarts() = runBlocking<Unit> {
         val first = preferences(store(file))
         first.update { it.copy(schemeMode = SchemeMode.Light).toggledNight() }

@@ -3,6 +3,7 @@ package org.evsyukov.perigee.engine
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
+import java.nio.ByteBuffer
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -13,6 +14,53 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class UserFontFilesTest {
+    @Test
+    fun automaticWeightUsesTheFaceDefaultAndPreservesBookWeights() = runBlocking {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        val font = File.createTempFile("comfortaa-light", ".ttf", context.cacheDir)
+        val book = File.createTempFile("font-weight", ".fb2", context.cacheDir)
+        try {
+            val bytes = instrumentation.context.assets.open("font-transfer/Comfortaa-Variable.ttf").use { it.readBytes() }
+            // Give the existing variable test font a non-400 axis default to exercise auto detection.
+            val sfnt = ByteBuffer.wrap(bytes)
+            val fvar = (0 until sfnt.getShort(4).toInt()).map { 12 + it * 16 }
+                .single { sfnt.getInt(it) == 0x66766172 } // fvar
+                .let { sfnt.getInt(it + 8) }
+            val axes = fvar + sfnt.getShort(fvar + 4)
+            val axisSize = sfnt.getShort(fvar + 10)
+            val weight = (0 until sfnt.getShort(fvar + 8).toInt()).map { axes + it * axisSize }
+                .single { sfnt.getInt(it) == 0x77676874 } // wght
+            sfnt.putInt(weight + 8, 300 shl 16)
+            font.writeBytes(bytes)
+            assertTrue("Comfortaa" in Engine.useUserFontFiles(context, listOf(font)))
+
+            book.writeText(
+                """<FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0">
+<description><title-info><book-title>Weight</book-title><lang>en</lang></title-info></description>
+<body><section><p>Normal letters and <strong>bold letters</strong>.</p></section></body></FictionBook>""",
+            )
+            val auto = EngineSettings(fontFace = "Comfortaa", fontSize = 44)
+            val reader = BookReader.open(context, book, 800, 800, auto, densityDpi = 320)
+            try {
+                val automatic = reader.current().bitmap
+                val reference = reader.apply(auto.copy(fontWeight = 400, userCss = "p { font-weight: 300; }"))
+                assertTrue("normal uses 300, while strong still uses 700", automatic.sameAs(reference.bitmap))
+                val manual = reader.apply(auto.copy(fontWeight = 400)).bitmap
+                assertFalse("a manual 400 actually changes the ordinary text", automatic.sameAs(manual))
+                val literal400 = reader.apply(auto.copy(userCss = "p { font-weight: 400; }"))
+                assertTrue("an explicit 400 is preserved", manual.sameAs(literal400.bitmap))
+                assertTrue("returning to auto restores the initial page", automatic.sameAs(reader.apply(auto).bitmap))
+            } finally {
+                reader.close()
+            }
+        } finally {
+            Engine.useUserFontFiles(context, emptyList())
+            book.delete()
+            font.delete()
+        }
+    }
+
     @Test
     fun addingAndRemovingAFontUpdatesAnOpenBookAndThePicker() = runBlocking {
         val instrumentation = InstrumentationRegistry.getInstrumentation()

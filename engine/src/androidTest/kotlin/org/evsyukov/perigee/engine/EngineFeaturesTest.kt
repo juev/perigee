@@ -563,6 +563,48 @@ class EngineFeaturesTest {
     // --- layout settings
 
     @Test
+    fun readerAppearanceOverridesBookTypographyWithoutLosingCssEmphasis() {
+        val styled = TestBooks.readerAppearanceEpub(dir, styled = true)
+        val reference = TestBooks.readerAppearanceEpub(dir, styled = false)
+        val plain = TestBooks.readerAppearanceEpub(dir, styled = false, emphasis = false)
+        val original = base.copy(fontFace = "PT Serif", textAlign = TextAlign.Left, overrideBookFont = false)
+        // The reader's own CSS still wins; a filtered book must draw like one without the competing rules.
+        val readerLook = original.copy(
+            overrideBookFont = true,
+            bookStyleOverrides = 127,
+            userCss = "p { margin-bottom: 0.4em }",
+        )
+        val expected = open(reference, readerLook).use { it.render() }
+        val withoutEmphasis = open(plain, readerLook).use { it.render() }
+        assertFalse("book CSS can still change weight and slope", expected.sameAs(withoutEmphasis))
+        val published = open(styled, original).use { doc ->
+            val page = doc.render()
+            val place = doc.xpointer()
+            doc.apply(readerLook)
+            assertEquals(doc.pageOf(place), doc.currentPage)
+            assertTrue("linked and inline book typography is skipped", doc.render().sameAs(expected))
+            doc.apply(original)
+            assertTrue("turning off the override restores the publisher's layout", doc.render().sameAs(page))
+            page
+        }
+        assertFalse("the original book rules made a visible difference", published.sameAs(expected))
+        assertTrue("a fresh open with the override matches the live change", open(styled, readerLook).use { it.render().sameAs(expected) })
+    }
+
+    @Test
+    fun overridingOnlyLeadingKeepsTheBooksCssHeadingAndTypography() {
+        val styled = TestBooks.readerAppearanceEpub(dir, styled = true)
+        val reference = TestBooks.readerAppearanceEpub(dir, styled = true, lineHeight = false)
+        val original = base.copy(fontFace = "PT Serif", textAlign = TextAlign.Left, overrideBookFont = false)
+        val expected = open(reference, original).use { it.render() }
+        open(styled, original).use { doc ->
+            assertFalse("the original book line height changes the page", doc.render().sameAs(expected))
+            doc.apply(original.copy(bookStyleOverrides = 2)) // LineHeight
+            assertTrue("only line height changes; the CSS-only heading stays", doc.render().sameAs(expected))
+        }
+    }
+
+    @Test
     fun heavierWeightDarkensThePage() {
         val file = TestBooks.epub(dir)
         val regular = open(file, base.copy(fontWeight = 400)).use { it.render() }

@@ -204,6 +204,40 @@ $sections
     /** How many times the long first note says [NOTE_SECOND_WORD]: [NOTE_MORE] says it four times. */
     const val LONG_NOTE_REPEATS = 32
 
+    fun readerAppearanceEpub(dir: File, styled: Boolean, emphasis: Boolean = true, lineHeight: Boolean = true): File {
+        val file = File(dir, "look-$styled-$emphasis-$lineHeight.epub")
+        val paragraphLeading = if (lineHeight) "line-height: 1.7;" else ""
+        val bookCss = if (styled) """
+            html, body { font-size: 180% !important; color: #854321; background: #e0ccbb }
+            p { margin: 18px !important; padding: 5px; text-align: right !important; $paragraphLeading }
+            .chapter { font-size: 1.5em; margin: 1em 0; text-align: center }
+        """ else ""
+        val inline = if (styled) {
+            val leading = if (lineHeight) "line-height: 2;" else ""
+            "style=\"font-family: Literata; $leading font-size: 180% !important; text-indent: 2em\""
+        } else ""
+        val emphasisCss = if (emphasis) ".emphasis { font-weight: 700; font-style: italic }" else ""
+        return zipEpub(
+            file,
+            listOf(
+                "content.opf" to """<package xmlns="http://www.idpf.org/2007/opf" version="3.0">
+<metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Typography</dc:title><dc:language>en</dc:language></metadata>
+<manifest><item id="text" href="text.xhtml" media-type="application/xhtml+xml"/>
+<item id="css" href="reading.css" media-type="text/css"/></manifest>
+<spine><itemref idref="text"/></spine></package>""",
+                "text.xhtml" to """<html xmlns="http://www.w3.org/1999/xhtml">
+<head><title>Typography</title><link rel="stylesheet" type="text/css" href="reading.css"/></head>
+<body><div class="chapter">Letter from home</div>
+<p $inline>The first line has <span class="emphasis">a few decisive words</span> where the emphasis matters.</p>
+<p>A second paragraph also keeps its own place on the page.</p>
+<table><tr><th>Word</th><td>Example</td></tr></table>
+<p class="hidden">Omitted by the presentation.</p>
+</body></html>""",
+                "reading.css" to "$bookCss\n$emphasisCss\n.chapter { font-weight: bold }\n.hidden { display: none }",
+            ),
+        )
+    }
+
     /**
      * Three chapters whose paragraphs cite notes marked as EPUB 3 footnotes, linked from the text and kept at
      * the end of each chapter. [styled] gives the book a linked stylesheet of its own that sizes the notes
