@@ -145,6 +145,8 @@ data class ReaderPrefs(
     val bookmarkByCorner: Boolean = true,
     /** How long the screen stays on after the last touch or turn: [SCREEN_ON_SYSTEM], [SCREEN_ON_ALWAYS] or minutes. */
     val screenOnMinutes: Int = 10,
+    /** Percent of the bottom progress line's usual width. */
+    val progressLineWidth: Int = 100,
     /** The page is tinted warm between [warmFromMinute] and [warmToMinute], minutes of the day. */
     val warmFilter: Boolean = false,
     val warmFromMinute: Int = 22 * 60,
@@ -185,6 +187,7 @@ data class ReaderPrefs(
         /** The screen stays on while the book is open. */
         const val SCREEN_ON_ALWAYS = -1
         val SCREEN_ON_CHOICES = listOf(SCREEN_ON_SYSTEM, 2, 5, 10, 20, SCREEN_ON_ALWAYS)
+        val PROGRESS_LINE_WIDTHS = 70..100 step 10
 
         /** Times the warm filter can start or end at: each hour of the day, in minutes. */
         val WARM_TIMES = (0 until 24).map { it * 60 }
@@ -481,6 +484,7 @@ class ReaderPreferences private constructor(private val store: DataStore<Prefere
             dayNightByCorner = p[DAY_NIGHT_CORNER] ?: d.dayNightByCorner,
             bookmarkByCorner = p[BOOKMARK_CORNER] ?: d.bookmarkByCorner,
             screenOnMinutes = p[SCREEN_ON] ?: d.screenOnMinutes,
+            progressLineWidth = p[PROGRESS_LINE_WIDTH]?.takeIf { it in ReaderPrefs.PROGRESS_LINE_WIDTHS } ?: d.progressLineWidth,
             warmFilter = p[WARM_FILTER] ?: d.warmFilter,
             warmFromMinute = p[WARM_FROM] ?: d.warmFromMinute,
             warmToMinute = p[WARM_TO] ?: d.warmToMinute,
@@ -536,6 +540,7 @@ class ReaderPreferences private constructor(private val store: DataStore<Prefere
         p[DAY_NIGHT_CORNER] = v.dayNightByCorner
         p[BOOKMARK_CORNER] = v.bookmarkByCorner
         p[SCREEN_ON] = v.screenOnMinutes
+        p[PROGRESS_LINE_WIDTH] = v.progressLineWidth
         p[WARM_FILTER] = v.warmFilter
         p[WARM_FROM] = v.warmFromMinute
         p[WARM_TO] = v.warmToMinute
@@ -599,6 +604,7 @@ class ReaderPreferences private constructor(private val store: DataStore<Prefere
         private val DAY_NIGHT_CORNER = booleanPreferencesKey("day_night_corner")
         private val BOOKMARK_CORNER = booleanPreferencesKey("bookmark_corner")
         private val SCREEN_ON = intPreferencesKey("screen_on_minutes")
+        private val PROGRESS_LINE_WIDTH = intPreferencesKey("progress_line_width")
         private val WARM_FILTER = booleanPreferencesKey("warm_filter")
         private val WARM_FROM = intPreferencesKey("warm_from_minute")
         private val WARM_TO = intPreferencesKey("warm_to_minute")

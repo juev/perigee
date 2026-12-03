@@ -1037,6 +1037,60 @@ class ReaderScreenTest {
     }
 
     @Test
+    fun aShorterProgressLineCentersItsTrackFillAndChapterMarksAndStaysSaved() {
+        show()
+        waitForBook()
+        val firstPage = checkNotNull(model().state.value.page)
+        val density = activity.resources.displayMetrics.density
+        fun pixels() = rule.onNodeWithTag("page").captureToImage().toPixelMap()
+        fun PixelMap.onLine(x: Int): Int = this[x, height - (3 * density).roundToInt()].toArgb()
+
+        val full = pixels()
+        val outside = full.width / 10
+        val background = full.onLine(1)
+        assertTrue("the default track reaches the sides", full.onLine(outside) != background)
+        assertTrue("the default track reaches both sides", full.onLine(full.width - outside) != background)
+
+        openMenu()
+        rule.onNodeWithContentDescription(string(R.string.action_settings)).performClick()
+        rule.onNodeWithTag("screen-controls-open").performScrollTo().performClick()
+        rule.onNodeWithTag("progress-line-width").performScrollTo().assertTextEquals(
+            string(R.string.setting_progress_line_width).uppercase(), string(R.string.percent, 100),
+        ).performClick()
+        rule.onNodeWithText(string(R.string.percent, 70)).performClick()
+        waitFor("the progress line is set to 70%") { model().prefs.value.progressLineWidth == 70 }
+        rule.onNodeWithTag("settings-back").performClick()
+        waitForTag("settings")
+        rule.runOnUiThread { activity.onBackPressedDispatcher.onBackPressed() }
+        waitFor("settings have closed") { rule.onAllNodesWithTag("settings-sheet").fetchSemanticsNodes().isEmpty() }
+        assertTrue("the width change does not replace the page", firstPage === model().state.value.page)
+
+        val narrow = pixels()
+        val inset = (8 * density).roundToInt()
+        val width = (narrow.width - inset * 2) * 0.7f
+        val left = (narrow.width - width) / 2
+        val chapter = model().state.value.toc.first { it.depth == 1 && it.page > 0 }
+        val mark = (left + width * chapter.page / firstPage.pageCount).roundToInt()
+        assertEquals(background, narrow.onLine(outside))
+        assertEquals(background, narrow.onLine(narrow.width - outside))
+        assertTrue("the chapter mark is on the shortened track", narrow.onLine(mark) != narrow.onLine(mark + 12))
+
+        rule.runOnIdle { model().goToProgress(0.95f) }
+        waitFor("a page near the end is shown") { (shownPage() ?: 0) > firstPage.pageCount * 0.8f }
+        val nearEnd = pixels()
+        assertEquals(background, nearEnd.onLine(outside))
+        assertTrue("the fill darkens the shortened track", narrow.onLine(outside * 2) != nearEnd.onLine(outside * 2))
+        assertEquals(background, nearEnd.onLine(nearEnd.width - outside))
+
+        rule.activityRule.scenario.recreate()
+        show()
+        waitForBook()
+        assertEquals(70, model().prefs.value.progressLineWidth)
+        assertEquals(70, runBlocking { preferences.prefs.first() }.progressLineWidth)
+        assertEquals(background, pixels().onLine(outside))
+    }
+
+    @Test
     fun theManualRulerMovesAndResizesWithoutReplacingThePage() {
         show()
         waitForBook()
