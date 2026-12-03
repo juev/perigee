@@ -64,7 +64,8 @@ const char* EXTRA_CSS =
         "usage: gaps --book BOOK.fb2 --font NAME=PATH.ttf [--font ...] --face NAME --size-px 28\n"
         "            --width-px 1032 --height-px 2000 --hyphenation on|off --out CSV\n"
         "            [--data DIR] [--css fb2.css] [--render-dpi 336] [--weight 400] [--line-spacing 120]\n"
-        "            [--min-space-condensing 75] [--cap-em 0.75] [--lookahead on|off] [--png DIR [--pages 3,17,42]]\n"
+        "            [--min-space-condensing 75] [--space-width-scale 100] [--cap-em 0.75]\n"
+        "            [--lookahead on|off] [--png DIR [--pages 3,17,42]]\n"
         "            [--paragraph on|off [--tolerance 300] [--hyphen-penalty 50] [--paragraph-log FILE]]\n"
         "            [--repair on|off [--hyphen-penalty 50] [--paragraph-log FILE]]\n"
         "            [--lang ru-US]\n"
@@ -163,6 +164,7 @@ int main(int argc, char** argv) {
     std::set<int> only;
     std::vector<std::pair<std::string, std::string>> fonts;
     int size = 0, width = 0, height = 0, dpi = 336, weight = 400, lineSpacing = 120, condensing = 75;
+    int spaceWidthScale = DEF_SPACE_WIDTH_SCALE_PERCENT;
     // How the glyphs are drawn; the defaults are the app's.
     std::string antialias = "on", embeddedFonts = "on";
     int hinting = 2, kerning = KERNING_LIGHT, fractional = 0, monospaceScale = 100;
@@ -183,6 +185,7 @@ int main(int argc, char** argv) {
         else if (flag == "--weight") weight = value == "0" ? 0 : toInt("--weight", value);
         else if (flag == "--line-spacing") lineSpacing = toInt("--line-spacing", value);
         else if (flag == "--min-space-condensing") condensing = toInt("--min-space-condensing", value);
+        else if (flag == "--space-width-scale") spaceWidthScale = toInt("--space-width-scale", value);
         else if (flag == "--cap-em") toEm("--cap-em", capEm = value);
         else if (flag == "--lookahead") lookahead = value;
         else if (flag == "--paragraph") paragraph = value;
@@ -212,6 +215,7 @@ int main(int argc, char** argv) {
     if (book.empty() || face.empty() || out.empty() || fonts.empty() || !size || !width || !height)
         usage("--book, --font, --face, --size-px, --width-px, --height-px and --out are required");
     if (hyphenation != "on" && hyphenation != "off") usage("--hyphenation wants on or off");
+    if (spaceWidthScale < 10 || spaceWidthScale > 500) usage("--space-width-scale wants 10..500 percent");
     if (lookahead != "on" && lookahead != "off") usage("--lookahead wants on or off");
     if (paragraph != "on" && paragraph != "off") usage("--paragraph wants on or off");
     if (repair != "on" && repair != "off") usage("--repair wants on or off");
@@ -288,6 +292,7 @@ int main(int argc, char** argv) {
     props->setInt(PROP_FONT_KERNING, kerning);  // the app's light kerning unless asked
     props->setInt(PROP_TEXTLANG_EMBEDDED_LANGS_ENABLED, 1);
     props->setInt(PROP_FORMAT_MIN_SPACE_CONDENSING_PERCENT, condensing);  // the app's 75 unless asked
+    props->setInt(PROP_FORMAT_SPACE_WIDTH_SCALE_PERCENT, spaceWidthScale);
     props->setInt(PROP_MIN_FILE_SIZE_TO_CACHE, INT_MAX);
     view.propsApply(props);
 
