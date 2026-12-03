@@ -18,10 +18,14 @@ class ReaderFontsTest {
     fun allAgreedFamiliesHavePinnedCatalogFiles() {
         val catalog = File("src/main/assets/font-catalog.tsv").bufferedReader().useLines(::readFontCatalog)
         assertEquals(
-            setOf("Alice", "Andika", "Comfortaa", "Droid Serif", "Merriweather", "OpenDyslexic", "PT Sans", "Roboto Condensed", "Roboto Mono", "Roboto Slab"),
+            setOf(
+                "Alice", "Andika", "Comfortaa", "Droid Serif", "Merriweather", "Noto Sans JP", "Noto Sans KR",
+                "Noto Sans Mongolian", "Noto Sans SC", "Noto Sans TC", "OpenDyslexic", "PT Sans",
+                "Roboto Condensed", "Roboto Mono", "Roboto Slab",
+            ),
             catalog.keys,
         )
-        assertEquals(25, catalog.values.sumOf { it.size })
+        assertEquals(30, catalog.values.sumOf { it.size })
         for (family in listOf("Andika", "OpenDyslexic")) {
             val files = catalog.getValue(family)
             assertEquals(4, files.size)
@@ -49,5 +53,13 @@ class ReaderFontsTest {
         assertEquals("Roboto", availableFont("Alice", listOf("Literata", "Roboto")))
         assertEquals("Literata", availableFont("Roboto", listOf("Literata", "PT Serif")))
         assertEquals("Alice", availableFont("Alice", listOf("Alice", "Roboto")))
+    }
+
+    @Test
+    fun allFontsIncludesInstalledAndDownloadableFacesOutsideThePhoneLanguage() {
+        val choices = FontChoices(listOf("Roboto", "Reader Mongolian"), setOf("Noto Sans Mongolian"), null, true)
+        val matching = FontMatches(listOf("Roboto"), noneCompatible = false)
+        assertEquals(listOf("Roboto"), choices.visibleNames(matching, showAll = false))
+        assertEquals(listOf("Noto Sans Mongolian", "Reader Mongolian", "Roboto"), choices.visibleNames(matching, showAll = true))
     }
 }

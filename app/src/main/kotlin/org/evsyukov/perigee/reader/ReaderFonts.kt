@@ -35,7 +35,11 @@ internal fun readFontCatalog(lines: Sequence<String>): Map<String, List<CatalogF
         family to CatalogFont(size.toLong(), hash, url)
     }.groupBy({ it.first }, { it.second })
 
-internal data class FontChoices(val available: List<String>, val downloadable: Set<String>, val folder: Uri?, val folderReadable: Boolean)
+internal data class FontChoices(val available: List<String>, val downloadable: Set<String>, val folder: Uri?, val folderReadable: Boolean) {
+    val allNames: List<String> get() = (available + downloadable).sorted()
+    fun visibleNames(matches: FontMatches?, showAll: Boolean): List<String> =
+        if (showAll) allNames else matches?.names.orEmpty()
+}
 
 internal data class FontPickerState(val choices: FontChoices? = null, val working: Boolean = false, val error: Int? = null)
 
@@ -59,7 +63,7 @@ internal class ReaderFonts(private val context: Context) {
     suspend fun load(): FontChoices = update {}
 
     suspend fun matchingFonts(choices: FontChoices, locale: Locale): FontMatches = withContext(Dispatchers.IO) {
-        val names = (choices.available + choices.downloadable).sorted()
+        val names = choices.allNames
         val alphabet = fontAlphabet(locale, exemplars) ?: return@withContext matchingFontNames(names, null)
         val installed = Engine.fontFacesCovering(context, choices.available, alphabet)
         val downloadable = choices.downloadable.filter { name ->
