@@ -2,6 +2,10 @@
 
 Research notes for questions that may or may not lead to changes in Perigee. Nothing here is a specification or a commitment to build a feature: decisions are taken separately, by the owner, and recorded in issues and in [docs/specs](../specs).
 
+## Chinese and vertical EPUB
+
+[System font coverage, download links, and a renderer comparison](vertical-writing.md) for [#260](https://github.com/juev/perigee/issues/260).
+
 ## Justification
 
 [Word-space scaling](word-space-scaling.md) measures how a narrower nominal space changes justified OpenDyslexic and PT Serif across two languages and widths ([#261](https://github.com/juev/perigee/issues/261)).
