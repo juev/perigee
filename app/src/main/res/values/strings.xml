@@ -59,6 +59,7 @@
     <string name="quote_color">Highlight colour %1$d</string>
     <string name="note_hint">Your note</string>
     <string name="progress_line">Position in the book</string>
+    <string name="setting_progress_line_width">Progress line width</string>
 
     <string name="settings_title">Reading settings</string>
     <string name="screen_controls_title">Screen and controls</string>

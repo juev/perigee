@@ -436,6 +436,7 @@ fun ReaderScreen(
                         progress = shown.progress,
                         chapters = state.toc.filter { it.depth == 1 }.map { it.page.toFloat() / shown.pageCount },
                         color = ink,
+                        widthPercent = prefs.progressLineWidth,
                         modifier = Modifier.align(Alignment.BottomCenter),
                     )
                     if (reading) state.syncStatus?.let { status ->
@@ -751,13 +752,16 @@ private fun SelectionHandle(
 
 /** A thin line along the bottom edge: how far the reader is, with a tick where each chapter starts. */
 @Composable
-private fun ProgressLine(progress: Float, chapters: List<Float>, color: Color, modifier: Modifier) {
+private fun ProgressLine(progress: Float, chapters: List<Float>, color: Color, widthPercent: Int, modifier: Modifier) {
     Canvas(modifier.fillMaxSize().padding(horizontal = 8.dp)) {
         val y = size.height - 3.dp.toPx()
-        drawLine(color.copy(alpha = 0.3f), Offset(0f, y), Offset(size.width, y), 1.dp.toPx())
-        drawLine(color.copy(alpha = 0.75f), Offset(0f, y), Offset(size.width * progress, y), 2.5.dp.toPx())
+        val width = size.width * (widthPercent / 100f)
+        val left = (size.width - width) / 2
+        val start = Offset(left, y)
+        drawLine(color.copy(alpha = 0.3f), start, Offset(left + width, y), 1.dp.toPx())
+        drawLine(color.copy(alpha = 0.75f), start, Offset(left + width * progress, y), 2.5.dp.toPx())
         for (chapter in chapters) {
-            drawCircle(color.copy(alpha = 0.6f), 1.5.dp.toPx(), Offset(size.width * chapter, y))
+            drawCircle(color.copy(alpha = 0.6f), 1.5.dp.toPx(), Offset(left + width * chapter, y))
         }
     }
 }

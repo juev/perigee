@@ -404,6 +404,10 @@ internal fun ScreenControlsSheet(
                 }
             },
         ) { chosen -> onChange { it.copy(screenOnMinutes = chosen) } }
+        Choice(
+            R.string.setting_progress_line_width, prefs.progressLineWidth, ReaderPrefs.PROGRESS_LINE_WIDTHS.toList(),
+            label = { stringResource(R.string.percent, it) }, tag = "progress-line-width",
+        ) { chosen -> onChange { it.copy(progressLineWidth = chosen) } }
         HorizontalDivider()
         Toggle(R.string.reading_ruler, prefs.readingRuler, "reading-ruler-switch", nameSwitch = true) { on ->
             onChange { it.copy(readingRuler = on) }
