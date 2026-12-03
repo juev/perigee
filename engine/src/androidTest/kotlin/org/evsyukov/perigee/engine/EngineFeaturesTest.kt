@@ -799,6 +799,28 @@ class EngineFeaturesTest {
         assertTrue("the owner's paragraph spacing over the setting", pages(tight.copy(userCss = "p { margin-bottom: 2em; }")) > pages(tight))
     }
 
+    @Test
+    fun anOwnersLocalFontAliasDrawsTheSameFaceOnOpenAndAfterAnEdit() {
+        val file = TestBooks.epub(dir)
+        fun alias(face: String) = base.copy(
+            userCss = """@font-face { font-family: "Owner Alias"; src: local("$face"); }
+                p { font-family: "Owner Alias"; }""",
+        )
+        val before = alias(TestBooks.TEST_FONT)
+        val after = alias(LITERATA)
+        TestBooks.uncachedCopy(context, file) { copy ->
+            open(file, before).use { live ->
+                assertEquals(TestBooks.TEST_FONT, live.drawnFace)
+                live.apply(after)
+                assertEquals("the edit selects Literata", LITERATA, live.drawnFace)
+                open(copy, after).use { fresh ->
+                    assertEquals("opening another copy with the same CSS selects Literata", LITERATA, fresh.drawnFace)
+                    assertTrue("the pages agree", live.render().sameAs(fresh.render()))
+                }
+            }
+        }
+    }
+
     /**
      * The owner's CSS saved, changed and reset on the open book. Each change keeps the place at the top of the page
      * shown before it, and the page is the one a book opened afresh with that CSS shows at that place.

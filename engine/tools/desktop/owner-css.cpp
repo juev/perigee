@@ -651,9 +651,8 @@ const char* ALIAS = "@font-face { font-family: \"PT Serif\"; src: local(\"Litera
 
 void aliasRemoved() {
     const Opening none = fresh("matrix.epub", "");
-    // A fresh opening resolves the reader's face before the alias reaches it; a restyle takes the alias. Both
-    // are the engine's own way with an alias of a face the app registers, before #150 as after it.
-    std::printf("INFO  a fresh opening with the @font-face draws %s\n", at(fresh("matrix.epub", ALIAS).styles, "p_plain face").c_str());
+    const std::string aliasFace = at(fresh("matrix.epub", ALIAS).styles, "p_plain face");
+    check(aliasFace == "Literata", "the owner's alias of the reader's face applies on a fresh opening: " + aliasFace);
     Engine e;
     e.apply("");
     e.load(book("matrix.epub"));

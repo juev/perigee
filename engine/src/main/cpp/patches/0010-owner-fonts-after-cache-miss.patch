@@ -1,0 +1,39 @@
+--- a/crengine/src/lvtinydom.cpp
++++ b/crengine/src/lvtinydom.cpp
+@@ -105,7 +105,8 @@
+ // The raster cover fallback changes the intrinsic size of an EPUB cover wrapped in SVG.
+ // The loose-line repair now uses a cutoff independent of line spacing.
+ // Normal font weight now resolves against the chosen face instead of a fixed 400.
+-#define FORMATTING_VERSION_ID 0x0039
++// A fresh opening no longer loses the owner's fonts after a cache miss.
++#define FORMATTING_VERSION_ID 0x003A
+ 
+ #ifndef DOC_DATA_COMPRESSION_LEVEL
+ /// data compression level (0=no compression, 1=fast compressions, 3=normal compression)
+@@ -18204,6 +18205,8 @@
+     return flag;
+ }
+ 
++LVStyleSheet * perigeeOwnerStyleSheet( const lxmlDocBase * doc );
++
+ void ldomDocument::clear()
+ {
+ #if BUILD_LITE!=1
+@@ -18211,6 +18214,17 @@
+     _urlImageMap.clear();
+     _fontList.clear();
+     fontMan->UnregisterDocumentFonts(_docIndex);
++    // A cache miss discards the book's fonts, but the owner stylesheet survives
++    // and is needed during the import, before the next restyle.
++    if ( const LVStyleSheet * owner = perigeeOwnerStyleSheet(this) ) {
++        const LVArray<LVStyleSheet::LVFontFaceDecl> & decls = owner->getFontFaceDecls();
++        for ( int i = 0; i < decls.length(); i++ ) {
++            const auto & decl = decls[i];
++            registerFontFace(decl.url, decl.face, decl.weight, decl.italic, decl.isLocal);
++        }
++        // The layout cache keeps only the book's fonts.
++        _fontList.clear();
++    }
+ #endif
+     //TODO: implement clear
+     //_elemStorage.

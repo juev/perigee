@@ -46,7 +46,7 @@ Without the patch fail the matrix rows the contract changes, the alias of an `@f
 ## Limits
 
 - A pseudo-element the owner's CSS makes stays a node of the document when the CSS changes or is reset, on an open book and in a layout cache made with that CSS; crengine does not take nodes out of a DOM once built. It is hidden (`display: none`), its first letter is drawn with its word again, and the page is drawn as a fresh opening draws it: checked on the open book and over the cache. The engine marks such a DOM stale (`isBuiltDomStale`); the app does not reload on it, for this as for any other change of the stylesheet.
-- An `@font-face` of the owner's that names a face the app registers, as `font-family: "PT Serif"` for the reader's face, is not taken on a first opening: the engine resolves that face before the alias reaches it, and takes the alias when the book is styled again, as on a change of settings. This is the engine's way with such an alias, the same before the patch. An alias under a name of its own is taken on a first opening.
+- Later work on [#252](https://github.com/juev/perigee/issues/252) found that a failed layout-cache lookup unregistered fonts before the book was parsed, including the owner's aliases. The engine now restores the owner's registrations before parsing. The desktop check verifies an alias under a new name and one that takes the reader's family name.
 - Every cached layout is refused once after the update, for the new format version, and the book parsed again.
 - `src: local()` names a face the app already has: nothing is downloaded or imported.
 - The text goes over JNI as modified UTF-8, as the app's rules do.
