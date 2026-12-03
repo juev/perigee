@@ -273,10 +273,28 @@ class ReaderScreenTest {
 
         val page = rule.onNodeWithTag("page").fetchSemanticsNode().boundsInRoot
         val noteBounds = rule.onNodeWithText(note, substring = true).fetchSemanticsNode().boundsInRoot
-        val icon = rule.onNodeWithContentDescription(string(R.string.reader_sync_waiting))
+        fun iconBounds() = rule.onNodeWithContentDescription(string(R.string.reader_sync_waiting))
             .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val icon = iconBounds()
         assertTrue("the icon sits below the footnote", icon.top >= noteBounds.bottom)
         assertTrue("the icon stays inside the page edge", icon.bottom < page.bottom && icon.right < page.right)
+
+        val inset = (8 * activity.resources.displayMetrics.density).roundToInt()
+        assertEquals("the 100% icon keeps its original inset", page.right - inset, icon.right, 1f)
+        val firstPage = checkNotNull(reader.state.value.page)
+        for (percent in listOf(90, 70, 80)) {
+            runBlocking { preferences.update { it.copy(progressLineWidth = percent) } }
+            waitFor("the progress line is set to $percent%") { reader.prefs.value.progressLineWidth == percent }
+            val trackRight = page.center.x + (page.width - 2 * inset) * (percent / 200f)
+            val narrowed = iconBounds()
+            assertEquals("the sync icon follows the $percent% track endpoint", trackRight, narrowed.right, 1f)
+            assertEquals("shortening the track keeps the icon below the footnote", icon.bottom, narrowed.bottom, 1f)
+            assertTrue("shortening the track does not replace the page", firstPage === reader.state.value.page)
+        }
+        val beforeTurn = iconBounds()
+        tapPage(0.9f, 0.5f)
+        waitFor("the next spread is shown") { reader.state.value.page?.let { it.progress > firstPage.progress } == true }
+        assertEquals("advancing the fill does not move the icon", beforeTurn, iconBounds())
     }
 
     // --- R1: the book opens, turns, and is found where it was left
