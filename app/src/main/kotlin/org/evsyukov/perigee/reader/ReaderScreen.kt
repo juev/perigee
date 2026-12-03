@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.systemGestures
 import androidx.compose.foundation.layout.offset
@@ -432,20 +433,14 @@ fun ReaderScreen(
                     }
                     Marks(state, offsetX, ink)
                     state.selection?.let { SelectionHandles(it, offsetX, viewModel::stretch) }
-                    ProgressLine(
+                    ReadingFooter(
                         progress = shown.progress,
                         chapters = state.toc.filter { it.depth == 1 }.map { it.page.toFloat() / shown.pageCount },
                         color = ink,
                         widthPercent = prefs.progressLineWidth,
+                        syncStatus = state.syncStatus.takeIf { reading },
                         modifier = Modifier.align(Alignment.BottomCenter),
                     )
-                    if (reading) state.syncStatus?.let { status ->
-                        SyncStatusIcon(
-                            status,
-                            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 5.dp).size(14.dp),
-                            tint = ink,
-                        )
-                    }
                 }
             }
         }
@@ -750,18 +745,31 @@ private fun SelectionHandle(
     }
 }
 
-/** A thin line along the bottom edge: how far the reader is, with a tick where each chapter starts. */
 @Composable
-private fun ProgressLine(progress: Float, chapters: List<Float>, color: Color, widthPercent: Int, modifier: Modifier) {
-    Canvas(modifier.fillMaxSize().padding(horizontal = 8.dp)) {
-        val y = size.height - 3.dp.toPx()
-        val width = size.width * (widthPercent / 100f)
-        val left = (size.width - width) / 2
-        val start = Offset(left, y)
-        drawLine(color.copy(alpha = 0.3f), start, Offset(left + width, y), 1.dp.toPx())
-        drawLine(color.copy(alpha = 0.75f), start, Offset(left + width * progress, y), 2.5.dp.toPx())
-        for (chapter in chapters) {
-            drawCircle(color.copy(alpha = 0.6f), 1.5.dp.toPx(), Offset(left + width * chapter, y))
+private fun ReadingFooter(
+    progress: Float,
+    chapters: List<Float>,
+    color: Color,
+    widthPercent: Int,
+    syncStatus: ReaderSyncStatus?,
+    modifier: Modifier,
+) {
+    Box(modifier.padding(horizontal = 8.dp).fillMaxWidth(widthPercent / 100f).fillMaxHeight()) {
+        Canvas(Modifier.matchParentSize()) {
+            val y = size.height - 3.dp.toPx()
+            val start = Offset(0f, y)
+            drawLine(color.copy(alpha = 0.3f), start, Offset(size.width, y), 1.dp.toPx())
+            drawLine(color.copy(alpha = 0.75f), start, Offset(size.width * progress, y), 2.5.dp.toPx())
+            for (chapter in chapters) {
+                drawCircle(color.copy(alpha = 0.6f), 1.5.dp.toPx(), Offset(size.width * chapter, y))
+            }
+        }
+        if (syncStatus != null) {
+            SyncStatusIcon(
+                syncStatus,
+                modifier = Modifier.align(Alignment.BottomEnd).padding(bottom = 5.dp).size(14.dp),
+                tint = color,
+            )
         }
     }
 }
