@@ -1251,6 +1251,7 @@ class ReaderViewModel internal constructor(
             val settings = EngineSettings(
                 fontFace = prefs.fontFace,
                 overrideBookFont = prefs.overrideBookFont,
+                bookStyleOverrides = prefs.bookStyleOverrides.fold(0) { flags, property -> flags or property.flag },
                 fontSize = px(prefs.fontSize),
                 fontWeight = prefs.fontWeight,
                 boldWordStarts = prefs.boldWordStarts,

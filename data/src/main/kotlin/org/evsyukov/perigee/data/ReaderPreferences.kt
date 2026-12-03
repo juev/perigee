@@ -12,6 +12,7 @@ import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.mutablePreferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
@@ -51,6 +52,17 @@ enum class SchemeMode { Manual, Light, Schedule }
 
 enum class Alignment { Justify, Left, Center, Right }
 
+/** Flags shared with the engine's book CSS filter; persisted by name. */
+enum class BookStyleOverride(val flag: Int) {
+    FontSize(1),
+    LineHeight(2),
+    Margins(4),
+    Alignment(8),
+    Colors(16),
+    LetterSpacing(32),
+    Hyphenation(64),
+}
+
 /** How the strokes of the letters are snapped to the pixel grid. */
 enum class Hinting {
     /** The engine's own autohinter, as the app has always drawn. */
@@ -81,8 +93,11 @@ data class ReaderPrefs(
     val fontFace: String = "Roboto",
     /** The reader's face is drawn over a face the book names; off leaves the book its own. */
     val overrideBookFont: Boolean = true,
+    /** Properties of book CSS to leave to the reader instead. */
+    val bookStyleOverrides: Set<BookStyleOverride> = emptySet(),
     val fontSize: Int = 18,
-    val fontWeight: Int = 400,
+    /** Zero uses the ordinary text face's native weight. */
+    val fontWeight: Int = AUTO_FONT_WEIGHT,
     /** The opening third of words of five or more letters in 600, the rest in 300. */
     val boldWordStarts: Boolean = false,
     /** Grey edges on the strokes; off draws every pixel of a letter black or white. */
@@ -149,6 +164,8 @@ data class ReaderPrefs(
         copy(colorScheme = if (colorScheme.dark) dayScheme else nightScheme, schemeMode = SchemeMode.Manual)
 
     companion object {
+        const val AUTO_FONT_WEIGHT = 0
+
         /**
          * Up to 48 dp (issue #154): chosen with headroom after measuring every shipped face at up to
          * 640 dpi against the engine's 256 px cap. Not a clinical or arbitrary-book-font limit.
@@ -378,7 +395,7 @@ class ReaderPreferences private constructor(private val store: DataStore<Prefere
         ALIGNMENT -> Alignment.entries.any { it.name == value }
         HINTING -> Hinting.entries.any { it.name == value }
         FONT_SIZE -> value as Int in ReaderPrefs.FONT_SIZES
-        FONT_WEIGHT -> value as Int in 100..950
+        FONT_WEIGHT -> value == ReaderPrefs.AUTO_FONT_WEIGHT || value as Int in 100..950
         FRACTIONAL_POSITIONING -> value as Int in ReaderPrefs.FRACTIONAL_STEPS
         MONOSPACE_SIZE -> value as Int in ReaderPrefs.MONOSPACE_SIZES
         LINE_SPACING -> value as Int in ReaderPrefs.LINE_SPACINGS
@@ -415,6 +432,8 @@ class ReaderPreferences private constructor(private val store: DataStore<Prefere
 
     private fun read(p: Preferences): ReaderPrefs {
         val d = ReaderPrefs()
+        val savedOverrides = p[BOOK_STYLE_OVERRIDES]
+        val legacyOverride = savedOverrides == null && p[USE_READER_APPEARANCE] == true
         return ReaderPrefs(
             pageTurn = p[PAGE_TURN].enumOr(d.pageTurn),
             tapScheme = p[TAP_SCHEME].enumOr(d.tapScheme),
@@ -425,7 +444,10 @@ class ReaderPreferences private constructor(private val store: DataStore<Prefere
             nightFromMinute = p[NIGHT_FROM]?.takeIf { it in ReaderPrefs.WARM_TIMES } ?: d.nightFromMinute,
             nightToMinute = p[NIGHT_TO]?.takeIf { it in ReaderPrefs.WARM_TIMES } ?: d.nightToMinute,
             fontFace = p[FONT_FACE] ?: d.fontFace,
-            overrideBookFont = p[OVERRIDE_BOOK_FONT] ?: d.overrideBookFont,
+            overrideBookFont = legacyOverride || (p[OVERRIDE_BOOK_FONT] ?: d.overrideBookFont),
+            bookStyleOverrides = BookStyleOverride.entries.filterTo(mutableSetOf()) {
+                legacyOverride || savedOverrides?.contains(it.name) == true
+            },
             fontSize = p[FONT_SIZE] ?: d.fontSize,
             fontWeight = p[FONT_WEIGHT] ?: d.fontWeight,
             boldWordStarts = p[BOLD_WORD_STARTS] ?: d.boldWordStarts,
@@ -479,6 +501,8 @@ class ReaderPreferences private constructor(private val store: DataStore<Prefere
         p[NIGHT_TO] = v.nightToMinute
         p[FONT_FACE] = v.fontFace
         p[OVERRIDE_BOOK_FONT] = v.overrideBookFont
+        p[BOOK_STYLE_OVERRIDES] = v.bookStyleOverrides.mapTo(mutableSetOf()) { it.name }
+        p.remove(USE_READER_APPEARANCE)
         p[FONT_SIZE] = v.fontSize
         p[FONT_WEIGHT] = v.fontWeight
         p[BOLD_WORD_STARTS] = v.boldWordStarts
@@ -535,6 +559,8 @@ class ReaderPreferences private constructor(private val store: DataStore<Prefere
         private val NIGHT_TO = intPreferencesKey("night_to_minute")
         private val FONT_FACE = stringPreferencesKey("font_face")
         private val OVERRIDE_BOOK_FONT = booleanPreferencesKey("override_book_font")
+        private val USE_READER_APPEARANCE = booleanPreferencesKey("use_reader_appearance")
+        private val BOOK_STYLE_OVERRIDES = stringSetPreferencesKey("book_style_overrides")
         private val FONT_SIZE = intPreferencesKey("font_size")
         private val FONT_WEIGHT = intPreferencesKey("font_weight")
         // "contrast", the glyph gamma of the removed Contrast setting, is no longer read: an old value is left

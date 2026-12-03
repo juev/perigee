@@ -279,7 +279,7 @@
      bool perigeeBreakerInScope( src_text_fragment_t * para ) {
          if ( (para->flags & LTEXT_FLAG_NEWLINE) != LTEXT_ALIGN_WIDTH || (para->flags & LTEXT_LEGACY_RENDERING)
 @@ -2880,20 +3084,235 @@
-         return getCurrentLineWidth() > 3 * m_pbuffer->strut_height;
+         return getCurrentLineWidth() > 6 * ((LVFont *)m_srcs[0]->t.font)->getSize(); // Use em, independent of line spacing.
      }
  
 -    /// Perigee repair: a paragraph breaker applied only where a line is loose.

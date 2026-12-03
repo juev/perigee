@@ -1,5 +1,6 @@
 package org.evsyukov.perigee.reader
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -22,6 +23,8 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
@@ -30,6 +33,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -62,7 +66,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -78,6 +84,7 @@ import kotlin.math.roundToInt
 import org.evsyukov.perigee.PlainHttpWarning
 import org.evsyukov.perigee.R
 import org.evsyukov.perigee.data.Alignment as TextAlignment
+import org.evsyukov.perigee.data.BookStyleOverride
 import org.evsyukov.perigee.data.Bookmark
 import org.evsyukov.perigee.data.ColorScheme
 import org.evsyukov.perigee.data.SchemeMode
@@ -99,9 +106,8 @@ import org.json.JSONObject
 // ---------------------------------------------------------------- settings
 
 /**
- * Reading settings, in the order and with the controls ReadEra has them. The sheet
- * keeps to the lower part of the screen and leaves the page undimmed above it, so
- * each change shows on the page while the settings are still open.
+ * The sheet keeps to the lower part of the screen and leaves the page undimmed
+ * above it, so each change shows while the settings are still open.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -109,10 +115,11 @@ internal fun SettingsSheet(
     prefs: ReaderPrefs,
     fontFace: String,
     charsPerLine: Int?,
-    lightSensor: Boolean,
+    scroll: ScrollState,
     onFonts: () -> Unit,
     onFontTrial: () -> Unit,
-    onStyles: () -> Unit,
+    onBookStyles: () -> Unit,
+    onScreenControls: () -> Unit,
     onAppearanceProfiles: () -> Unit,
     onReadingSetup: () -> Unit,
     onReadAloud: () -> Unit,
@@ -140,7 +147,7 @@ internal fun SettingsSheet(
                 Modifier
                     .fillMaxWidth()
                     .weight(1f, fill = false)
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(scroll)
                     .navigationBarsPadding()
                     .padding(horizontal = 20.dp)
                     .padding(bottom = 16.dp)
@@ -148,10 +155,6 @@ internal fun SettingsSheet(
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Text(stringResource(R.string.settings_title), style = MaterialTheme.typography.titleMedium)
-                Choice(
-                    R.string.setting_page_turn, prefs.pageTurn, PageTurn.entries,
-                    label = { stringResource(if (it == PageTurn.Horizontal) R.string.page_turn_horizontal else R.string.page_turn_vertical) },
-                ) { chosen -> onChange { it.copy(pageTurn = chosen) } }
                 Choice(
                     R.string.setting_color_scheme, prefs.colorScheme, ColorScheme.entries,
                     label = {
@@ -165,53 +168,14 @@ internal fun SettingsSheet(
                         )
                     },
                 ) { chosen -> onChange { it.withScheme(chosen) } }
-                Choice(
-                    R.string.setting_scheme_mode, prefs.schemeMode,
-                    SchemeMode.entries.filter { it != SchemeMode.Light || lightSensor || it == prefs.schemeMode },
-                    label = {
-                        stringResource(
-                            when (it) {
-                                SchemeMode.Manual -> R.string.scheme_mode_manual
-                                SchemeMode.Light -> R.string.scheme_mode_light
-                                SchemeMode.Schedule -> R.string.scheme_mode_schedule
-                            },
-                        )
-                    },
-                ) { chosen -> onChange { it.copy(schemeMode = chosen) } }
-                if (prefs.schemeMode == SchemeMode.Schedule) {
-                    Choice(R.string.setting_night_from, prefs.nightFromMinute, ReaderPrefs.WARM_TIMES, label = { clockTime(it) }) { chosen ->
-                        onChange { it.copy(nightFromMinute = chosen) }
-                    }
-                    Choice(R.string.setting_night_to, prefs.nightToMinute, ReaderPrefs.WARM_TIMES, label = { clockTime(it) }) { chosen ->
-                        onChange { it.copy(nightToMinute = chosen) }
-                    }
-                }
                 Column(Modifier.fillMaxWidth().clickable(onClick = onFonts).padding(vertical = 6.dp).testTag("fonts-open")) {
                     SettingLabel(R.string.setting_font)
                     Text(fontFace, style = MaterialTheme.typography.bodyLarge)
-                }
-                // A book that names a font of its own: the reader decides which one is read.
-                Toggle(R.string.setting_override_book_font, prefs.overrideBookFont, "override-book-font") { on ->
-                    onChange { it.copy(overrideBookFont = on) }
-                }
-                TextButton(onClick = onFontTrial, modifier = Modifier.testTag("font-trial-open")) {
-                    Text(stringResource(R.string.font_trial_open))
                 }
                 Stepper(
                     R.string.setting_font_size, prefs.fontSize.toString(), "font-size",
                     onLess = { onChange { it.copy(fontSize = (it.fontSize - 1).coerceIn(ReaderPrefs.FONT_SIZES)) } },
                     onMore = { onChange { it.copy(fontSize = (it.fontSize + 1).coerceIn(ReaderPrefs.FONT_SIZES)) } },
-                )
-                // Next to the size, where it is looked for: larger letters leave fewer of them on each of two
-                // half-width pages, and one page across the screen turned sideways gives each line its whole width.
-                Toggle(R.string.setting_two_pages, prefs.twoPagesInLandscape, "two-pages") { on ->
-                    onChange { it.copy(twoPagesInLandscape = on) }
-                }
-                Text(
-                    stringResource(R.string.hint_two_pages),
-                    Modifier.testTag("two-pages-hint"),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 WeightSlider(prefs.fontWeight) { chosen -> onChange { it.copy(fontWeight = chosen) } }
                 Toggle(R.string.setting_bold_word_starts, prefs.boldWordStarts) { on -> onChange { it.copy(boldWordStarts = on) } }
@@ -288,7 +252,6 @@ internal fun SettingsSheet(
                     onMore = { onChange { it.copy(paragraphSpacingPercent = stepped(it.paragraphSpacingPercent, 1, ReaderPrefs.PARAGRAPH_SPACINGS)) } },
                 )
                 Toggle(R.string.setting_paragraph_indent, prefs.paragraphIndent) { on -> onChange { it.copy(paragraphIndent = on) } }
-                Toggle(R.string.setting_page_margins, prefs.pageMargins) { on -> onChange { it.copy(pageMargins = on) } }
                 if (charsPerLine != null) {
                     Text(
                         stringResource(R.string.chars_per_line, charsPerLine),
@@ -297,97 +260,220 @@ internal fun SettingsSheet(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Stepper(
-                    R.string.setting_code_size, stringResource(R.string.percent, prefs.monospaceSizePercent), "code-size",
-                    onLess = { onChange { it.copy(monospaceSizePercent = stepped(it.monospaceSizePercent, -1, ReaderPrefs.MONOSPACE_SIZES)) } },
-                    onMore = { onChange { it.copy(monospaceSizePercent = stepped(it.monospaceSizePercent, 1, ReaderPrefs.MONOSPACE_SIZES)) } },
-                )
-                // Off, notes are compact; on, they take the size of the text and more of the page.
-                Toggle(R.string.setting_full_size_footnotes, prefs.fullSizeFootnotes, "full-size-footnotes") { on ->
-                    onChange { it.copy(fullSizeFootnotes = on) }
+                HorizontalDivider(Modifier.padding(top = 8.dp))
+                Column {
+                    SettingsLink(R.string.book_styles_title, "book-styles-open", onBookStyles)
+                    SettingsLink(R.string.screen_controls_title, "screen-controls-open", onScreenControls)
+                    SettingsLink(R.string.read_aloud, "read-aloud-settings-open", onReadAloud)
+                    SettingsLink(R.string.appearance_profiles, "appearance-profiles-open", onAppearanceProfiles)
+                    SettingsLink(R.string.reading_setup_title, "reading-setup-open", onReadingSetup)
+                    SettingsLink(R.string.font_trial_open, "font-trial-open", onFontTrial)
                 }
+            }
+        }
+    }
+}
 
-                Choice(
-                    R.string.setting_tap_scheme, prefs.tapScheme, TapScheme.entries,
-                    label = {
-                        stringResource(
-                            when (it) {
-                                TapScheme.LeftRight -> R.string.tap_scheme_left_right
-                                TapScheme.TopBottom -> R.string.tap_scheme_top_bottom
-                                TapScheme.AnyForward -> R.string.tap_scheme_any_forward
-                                TapScheme.Off -> R.string.tap_scheme_off
-                            },
-                        )
+@Composable
+internal fun BookStylesSheet(
+    prefs: ReaderPrefs,
+    onChange: ((ReaderPrefs) -> ReaderPrefs) -> Unit,
+    onStyles: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    NestedSettingsSheet(R.string.book_styles_title, "book-styles-sheet", onDismiss) {
+        Text(stringResource(R.string.book_styles_hint), style = MaterialTheme.typography.bodySmall)
+        Toggle(R.string.setting_override_book_font, prefs.overrideBookFont, "override-book-font", nameSwitch = true) { on ->
+            onChange { it.copy(overrideBookFont = on) }
+        }
+        for (property in BookStyleOverride.entries) {
+            val label = when (property) {
+                BookStyleOverride.FontSize -> R.string.setting_font_size
+                BookStyleOverride.LineHeight -> R.string.book_styles_ignore_line_height
+                BookStyleOverride.Margins -> R.string.book_styles_margins
+                BookStyleOverride.Alignment -> R.string.book_styles_alignment
+                BookStyleOverride.Colors -> R.string.book_styles_colors
+                BookStyleOverride.LetterSpacing -> R.string.book_styles_letter_spacing
+                BookStyleOverride.Hyphenation -> R.string.setting_hyphenation
+            }
+            Toggle(label, property in prefs.bookStyleOverrides, "book-style-${property.name}", nameSwitch = true) { on ->
+                onChange {
+                    val overrides = if (on) it.bookStyleOverrides + property else it.bookStyleOverrides - property
+                    it.copy(bookStyleOverrides = overrides)
+                }
+            }
+        }
+        HorizontalDivider()
+        Stepper(
+            R.string.setting_code_size, stringResource(R.string.percent, prefs.monospaceSizePercent), "code-size",
+            onLess = { onChange { it.copy(monospaceSizePercent = stepped(it.monospaceSizePercent, -1, ReaderPrefs.MONOSPACE_SIZES)) } },
+            onMore = { onChange { it.copy(monospaceSizePercent = stepped(it.monospaceSizePercent, 1, ReaderPrefs.MONOSPACE_SIZES)) } },
+        )
+        Toggle(R.string.setting_full_size_footnotes, prefs.fullSizeFootnotes, "full-size-footnotes") { on ->
+            onChange { it.copy(fullSizeFootnotes = on) }
+        }
+        SettingsLink(R.string.book_styles_custom_css, "styles-open", onStyles)
+    }
+}
+
+@Composable
+internal fun ScreenControlsSheet(
+    prefs: ReaderPrefs,
+    lightSensor: Boolean,
+    onChange: ((ReaderPrefs) -> ReaderPrefs) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    NestedSettingsSheet(R.string.screen_controls_title, "screen-controls-sheet", onDismiss) {
+        Choice(
+            R.string.setting_page_turn, prefs.pageTurn, PageTurn.entries,
+            label = { stringResource(if (it == PageTurn.Horizontal) R.string.page_turn_horizontal else R.string.page_turn_vertical) },
+        ) { chosen -> onChange { it.copy(pageTurn = chosen) } }
+        Toggle(R.string.setting_two_pages, prefs.twoPagesInLandscape, "two-pages") { on ->
+            onChange { it.copy(twoPagesInLandscape = on) }
+        }
+        Text(
+            stringResource(R.string.hint_two_pages),
+            Modifier.testTag("two-pages-hint"),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Choice(
+            R.string.setting_tap_scheme, prefs.tapScheme, TapScheme.entries,
+            label = {
+                stringResource(
+                    when (it) {
+                        TapScheme.LeftRight -> R.string.tap_scheme_left_right
+                        TapScheme.TopBottom -> R.string.tap_scheme_top_bottom
+                        TapScheme.AnyForward -> R.string.tap_scheme_any_forward
+                        TapScheme.Off -> R.string.tap_scheme_off
                     },
-                ) { chosen -> onChange { it.copy(tapScheme = chosen) } }
-                Toggle(R.string.setting_volume_keys, prefs.volumeKeysTurnPages) { on -> onChange { it.copy(volumeKeysTurnPages = on) } }
-                Toggle(R.string.setting_brightness_gesture, prefs.brightnessGesture) { on ->
-                    // Switching the gesture off hands brightness back to the system.
-                    onChange { it.copy(brightnessGesture = on, brightness = if (on) it.brightness else null) }
-                }
-                if (prefs.brightnessGesture) {
-                    Toggle(R.string.setting_dim_below_flicker, prefs.dimBelowFlicker) { on -> onChange { it.copy(dimBelowFlicker = on) } }
-                }
-                Toggle(R.string.setting_day_night_corner, prefs.dayNightByCorner) { on -> onChange { it.copy(dayNightByCorner = on) } }
-                Toggle(R.string.setting_bookmark_corner, prefs.bookmarkByCorner) { on -> onChange { it.copy(bookmarkByCorner = on) } }
-                Toggle(R.string.setting_warm_filter, prefs.warmFilter) { on -> onChange { it.copy(warmFilter = on) } }
-                if (prefs.warmFilter) {
-                    Choice(R.string.setting_warm_from, prefs.warmFromMinute, ReaderPrefs.WARM_TIMES, label = { clockTime(it) }) { chosen ->
-                        onChange { it.copy(warmFromMinute = chosen) }
-                    }
-                    Choice(R.string.setting_warm_to, prefs.warmToMinute, ReaderPrefs.WARM_TIMES, label = { clockTime(it) }) { chosen ->
-                        onChange { it.copy(warmToMinute = chosen) }
-                    }
-                    StepSlider(R.string.setting_warm_strength, prefs.warmStrength, ReaderPrefs.WARM_STRENGTHS, "warm-strength") { chosen ->
-                        onChange { it.copy(warmStrength = chosen) }
-                    }
-                }
-                Choice(
-                    R.string.setting_screen_on, prefs.screenOnMinutes, ReaderPrefs.SCREEN_ON_CHOICES,
-                    label = {
-                        when (it) {
-                            ReaderPrefs.SCREEN_ON_SYSTEM -> stringResource(R.string.screen_on_system)
-                            ReaderPrefs.SCREEN_ON_ALWAYS -> stringResource(R.string.screen_on_always)
-                            else -> pluralStringResource(R.plurals.screen_on_minutes, it, it)
-                        }
+                )
+            },
+        ) { chosen -> onChange { it.copy(tapScheme = chosen) } }
+        Toggle(R.string.setting_volume_keys, prefs.volumeKeysTurnPages) { on -> onChange { it.copy(volumeKeysTurnPages = on) } }
+        Toggle(R.string.setting_day_night_corner, prefs.dayNightByCorner) { on -> onChange { it.copy(dayNightByCorner = on) } }
+        Toggle(R.string.setting_bookmark_corner, prefs.bookmarkByCorner) { on -> onChange { it.copy(bookmarkByCorner = on) } }
+        HorizontalDivider()
+        Toggle(R.string.setting_brightness_gesture, prefs.brightnessGesture) { on ->
+            // Switching the gesture off hands brightness back to the system.
+            onChange { it.copy(brightnessGesture = on, brightness = if (on) it.brightness else null) }
+        }
+        if (prefs.brightnessGesture) {
+            Toggle(R.string.setting_dim_below_flicker, prefs.dimBelowFlicker) { on -> onChange { it.copy(dimBelowFlicker = on) } }
+        }
+        Choice(
+            R.string.setting_scheme_mode, prefs.schemeMode,
+            SchemeMode.entries.filter { it != SchemeMode.Light || lightSensor || it == prefs.schemeMode },
+            label = {
+                stringResource(
+                    when (it) {
+                        SchemeMode.Manual -> R.string.scheme_mode_manual
+                        SchemeMode.Light -> R.string.scheme_mode_light
+                        SchemeMode.Schedule -> R.string.scheme_mode_schedule
                     },
-                ) { chosen -> onChange { it.copy(screenOnMinutes = chosen) } }
-                // Keep the frequently used typography controls at their existing scroll positions.
-                TextButton(onClick = onAppearanceProfiles, modifier = Modifier.testTag("appearance-profiles-open")) {
-                    Text(stringResource(R.string.appearance_profiles))
+                )
+            },
+        ) { chosen -> onChange { it.copy(schemeMode = chosen) } }
+        if (prefs.schemeMode == SchemeMode.Schedule) {
+            Choice(R.string.setting_night_from, prefs.nightFromMinute, ReaderPrefs.WARM_TIMES, label = { clockTime(it) }) { chosen ->
+                onChange { it.copy(nightFromMinute = chosen) }
+            }
+            Choice(R.string.setting_night_to, prefs.nightToMinute, ReaderPrefs.WARM_TIMES, label = { clockTime(it) }) { chosen ->
+                onChange { it.copy(nightToMinute = chosen) }
+            }
+        }
+        Toggle(R.string.setting_warm_filter, prefs.warmFilter) { on -> onChange { it.copy(warmFilter = on) } }
+        if (prefs.warmFilter) {
+            Choice(R.string.setting_warm_from, prefs.warmFromMinute, ReaderPrefs.WARM_TIMES, label = { clockTime(it) }) { chosen ->
+                onChange { it.copy(warmFromMinute = chosen) }
+            }
+            Choice(R.string.setting_warm_to, prefs.warmToMinute, ReaderPrefs.WARM_TIMES, label = { clockTime(it) }) { chosen ->
+                onChange { it.copy(warmToMinute = chosen) }
+            }
+            StepSlider(R.string.setting_warm_strength, prefs.warmStrength, ReaderPrefs.WARM_STRENGTHS, "warm-strength") { chosen ->
+                onChange { it.copy(warmStrength = chosen) }
+            }
+        }
+        Choice(
+            R.string.setting_screen_on, prefs.screenOnMinutes, ReaderPrefs.SCREEN_ON_CHOICES,
+            label = {
+                when (it) {
+                    ReaderPrefs.SCREEN_ON_SYSTEM -> stringResource(R.string.screen_on_system)
+                    ReaderPrefs.SCREEN_ON_ALWAYS -> stringResource(R.string.screen_on_always)
+                    else -> pluralStringResource(R.plurals.screen_on_minutes, it, it)
                 }
-                TextButton(onClick = onReadingSetup, modifier = Modifier.testTag("reading-setup-open")) {
-                    Text(stringResource(R.string.reading_setup_title))
+            },
+        ) { chosen -> onChange { it.copy(screenOnMinutes = chosen) } }
+        HorizontalDivider()
+        Toggle(R.string.reading_ruler, prefs.readingRuler, "reading-ruler-switch", nameSwitch = true) { on ->
+            onChange { it.copy(readingRuler = on) }
+        }
+        if (prefs.readingRuler) {
+            Text(stringResource(R.string.reading_ruler_hint), style = MaterialTheme.typography.bodySmall)
+            Stepper(R.string.reading_ruler_position, stringResource(R.string.percent, prefs.rulerPosition), "reading-ruler-position",
+                onLess = { onChange { it.copy(rulerPosition = (it.rulerPosition - ReaderPrefs.RULER_STEP).coerceIn(ReaderPrefs.RULER_POSITIONS)) } },
+                onMore = { onChange { it.copy(rulerPosition = (it.rulerPosition + ReaderPrefs.RULER_STEP).coerceIn(ReaderPrefs.RULER_POSITIONS)) } },
+            )
+            Stepper(R.string.reading_ruler_height, stringResource(R.string.percent, prefs.rulerHeight), "reading-ruler-height",
+                onLess = { onChange { it.copy(rulerHeight = (it.rulerHeight - ReaderPrefs.RULER_STEP).coerceIn(ReaderPrefs.RULER_HEIGHTS)) } },
+                onMore = { onChange { it.copy(rulerHeight = (it.rulerHeight + ReaderPrefs.RULER_STEP).coerceIn(ReaderPrefs.RULER_HEIGHTS)) } },
+            )
+            Toggle(R.string.reading_ruler_dim, prefs.rulerDimOutside, "reading-ruler-dim", nameSwitch = true) { on ->
+                onChange { it.copy(rulerDimOutside = on) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsLink(label: Int, tag: String, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .testTag(tag)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(stringResource(label), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun NestedSettingsSheet(title: Int, tag: String, onDismiss: () -> Unit, content: @Composable () -> Unit) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        scrimColor = Color.Transparent,
+        dragHandle = null,
+        contentWindowInsets = { WindowInsets(0) },
+    ) {
+        Column(
+            Modifier.fillMaxWidth()
+                .heightIn(max = LocalConfiguration.current.screenHeightDp.dp * SETTINGS_SHARE)
+                .navigationBarsPadding()
+                .testTag(tag),
+        ) {
+            Row(
+                Modifier.fillMaxWidth().padding(start = 8.dp, end = 20.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = onDismiss, modifier = Modifier.testTag("settings-back")) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back))
                 }
-                TextButton(onClick = onReadAloud, modifier = Modifier.testTag("read-aloud-settings-open")) {
-                    Text(stringResource(R.string.read_aloud))
-                }
-                // The owner's CSS opens on a screen of its own: a sheet is no place to write in.
-                Column(Modifier.fillMaxWidth().clickable(onClick = onStyles).padding(vertical = 6.dp).testTag("styles-open")) {
-                    Text(stringResource(R.string.setting_styles), style = MaterialTheme.typography.bodyLarge)
-                    Text(
-                        stringResource(if (prefs.userCss.isBlank()) R.string.setting_styles_none else R.string.setting_styles_own),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Toggle(R.string.reading_ruler, prefs.readingRuler, "reading-ruler-switch", nameSwitch = true) { on ->
-                    onChange { it.copy(readingRuler = on) }
-                }
-                if (prefs.readingRuler) {
-                    Text(stringResource(R.string.reading_ruler_hint), style = MaterialTheme.typography.bodySmall)
-                    Stepper(R.string.reading_ruler_position, stringResource(R.string.percent, prefs.rulerPosition), "reading-ruler-position",
-                        onLess = { onChange { it.copy(rulerPosition = (it.rulerPosition - ReaderPrefs.RULER_STEP).coerceIn(ReaderPrefs.RULER_POSITIONS)) } },
-                        onMore = { onChange { it.copy(rulerPosition = (it.rulerPosition + ReaderPrefs.RULER_STEP).coerceIn(ReaderPrefs.RULER_POSITIONS)) } },
-                    )
-                    Stepper(R.string.reading_ruler_height, stringResource(R.string.percent, prefs.rulerHeight), "reading-ruler-height",
-                        onLess = { onChange { it.copy(rulerHeight = (it.rulerHeight - ReaderPrefs.RULER_STEP).coerceIn(ReaderPrefs.RULER_HEIGHTS)) } },
-                        onMore = { onChange { it.copy(rulerHeight = (it.rulerHeight + ReaderPrefs.RULER_STEP).coerceIn(ReaderPrefs.RULER_HEIGHTS)) } },
-                    )
-                    Toggle(R.string.reading_ruler_dim, prefs.rulerDimOutside, "reading-ruler-dim", nameSwitch = true) { on ->
-                        onChange { it.copy(rulerDimOutside = on) }
-                    }
-                }
+                Text(stringResource(title), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+            }
+            Column(
+                Modifier.fillMaxWidth()
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 20.dp, end = 20.dp, bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                content()
             }
         }
     }
@@ -651,9 +737,26 @@ private fun StepSlider(label: Int, value: Int, steps: IntRange, tag: String, onC
 @Composable
 private fun WeightSlider(weight: Int, onChoose: (Int) -> Unit) {
     val weights = EngineSettings.FONT_WEIGHTS
-    var position by remember(weight) { mutableFloatStateOf(weights.indexOf(weight).coerceAtLeast(0).toFloat()) }
+    val automatic = weight == ReaderPrefs.AUTO_FONT_WEIGHT
+    var position by remember(weight) {
+        mutableFloatStateOf(weights.indexOf(if (automatic) 400 else weight).coerceAtLeast(0).toFloat())
+    }
     Column(Modifier.fillMaxWidth()) {
-        SettingLabel(R.string.setting_font_weight)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                SettingLabel(R.string.setting_font_weight)
+                if (automatic) {
+                    Text(stringResource(R.string.font_weight_auto), style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            TextButton(
+                onClick = { onChoose(ReaderPrefs.AUTO_FONT_WEIGHT) },
+                enabled = !automatic,
+                modifier = Modifier.testTag("font-weight-reset"),
+            ) {
+                Text(stringResource(R.string.action_reset_font_weight))
+            }
+        }
         Slider(
             value = position,
             onValueChange = { position = it },

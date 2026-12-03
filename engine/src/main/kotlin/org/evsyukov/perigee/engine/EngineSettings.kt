@@ -43,8 +43,8 @@ data class EngineSettings(
     val fontFace: String = DEFAULT_FONT_FACE,
     /** The nominal em of the selected face; its own x-height, widths and line metrics are kept. */
     val fontSize: Int = 28,
-    /** CSS weight of regular text: 400 is the font as designed, bold text gets heavier with it. */
-    val fontWeight: Int = 400,
+    /** Zero uses the face's own normal weight and preserves the book's numeric weights. */
+    val fontWeight: Int = 0,
     /** Of the face's natural line height at [fontSize], or of the line height the book sets. */
     val lineSpacingPercent: Int = 100,
     val marginHorizontal: Int = 24,
@@ -83,6 +83,8 @@ data class EngineSettings(
      * `font-family` asks for.
      */
     val overrideBookFont: Boolean = true,
+    /** Bit mask of book CSS properties to ignore. Zero keeps them all. */
+    val bookStyleOverrides: Int = 0,
     /**
      * CSS the owner wrote. The engine applies it after the app's rules, the book's and its inline styles:
      * a property one of its rules sets on an element wins there, `!important` or not; within it the cascade

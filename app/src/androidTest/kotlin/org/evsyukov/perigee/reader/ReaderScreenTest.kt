@@ -66,6 +66,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.evsyukov.perigee.R
 import org.evsyukov.perigee.data.Accounts
+import org.evsyukov.perigee.data.BookStyleOverride
 import org.evsyukov.perigee.data.Tokens
 import org.evsyukov.perigee.data.ColorScheme
 import org.evsyukov.perigee.data.FileHash
@@ -1025,12 +1026,13 @@ class ReaderScreenTest {
     }
 
     @Test
-    fun readingSettingsOfferTheManualRulerOffByDefault() {
+    fun screenControlsOfferTheManualRulerOffByDefault() {
         show()
         waitForBook()
         openMenu()
         rule.onNodeWithContentDescription(string(R.string.action_settings)).performClick()
-        rule.onNodeWithTag("appearance-profiles-open").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithTag("reading-ruler-switch").assertDoesNotExist()
+        rule.onNodeWithTag("screen-controls-open").performScrollTo().performClick()
         rule.onNodeWithTag("reading-ruler-switch").performScrollTo().assertIsDisplayed().assertIsOff()
     }
 
@@ -1044,8 +1046,11 @@ class ReaderScreenTest {
         fun settings() {
             openMenu()
             rule.onNodeWithContentDescription(string(R.string.action_settings)).performClick()
+            rule.onNodeWithTag("screen-controls-open").performScrollTo().performClick()
         }
         fun closeSettings() {
+            rule.onNodeWithTag("settings-back").performClick()
+            waitForTag("settings")
             rule.runOnUiThread { activity.onBackPressedDispatcher.onBackPressed() }
             waitFor("settings have closed") { rule.onAllNodesWithTag("settings-sheet").fetchSemanticsNodes().isEmpty() }
         }
@@ -1400,6 +1405,27 @@ class ReaderScreenTest {
     }
 
     @Test
+    fun resettingFontWeightKeepsOtherReadingSettings() {
+        val initial = ReaderPrefs(fontWeight = 650, fontSize = 22, lineSpacingPercent = 140)
+        runBlocking { preferences.update { initial } }
+        show()
+        waitForBook()
+        openMenu()
+        rule.onNodeWithContentDescription(string(R.string.action_settings)).performClick()
+        rule.onNodeWithTag("font-weight-reset").performScrollTo().performClick()
+        val reset = initial.copy(fontWeight = ReaderPrefs.AUTO_FONT_WEIGHT)
+        waitFor("the original font weight is restored") { model().prefs.value == reset }
+        assertEquals(reset, runBlocking { preferences.prefs.first() })
+        rule.onNodeWithText(string(R.string.font_weight_auto)).assertIsDisplayed()
+    }
+
+    @Test
+    fun theRobotoVariantsAreNoLongerOfferedForDownload() {
+        val offered = runBlocking { ReaderFonts(activity).load() }.downloadable
+        assertTrue(offered.intersect(setOf("Roboto Condensed", "Roboto Mono", "Roboto Slab")).isEmpty())
+    }
+
+    @Test
     fun fontSizeCanGrowPastFortyFromSettings() {
         // A reader at 40 dp, the largest size before issue #154; the other settings stay as they are.
         runBlocking { preferences.update { it.copy(fontSize = 40) } }
@@ -1444,22 +1470,36 @@ class ReaderScreenTest {
     }
 
     @Test
-    fun onePageInLandscapeIsChosenNextToTheSizeAndKept() {
+    fun screenControlsFollowDirectSettingsAndKeepTheLandscapeChoice() {
         show()
         waitForBook()
         openMenu()
         rule.onNodeWithContentDescription(string(R.string.action_settings)).performClick()
         waitForTag("settings")
         rule.waitForIdle()
-        // The switch comes right after the size, before the settings of how letters are drawn, with a line that says
-        // what each position gives.
+        // The navigation rows follow the last direct setting.
         fun top(tag: String) = rule.onNodeWithTag(tag).fetchSemanticsNode().positionInRoot.y
-        assertTrue("after the size", top("two-pages") > top("font-size"))
-        assertTrue("before line spacing", top("two-pages") < top("line-spacing"))
+        val lastDirectSetting = rule.onNodeWithText(string(R.string.setting_paragraph_indent))
+            .fetchSemanticsNode().positionInRoot.y
+        for (link in listOf(
+            "book-styles-open", "screen-controls-open", "read-aloud-settings-open",
+            "appearance-profiles-open", "reading-setup-open", "font-trial-open",
+        )) {
+            assertTrue("$link comes after the direct settings", top(link) > lastDirectSetting)
+        }
+        rule.onNodeWithTag("two-pages").assertDoesNotExist()
+        rule.onNodeWithText(string(R.string.setting_page_margins)).assertDoesNotExist()
         // The settings of how glyphs are drawn are hidden until #147 is fixed.
         for (hidden in listOf("antialiasing", "hinting", "ligatures", "fractional")) {
             assertTrue("$hidden is not shown", rule.onAllNodes(hasTestTag(hidden)).fetchSemanticsNodes().isEmpty())
         }
+        val screenControls = rule.onNodeWithTag("screen-controls-open")
+        screenControls.performScrollTo().performClick()
+        rule.onNodeWithTag("screen-controls-sheet").assertIsDisplayed()
+        rule.onNodeWithText(string(R.string.setting_page_turn), ignoreCase = true).assertIsDisplayed().performClick()
+        rule.onNodeWithText(string(R.string.page_turn_vertical)).assertIsDisplayed().performClick()
+        waitFor("page-turn direction is vertical") { model().prefs.value.pageTurn == PageTurn.Vertical }
+        assertEquals(PageTurn.Vertical, runBlocking { preferences.prefs.first() }.pageTurn)
         rule.onNodeWithText(string(R.string.setting_two_pages)).performScrollTo().assertIsDisplayed()
         rule.onNodeWithTag("two-pages-hint").performScrollTo().assertIsDisplayed().assertTextEquals(string(R.string.hint_two_pages))
         val twoPages = rule.onNodeWithTag("two-pages")
@@ -1467,6 +1507,9 @@ class ReaderScreenTest {
         rule.waitUntil(TIMEOUT) { rule.onAllNodes(hasTestTag("two-pages") and isOff()).fetchSemanticsNodes().isNotEmpty() }
         assertFalse("the model has it", model().prefs.value.twoPagesInLandscape)
         assertFalse("it is stored", runBlocking { preferences.prefs.first() }.twoPagesInLandscape)
+        rule.onNodeWithTag("settings-back").performClick()
+        waitForTag("settings")
+        screenControls.assertIsDisplayed()
 
         rule.activityRule.scenario.recreate()
         show()
@@ -1475,7 +1518,38 @@ class ReaderScreenTest {
         rule.onNodeWithContentDescription(string(R.string.action_settings)).performClick()
         waitForTag("settings")
         rule.waitForIdle()
+        screenControls.performScrollTo().performClick()
         rule.onNodeWithTag("two-pages").performScrollTo().assertIsOff()
+    }
+
+    @Test
+    fun bookStyleOverridesCanBeChangedIndependentlyInTheirOwnSheet() {
+        runBlocking { preferences.update { it.copy(overrideBookFont = false) } }
+        show()
+        waitForBook()
+        openMenu()
+        rule.onNodeWithContentDescription(string(R.string.action_settings)).performClick()
+        rule.onNodeWithTag("code-size").assertDoesNotExist()
+        rule.onNodeWithTag("book-styles-open").performScrollTo().performClick()
+        val lineHeight = rule.onNodeWithTag("book-style-LineHeight")
+        lineHeight.performScrollTo().assertIsOff()
+        rule.onNodeWithContentDescription(string(R.string.book_styles_ignore_line_height)).assertIsDisplayed()
+        lineHeight.performClick()
+        waitFor("only line height is overridden") { model().prefs.value.bookStyleOverrides == setOf(BookStyleOverride.LineHeight) }
+        assertEquals(setOf(BookStyleOverride.LineHeight), runBlocking { preferences.prefs.first() }.bookStyleOverrides)
+        rule.onNodeWithTag("override-book-font").performScrollTo().assertIsOff()
+        rule.onNodeWithTag("book-style-FontSize").performScrollTo().assertIsOff()
+        rule.onNodeWithTag("code-size-more").performScrollTo().performClick()
+        waitFor("the code font size changes") { model().prefs.value.monospaceSizePercent == 110 }
+        rule.onNodeWithTag("code-size").performScrollTo().assertTextEquals(string(R.string.percent, 110))
+        assertEquals(110, runBlocking { preferences.prefs.first() }.monospaceSizePercent)
+        rule.onNodeWithTag("styles-open").performScrollTo().assertIsDisplayed().performClick()
+        rule.onNodeWithTag("styles-cancel").assertIsDisplayed().performClick()
+        rule.onNodeWithTag("book-styles-sheet").assertIsDisplayed()
+        lineHeight.performScrollTo().assertIsOn()
+        rule.onNodeWithTag("settings-back").performClick()
+        waitForTag("settings")
+        rule.onNodeWithTag("book-styles-open").assertIsDisplayed()
     }
 
     @Test
@@ -1486,6 +1560,7 @@ class ReaderScreenTest {
         rule.onNodeWithContentDescription(string(R.string.action_settings)).performClick()
         waitForTag("settings")
         rule.waitForIdle()
+        rule.onNodeWithTag("book-styles-open").performScrollTo().performClick()
         // The reader's face over the book's stays a choice, on by default, and the switch still turns it off and on.
         rule.onNodeWithText(string(R.string.setting_override_book_font)).performScrollTo().assertIsDisplayed()
         assertTrue(ReaderPrefs().overrideBookFont)
@@ -1517,6 +1592,8 @@ class ReaderScreenTest {
         waitForTag("settings")
         rule.waitForIdle()
         // Footnotes stay compact unless the reader asks for them at the size of the main text.
+        rule.onNodeWithTag("full-size-footnotes").assertDoesNotExist()
+        rule.onNodeWithTag("book-styles-open").performScrollTo().performClick()
         rule.onNodeWithText(string(R.string.setting_full_size_footnotes)).performScrollTo().assertIsDisplayed()
         assertFalse(model().prefs.value.fullSizeFootnotes)
         val fullSize = rule.onNodeWithTag("full-size-footnotes")
@@ -1558,7 +1635,7 @@ class ReaderScreenTest {
         assertTrue("the settings keep below the upper half: ${settingsTop()} vs $half", settingsTop() >= half - 1)
 
         // A setting at the end of the list is reached by scrolling the settings, not by raising them over the page.
-        rule.onNodeWithText(string(R.string.setting_page_margins)).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText(string(R.string.setting_paragraph_indent)).performScrollTo().assertIsDisplayed()
         rule.waitForIdle()
         assertTrue("the settings stay below the upper half after a scroll", settingsTop() >= half - 1)
 

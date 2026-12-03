@@ -60,6 +60,7 @@
     <string name="progress_line">Позиция в книге</string>
 
     <string name="settings_title">Настройки чтения</string>
+    <string name="screen_controls_title">Экран и управление</string>
     <string name="reading_setup_title">Мастер настройки чтения</string>
     <string name="reading_setup_size_hint">Попробуйте подобрать удобный размер текста на этой странице.</string>
     <string name="reading_setup_step">%1$d из %2$d: %3$s</string>
@@ -127,8 +128,18 @@
     <string name="font_trial_use">Выбрать %1$s</string>
     <string name="font_trial_too_short">Здесь слишком мало текста для теста.</string>
     <string name="setting_override_book_font">Читать выбранным шрифтом, а не тем, что задан в книге</string>
+    <string name="book_styles_title">Оформление книги</string>
+    <string name="book_styles_hint">Настройки действуют для всех книг. Переопределение меняет только те свойства, которые заданы в книге. Жирный и курсив сохраняются.</string>
+    <string name="book_styles_ignore_line_height">Игнорировать межстрочный интервал книги</string>
+    <string name="book_styles_margins">Поля и отступы</string>
+    <string name="book_styles_alignment">Выравнивание</string>
+    <string name="book_styles_colors">Цвет текста и фона</string>
+    <string name="book_styles_letter_spacing">Межбуквенные интервалы</string>
+    <string name="book_styles_custom_css">Свой CSS</string>
     <string name="setting_font_size">Размер шрифта</string>
     <string name="setting_font_weight">Жирность шрифта</string>
+    <string name="action_reset_font_weight">Сбросить</string>
+    <string name="font_weight_auto">Как в шрифте</string>
     <string name="setting_bold_word_starts">Выделять начало слов</string>
     <string name="setting_antialiasing">Сглаживание</string>
     <string name="setting_hinting">Хинтинг</string>
@@ -153,7 +164,7 @@
     <string name="chars_per_line">≈%1$d знаков в строке</string>
     <string name="setting_two_pages">Две страницы в альбомной ориентации</string>
     <string name="hint_two_pages">Включено — две страницы рядом. Выключено — одна страница во всю ширину: в строке больше места для крупных букв.</string>
-    <string name="setting_code_size">Размер кода</string>
+    <string name="setting_code_size">Размер шрифта в примерах кода</string>
     <string name="setting_full_size_footnotes">Сноски того же размера, что и текст</string>
     <string name="setting_volume_keys">Листать кнопками громкости</string>
     <string name="setting_brightness_gesture">Яркость движением по левому краю</string>
@@ -445,9 +456,6 @@
     <string name="book_read_on">Читать дальше</string>
     <string name="book_no_description">Книга о себе ничего не рассказывает.</string>
     <string name="action_rotate">Повернуть экран</string>
-    <string name="setting_styles">Стили книги</string>
-    <string name="setting_styles_own">Ваш CSS поверх встроенного стиля</string>
-    <string name="setting_styles_none">Встроенный стиль</string>
     <string name="styles_title">Стили книги</string>
     <string name="styles_hint">Обычный CSS: заданные здесь свойства перекрывают настройки чтения и стили книги, остальное остаётся как было. !important влияет только на порядок этих правил между собой.</string>
     <string name="styles_unbalanced">Не сходятся скобки { }, комментарии /* */ или кавычки: исправьте, чтобы сохранить.</string>

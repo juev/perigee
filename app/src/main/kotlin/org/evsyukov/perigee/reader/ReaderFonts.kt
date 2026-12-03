@@ -60,7 +60,7 @@ internal class ReaderFonts(private val context: Context) {
         val own = if (folder != null && allowed) folderFiles() else emptyList()
         val downloaded = catalog.values.flatMap { files -> installed(files) }
         val available = Engine.useUserFontFiles(context, downloaded + own)
-        return FontChoices(available, catalog.keys - available.toSet(), folder, allowed)
+        return FontChoices(available, catalog.keys - retiredFamilies - available.toSet(), folder, allowed)
     }
 
     suspend fun readFolder(folder: Uri?): FontChoices = update {
@@ -119,6 +119,8 @@ internal class ReaderFonts(private val context: Context) {
     }
 
     private companion object {
+        /** Keep their catalog entries so copies already downloaded still work offline. */
+        val retiredFamilies = setOf("Roboto Condensed", "Roboto Mono", "Roboto Slab")
         val filesMutex = Mutex()
     }
 }

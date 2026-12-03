@@ -180,7 +180,7 @@ int main(int argc, char** argv) {
         else if (flag == "--width-px") width = toInt("--width-px", value);
         else if (flag == "--height-px") height = toInt("--height-px", value);
         else if (flag == "--render-dpi") dpi = toInt("--render-dpi", value);
-        else if (flag == "--weight") weight = toInt("--weight", value);
+        else if (flag == "--weight") weight = value == "0" ? 0 : toInt("--weight", value);
         else if (flag == "--line-spacing") lineSpacing = toInt("--line-spacing", value);
         else if (flag == "--min-space-condensing") condensing = toInt("--min-space-condensing", value);
         else if (flag == "--cap-em") toEm("--cap-em", capEm = value);

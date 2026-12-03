@@ -488,7 +488,7 @@ Java_org_evsyukov_perigee_engine_NativeEngine_applySettings(
         jboolean hyphenation, jboolean footnotes, jboolean twoPages, jint textColor, jint backgroundColor,
         jint renderDpi, jint width, jint height, jboolean boldWordStarts,
         jboolean antialiasing, jint hinting, jboolean ligatures, jint fractionalPositioning,
-        jint monospaceSizePercent, jint overhangLimit) {
+        jint monospaceSizePercent, jint overhangLimit, jint bookStyleOverrides) {
     traceStage(env, Stage::ApplyBegin, antialiasing ? 1 : 0, hinting);
     LVDocView* view = viewOf(handle);
     // A new layout moves page boundaries; the reader stays where they were.
@@ -522,6 +522,7 @@ Java_org_evsyukov_perigee_engine_NativeEngine_applySettings(
     // The fonts a book carries are always there for its CSS to pick (issue #149); whether the reader's face is
     // drawn over them is the override rule of the stylesheet. A flag of the document, taken when it is loaded.
     props->setInt(PROP_EMBEDDED_FONTS, 1);
+    props->setInt("perigee.book.style.overrides", bookStyleOverrides);
     // How far into the side margins a line may overhang, set on every call so that -1 takes a limit away again
     // (patches/0004-overhang-limit.patch). A property of the view: each book open has its own.
     props->setInt(PERIGEE_OVERHANG_LIMIT, overhangLimit);
