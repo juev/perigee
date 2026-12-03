@@ -613,39 +613,9 @@ class EngineFeaturesTest {
     }
 
     @Test
-    fun boldWordStartsDarkenTheStartAndLightenTheTail() {
-        val file = TestBooks.epub(dir)
-        // "paragraph" has nine letters: the first three are 600, the other six 300.
-        fun halves(bold: Boolean) = open(file, base.copy(boldWordStarts = bold)).use { doc ->
-            val (_, rect) = doc.locate("paragraph")
-            val page = doc.render()
-            val middle = rect.left + rect.width() / 2
-            inkIn(page, Rect(rect.left, rect.top, middle, rect.bottom)) to inkIn(page, Rect(middle, rect.top, rect.right, rect.bottom))
-        }
-        val (plainStart, plainEnd) = halves(false)
-        val (boldStart, boldEnd) = halves(true)
-        assertTrue("the start of the word is darker: $boldStart against $plainStart", boldStart > plainStart * 105 / 100)
-        assertTrue("its tail is lighter: $boldEnd against $plainEnd", boldEnd < plainEnd * 9 / 10)
-    }
-
-    @Test
-    fun wordsShorterThanFiveLettersAreLeftAsTheyAre() {
-        val file = File(dir, "short-words.html").apply {
-            writeText(
-                """<!DOCTYPE html><html><head><meta charset="utf-8"/></head><body><p>""" +
-                    "cat dog fox sun run big red cup map kit ore den. ".repeat(12) +
-                    "</p></body></html>",
-            )
-        }
-        val plain = open(file).use { it.render() }
-        val bold = open(file, base.copy(boldWordStarts = true)).use { it.render() }
-        assertTrue("short words are the same to the pixel", bold.sameAs(plain))
-    }
-
-    @Test
-    fun boldWordStartsKeepWordsWhereTheyAreFound() {
+    fun wordSelectionMatchesTheSearchHitAtBothEdges() {
         for (file in listOf(TestBooks.epub(dir), TestBooks.russianFb2(dir))) {
-            open(file, base.copy(boldWordStarts = true)).use { doc ->
+            open(file).use { doc ->
                 // Words in the middle of a text node: the rectangle of each covers it from end to end.
                 for (word in if (file.name.endsWith("fb2")) listOf("сообщение", "медленно") else listOf("quick", "brown", "lazy")) {
                     val (hit, rect) = doc.locate(word)
@@ -661,33 +631,11 @@ class EngineFeaturesTest {
     }
 
     @Test
-    fun aPhraseAcrossBoldAndRegularPartsIsOneRectanglePerLine() = open(TestBooks.epub(dir), base.copy(boldWordStarts = true)).use { doc ->
+    fun aPhraseOnOneLineHasOneRectangle() = open(TestBooks.epub(dir)).use { doc ->
         val (phrase, rect) = doc.locate("quick brown fox")
         assertEquals("one line, one rectangle", 1, doc.rects(phrase.range.start, phrase.range.end).size)
         assertEquals("from the start of the first word", doc.locate("quick").second.left, rect.left)
         assertEquals("to the end of the last", doc.locate("fox").second.right, rect.right)
-    }
-
-    @Test
-    fun headingsAndScriptsWithoutSeparateLettersAreLeftAsTheyAre() {
-        // A heading, Chinese with no spaces between words, Arabic whose letters join: nothing here is made bold.
-        val file = File(dir, "left-alone.html").apply {
-            writeText(
-                """<!DOCTYPE html><html><head><meta charset="utf-8"/></head><body>""" +
-                    "<h1>Heading words stay</h1>" +
-                    "<p>这是一个没有空格的中文句子，读者照常阅读。</p>" +
-                    "<p dir=\"rtl\">هذه جملة عربية تتصل حروفها ببعض</p>" +
-                    "<pre>code words stay</pre></body></html>",
-            )
-        }
-        val plain = open(file).use { it.render() }
-        val bold = open(file, base.copy(boldWordStarts = true)).use { it.render() }
-        assertTrue("the page is the same to the pixel", bold.sameAs(plain))
-        // A paragraph of plain text in the same kind of file does change.
-        val control = File(dir, "control.html").apply {
-            writeText("""<!DOCTYPE html><html><head><meta charset="utf-8"/></head><body><p>Plain words get bold starts</p></body></html>""")
-        }
-        assertFalse(open(control).use { it.render() }.sameAs(open(control, base.copy(boldWordStarts = true)).use { it.render() }))
     }
 
     @Test
@@ -705,38 +653,15 @@ class EngineFeaturesTest {
         val dropped = book("first-letter-line.html", "p::first-letter { color: #000088 } p::first-line { color: #880000 }")
         val droppedPlain = book("first-letter.html", "p::first-letter { color: #000088 }")
         val words = listOf("Lorem", "dolor", "number 1.", "number 2.", "number 3.", "number 7.", "number 12.")
-        fun places(file: File) = open(file, base.copy(boldWordStarts = true)).use { doc ->
+        fun places(file: File) = open(file).use { doc ->
             words.map { doc.locate(it).second }
         }
-        val reddish = open(styled, base.copy(boldWordStarts = true)).use { doc ->
+        val reddish = open(styled).use { doc ->
             pixels(doc.render(), Rect(0, 0, WIDTH, HEIGHT)).count { red(it) > 100 && red(it) > 2 * blue(it) }
         }
         assertTrue("the first line is styled: $reddish reddish pixels", reddish > 100)
         assertEquals(places(plain), places(styled))
         assertEquals(places(droppedPlain), places(dropped))
-    }
-
-    @Test
-    fun boldWordStartsGoAwayWhenSwitchedOff() = open(TestBooks.epub(dir)).use { doc ->
-        val plain = doc.render()
-        doc.apply(base.copy(boldWordStarts = true))
-        assertFalse(doc.render().sameAs(plain))
-        doc.apply(base)
-        assertTrue("the same page as before, to the pixel", doc.render().sameAs(plain))
-    }
-
-    @Test
-    fun aCachedLayoutIsKeptApartWithBoldWordStartsOnAndOff() {
-        // Large enough for the engine to cache its layout.
-        val file = TestBooks.russianFb2(dir)
-        fun page(bold: Boolean) = open(file, base.copy(boldWordStarts = bold)).use { doc ->
-            doc.render().also { doc.saveCache() }
-        }
-        val plain = page(false)
-        val bold = page(true)
-        assertFalse(bold.sameAs(plain))
-        assertTrue("the plain layout comes back from the cache plain", page(false).sameAs(plain))
-        assertTrue("and the bold one bold", page(true).sameAs(bold))
     }
 
     @Test
@@ -986,8 +911,6 @@ body { margin: 0 } div.float { float: left; width: 120px; height: 240px; backgro
         }
 
     private fun ink(bitmap: Bitmap): Int = pixels(bitmap, Rect(0, 0, WIDTH, HEIGHT)).count { luminance(it) < 128 }
-
-    private fun inkIn(bitmap: Bitmap, rect: Rect): Int = pixels(bitmap, rect).count { luminance(it) < 128 }
 
     /** Pixel rows whose text ends within a few pixels of the right margin. */
     private fun rowsAtRightMargin(bitmap: Bitmap): Int {

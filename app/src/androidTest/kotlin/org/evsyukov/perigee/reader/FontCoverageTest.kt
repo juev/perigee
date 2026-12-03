@@ -49,6 +49,18 @@ class FontCoverageTest {
     }
 
     @Test
+    fun theNewReadingFontsAreOfferedWithTheRussianLanguageFilter() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val fonts = ReaderFonts(context)
+        val choices = fonts.load()
+        val expected = setOf("Andika", "OpenDyslexic")
+        assertTrue(choices.downloadable.containsAll(expected))
+        val russian = fonts.matchingFonts(choices, Locale.forLanguageTag("ru-RU"))
+        assertTrue(russian.names.containsAll(expected))
+        assertFalse(russian.noneCompatible)
+    }
+
+    @Test
     fun russianRequiresBothCasesAndCLDRVariantsFollowTheScript() {
         val alphabet = fontAlphabet(Locale.forLanguageTag("ru-RU"), mapOf("ru" to "[аеё]"))
         assertEquals(setOf('а', 'А', 'е', 'Е', 'ё', 'Ё'), alphabet?.toSet())

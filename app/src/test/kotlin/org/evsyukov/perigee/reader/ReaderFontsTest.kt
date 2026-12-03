@@ -18,10 +18,15 @@ class ReaderFontsTest {
     fun allAgreedFamiliesHavePinnedCatalogFiles() {
         val catalog = File("src/main/assets/font-catalog.tsv").bufferedReader().useLines(::readFontCatalog)
         assertEquals(
-            setOf("Alice", "Comfortaa", "Droid Serif", "Merriweather", "PT Sans", "Roboto Condensed", "Roboto Mono", "Roboto Slab"),
+            setOf("Alice", "Andika", "Comfortaa", "Droid Serif", "Merriweather", "OpenDyslexic", "PT Sans", "Roboto Condensed", "Roboto Mono", "Roboto Slab"),
             catalog.keys,
         )
-        assertEquals(17, catalog.values.sumOf { it.size })
+        assertEquals(25, catalog.values.sumOf { it.size })
+        for (family in listOf("Andika", "OpenDyslexic")) {
+            val files = catalog.getValue(family)
+            assertEquals(4, files.size)
+            assertEquals("$family-Regular", files.first().url.path.substringAfterLast('/').substringBeforeLast('.'))
+        }
         assertTrue(catalog.values.flatten().all { Regex("/[0-9a-f]{40}/").containsMatchIn(it.url.path) })
         val coverageFiles = File("src/main/assets/font-catalog-coverage.tsv").readLines().map { it.substringBefore('\t') }.toSet()
         assertEquals(catalog.values.flatten().map { it.sha256 }.toSet(), coverageFiles)

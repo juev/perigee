@@ -438,11 +438,6 @@ static bool applyStylesheet(LVDocView* view, Stylesheet& styles, int size) {
     return changed;
 }
 
-// Bold word starts, kept per document by the engine (patches/0001-bold-word-starts.patch); per view
-// here, as the settings come before the book is loaded.
-extern "C++" void perigeeSetBoldWordStarts(const ldomDocument* doc, bool on);
-static std::unordered_map<LVDocView*, bool> gBoldWordStarts;
-
 // The ligatures switch, per view: load picks the kerning mode by the book's language and needs it then.
 static std::unordered_map<LVDocView*, bool> gLigatures;
 
@@ -516,7 +511,7 @@ Java_org_evsyukov_perigee_engine_NativeEngine_applySettings(
         JNIEnv* env, jobject, jlong handle, jstring cssFile, jstring extraCss, jstring ownerCss, jstring fontFace,
         jint fontSize, jint fontWeight, jint lineSpacingPercent, jint marginHorizontal, jint marginTop, jint marginBottom,
         jboolean hyphenation, jboolean footnotes, jboolean twoPages, jint textColor, jint backgroundColor,
-        jint renderDpi, jint width, jint height, jboolean boldWordStarts,
+        jint renderDpi, jint width, jint height,
         jboolean antialiasing, jint hinting, jboolean ligatures, jint fractionalPositioning,
         jint monospaceSizePercent, jint overhangLimit, jint bookStyleOverrides) {
     traceStage(env, Stage::ApplyBegin, antialiasing ? 1 : 0, hinting);
@@ -524,9 +519,6 @@ Java_org_evsyukov_perigee_engine_NativeEngine_applySettings(
     // A new layout moves page boundaries; the reader stays where they were.
     const bool loaded = view->getDocument() != nullptr;
     ldomXPointer position = loaded ? view->getBookmark() : ldomXPointer();
-    // After the place is taken: a paragraph formatted again to find it must be laid out as the pages were.
-    gBoldWordStarts[view] = boldWordStarts;
-    if (loaded) perigeeSetBoldWordStarts(view->getDocument(), boldWordStarts);
 
     CRPropRef props = LVCreatePropsContainer();
     props->setString(PROP_FONT_FACE, toStd(env, fontFace).c_str());
@@ -596,7 +588,6 @@ JNIEXPORT jboolean JNICALL
 Java_org_evsyukov_perigee_engine_NativeEngine_load(JNIEnv* env, jobject, jlong handle, jstring path) {
     LVDocView* view = viewOf(handle);
     if (!view->LoadDocument(toStd(env, path).c_str(), false) || !view->getDocument()) return JNI_FALSE;
-    perigeeSetBoldWordStarts(view->getDocument(), gBoldWordStarts[view]);
     // Hyphenation and line breaking follow the book's language unless a
     // fragment declares its own.
     lString32 language = view->getLanguage();
@@ -640,14 +631,10 @@ Java_org_evsyukov_perigee_engine_NativeEngine_saveCache(JNIEnv*, jobject, jlong 
 JNIEXPORT void JNICALL
 Java_org_evsyukov_perigee_engine_NativeEngine_close(JNIEnv*, jobject, jlong handle) {
     LVDocView* view = viewOf(handle);
-    if (view->getDocument()) {
-        perigeeSetBoldWordStarts(view->getDocument(), false);
-        view->close();
-    }
+    if (view->getDocument()) view->close();
     gStylesheets.erase(view);
     gStyles.erase(view);
     gPalettes.erase(view);
-    gBoldWordStarts.erase(view);
     gLigatures.erase(view);
     delete view;
 }

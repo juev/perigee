@@ -68,7 +68,7 @@ The font picker offers Literata and PT Serif from the APK, and Roboto and Noto S
 
 **Choose font folder** in the picker grants read access to one folder. Perigee scans it and its subfolders for TTF, OTF and TTC files, copies readable fonts into app storage, and lists the registered families. **Refresh fonts** picks up additions, replacements and removals. **Remove folder** removes its fonts from the picker. The folder and its grant belong to the device. When a saved family is unavailable, the picker reports it and reading uses the default until the family returns or the reader picks a different one.
 
-Alice, Comfortaa, Droid Serif, Merriweather and PT Sans can be downloaded from the picker. Each family installs after all its files match the sizes and SHA-256 digests in the catalog. Existing downloads of Roboto Condensed, Roboto Mono and Roboto Slab still work offline. See `NOTICE` and `licenses/` for the upstream versions and licenses.
+Alice, Andika, Comfortaa, Droid Serif, Merriweather, OpenDyslexic and PT Sans can be downloaded from the picker. Andika and OpenDyslexic cover the Russian alphabet in all four styles; use **Font default** for their native Regular weight (400). See the [font comparison](../research/optional-reading-fonts.md). Each family installs after all its files match the sizes and SHA-256 digests in the catalog. Existing downloads of Roboto Condensed, Roboto Mono and Roboto Slab still work offline. See `NOTICE` and `licenses/` for the upstream versions and licenses.
 
 The font picker uses the phone's primary system language, even when Perigee's interface uses another language. It offers families whose regular face covers the language's CLDR alphabet, including upper- and lower-case letters such as Ё and ё for Russian. Installed and imported fonts are checked against the engine's actual font files; downloadable fonts use character maps from the pinned catalog files. If none qualify, the picker shows all fonts and explains why. Changing the system language filters the picker without replacing the active font or removing its files. The tables can be rebuilt with `uv run --with fonttools==4.59.0 engine/tools/font-coverage.py`.
 
@@ -136,7 +136,7 @@ The page is drawn by the engine's own FreeType and HarfBuzz into a buffer of its
 - Ligatures, that is full shaping, lay the two test books out 9 % to 19 % slower.
 - Sub-pixel placement changes nothing under light shaping: the pages are byte-identical to those without it. Under full shaping it re-breaks lines (801 to 804 pages at 63 px, strength 2) and slows drawing, 3.6 times at strength 3 and 28 px.
 
-The engine leaves smoothing and hinting out of the hash it keeps a layout by, so while either is off its default a rule that matches nothing is added to the stylesheet, as for bold word starts: the book is laid out afresh, and its cached layout is kept apart for each state.
+The engine leaves smoothing and hinting out of the hash it keeps a layout by, so while either is off its default a rule that matches nothing is added to the stylesheet: the book is laid out afresh, and its cached layout is kept apart for each state.
 
 ### Footnotes
 
@@ -264,16 +264,6 @@ At the end of Reading settings, "Which font do I read fastest?" starts a rough t
 **On a schedule** uses local time and defaults to 22:00–07:00. It picks the saved dark scheme from the start hour up to the end hour and the saved light scheme outside that interval. The interval may cross midnight. Equal hours keep the light scheme. The warm filter keeps its own schedule.
 
 A scheme chosen by hand selects **Manual** and is stored, so the mode shown in the settings is the mode in force. It holds on the next book and after a restart until the reader chooses **By ambient light** or **On a schedule** again. An appearance profile with a scheme also selects Manual. A schedule change repaints the page in place.
-
-### Bold word starts
-
-"Bold word starts" (`ReaderPrefs.boldWordStarts`, off by default) sets the first third of the letters of each word of five letters or more in the 600 weight of its font, and the rest of the word in the 300 weight: a word of 5 or 6 letters has two bold letters, 7 to 9 have three, and so on, a third rounded up. Words shorter than five letters are left as they are. On a variable font the 300 is a real light face; on a static family the engine synthesises a thinner face with FreeType's emboldening. It is offered as a matter of taste: Readwise measured 1916 readers at 325 and 328 words per minute with and without such emphasis, no significant difference (https://blog.readwise.io/bionic-reading-results/), and neither the app nor the store texts claim faster reading.
-
-The document is not changed. The engine hands each text node to the line formatter in parts, bold, thin and regular, each with the offsets of its part of the node, so xpointers, selections, highlights, bookmarks, search hits and the positions exchanged with the server point at the same text with the option on and off. This is a change to crengine that the app carries as `engine/src/main/cpp/patches/0001-bold-word-starts.patch`: CMake copies the files a patch touches into the build tree, applies it there with `git apply` and compiles the copies, and the submodule stays upstream. A patch may change source files only, not headers, so every file of the engine sees the same declarations. Besides that, the patch makes `ldomXPointer::getRect` take the part of a node that holds an offset rather than its first or last part, and makes the formatter find where a paragraph with a styled first line (`::first-line`) goes on after that line by the offset in the node, not in the part, so the first line is not laid out twice.
-
-Words are runs of letters with their marks and digits, an apostrophe between letters included. Only letters of scripts written in separate letters with spaces between words take part: Latin, Greek, Cyrillic, Armenian, Georgian and Hebrew. A part in another font would break the shaping of joined scripts such as Arabic and those of India, and scripts without word spaces such as Chinese and Thai have no words to find, so their text is left as it is. So are text already bold, headings, `pre` and code. The 600 part is wider and the 300 part narrower than the regular text, so turning the option on lays the book out again, as a new font size does; the place read is kept. A rule that matches nothing is added to the stylesheet while the option is on, so the layout the engine caches for a book is kept apart for each state.
-
-Measured on the emulator (`shareding_api36`) on a 500-paragraph generated Russian FB2 at 720×1280 and 320 dpi: the look takes 334 pages in Roboto against 334 plain, 422 in Literata against 448 (5.8% fewer), and 358 in PT Serif against 358. The earlier half-word rule took 932 pages against 776 on a 5.9 MB book; this rule has not been measured on that book, and its layout time has not been re-measured.
 
 ### Screen on
 

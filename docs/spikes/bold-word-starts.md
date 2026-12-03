@@ -1,5 +1,7 @@
 # Bold word starts: which look to use
 
+Historical experiment. The setting and its rendering patch were retired in [#263](https://github.com/juev/perigee/issues/263).
+
 Date: 2026-10-30. Status: research; no code change yet. Task: [issue #95](https://github.com/juev/perigee/issues/95). Feature: #76, merged in `11472b4`.
 
 The owner wants to choose the look of "Bold word starts" (the opening letters of each word in the bold face), comparing the current rule with variants that make the rest of the word thin, split it into bold/normal/thin zones, or lower its brightness. The question is which look is best on a book page, not whether it makes reading faster.

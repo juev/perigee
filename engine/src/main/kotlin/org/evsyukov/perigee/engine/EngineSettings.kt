@@ -76,8 +76,6 @@ data class EngineSettings(
     val fullSizeFootnotes: Boolean = false,
     /** Two pages side by side; meant for landscape tablets. */
     val twoPages: Boolean = false,
-    /** The opening third of words of five or more letters in the 600 weight, the rest in 300; the book is laid out again. */
-    val boldWordStarts: Boolean = false,
     /**
      * The reader's face is drawn over a face the book names; off leaves the book the face its own
      * `font-family` asks for.
@@ -123,12 +121,7 @@ data class EngineSettings(
             }
             append(if (fullSizeFootnotes) FULL_SIZE_FOOTNOTE_CSS else FOOTNOTE_CSS)
             append(PART_TITLE_CSS)
-            // A rule that matches nothing: it makes the stylesheet, and so the layout kept in the engine's
-            // cache, differ with bold word starts on and off.
-            if (boldWordStarts) append(".perigee-bold-word-starts { font-style: normal }\n")
-            // The same for smoothing and hinting: they change the widths of the letters, but the engine leaves
-            // both out of the hash it keeps a layout by, so a book laid out with other ones would be read back
-            // from its cache, or kept on a change, with lines that no longer fit. The defaults add nothing.
+            // Smoothing and hinting change glyph widths but are not hashed; separate their cached layouts.
             if (!antialiasing) append(".perigee-monochrome { font-style: normal }\n")
             if (hinting != HintingMode.Auto) append(".perigee-hinting-${hinting.engine} { font-style: normal }\n")
             // The same for the overhang allowed into the margin: the engine keeps it out of that hash as well.

@@ -1,6 +1,10 @@
 package org.evsyukov.perigee.reader
 
 import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.evsyukov.perigee.data.ColorScheme
@@ -15,6 +19,24 @@ import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 class AppearanceProfileTest {
+    @Test
+    fun newAppearanceProfilesDoNotStoreWordEmphasis() = runBlocking<Unit> {
+        val dir = kotlin.io.path.createTempDirectory().toFile()
+        val job = Job()
+        try {
+            val file = dir.resolve("reader.preferences_pb")
+            val preferences = ReaderPreferences.inFile(file, CoroutineScope(Dispatchers.IO + job))
+            preferences.update { ReaderPrefs(fontSize = 31) }
+            preferences.saveAppearanceProfile("Ordinary typography")
+            val written = file.readText()
+            assertTrue("the real profile was saved", "Ordinary typography" in written)
+            assertFalse("the retired setting must not be written", "bold_word_starts" in written)
+        } finally {
+            job.cancelAndJoin()
+            dir.deleteRecursively()
+        }
+    }
+
     @Test
     fun previewLayersOnlyTheReadersEditsOverNewerSavedValues() {
         val initial = ReaderPrefs(fontSize = 22)

@@ -5,7 +5,6 @@ Reading
 • Day, night, sepia and OLED black; a scheme picked by the light around you; the page warmed by the clock
 • Font, size, boldness, contrast, line spacing, alignment, paragraph indent and spacing, margins; your own stylesheet
 • Large sizes and one page in landscape
-• Bold word starts, if you like them, without moving your place
 • Table of contents, bookmarks, highlights with notes, search in the book, return from a jump
 • Copying, sharing, translating and looking up the selected text in the apps you have
 

@@ -1258,7 +1258,6 @@ class ReaderViewModel internal constructor(
                 bookStyleOverrides = prefs.bookStyleOverrides.fold(0) { flags, property -> flags or property.flag },
                 fontSize = px(prefs.fontSize),
                 fontWeight = prefs.fontWeight,
-                boldWordStarts = prefs.boldWordStarts,
                 antialiasing = drawing.antialiasing,
                 hinting = when (drawing.hinting) {
                     Hinting.Auto -> HintingMode.Auto

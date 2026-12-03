@@ -178,7 +178,6 @@ internal fun SettingsSheet(
                     onMore = { onChange { it.copy(fontSize = (it.fontSize + 1).coerceIn(ReaderPrefs.FONT_SIZES)) } },
                 )
                 WeightSlider(prefs.fontWeight) { chosen -> onChange { it.copy(fontWeight = chosen) } }
-                Toggle(R.string.setting_bold_word_starts, prefs.boldWordStarts) { on -> onChange { it.copy(boldWordStarts = on) } }
                 // How the letters are drawn; each of these lays the book out again, keeping the place.
                 // Hidden until #147 is fixed, see ReaderViewModel.GLYPH_DRAWING_CHOSEN.
                 if (ReaderViewModel.glyphDrawingChosen) {

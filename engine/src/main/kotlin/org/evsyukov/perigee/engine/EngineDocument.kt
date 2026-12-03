@@ -102,7 +102,7 @@ class EngineDocument private constructor(
             settings.fontWeight, settings.lineSpacingPercent, settings.marginHorizontal, settings.marginTop,
             settings.marginBottom,
             settings.hyphenation, settings.footnotes, settings.twoPages,
-            settings.colors.text, settings.colors.background, renderDpi, width, height, settings.boldWordStarts,
+            settings.colors.text, settings.colors.background, renderDpi, width, height,
             settings.antialiasing, settings.hinting.engine, settings.ligatures, settings.fractionalPositioning,
             settings.monospaceSizePercent, settings.overhangLimit, settings.bookStyleOverrides,
         )
