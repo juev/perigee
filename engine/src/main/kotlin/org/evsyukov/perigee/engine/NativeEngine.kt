@@ -51,7 +51,6 @@ internal object NativeEngine {
         renderDpi: Int,
         /** The page size to lay the book out at; 0 keeps the size it has. */
         width: Int, height: Int,
-        boldWordStarts: Boolean,
         antialiasing: Boolean, hinting: Int, ligatures: Boolean, fractionalPositioning: Int,
         monospaceSizePercent: Int,
         /** Px of the side margins hanging punctuation and hyphens may reach into; -1 for the whole margin. */

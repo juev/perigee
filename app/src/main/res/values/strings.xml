@@ -142,7 +142,6 @@
     <string name="setting_font_weight">Font boldness</string>
     <string name="action_reset_font_weight">Reset</string>
     <string name="font_weight_auto">Font default</string>
-    <string name="setting_bold_word_starts">Bold word starts</string>
     <string name="setting_antialiasing">Smoothing</string>
     <string name="setting_hinting">Hinting</string>
     <string name="hinting_auto">Auto</string>

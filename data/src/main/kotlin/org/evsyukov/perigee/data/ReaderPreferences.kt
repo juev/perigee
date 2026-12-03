@@ -98,8 +98,6 @@ data class ReaderPrefs(
     val fontSize: Int = 18,
     /** Zero uses the ordinary text face's native weight. */
     val fontWeight: Int = AUTO_FONT_WEIGHT,
-    /** The opening third of words of five or more letters in 600, the rest in 300. */
-    val boldWordStarts: Boolean = false,
     /** Grey edges on the strokes; off draws every pixel of a letter black or white. */
     val antialiasing: Boolean = true,
     val hinting: Hinting = Hinting.Auto,
@@ -453,7 +451,6 @@ class ReaderPreferences private constructor(private val store: DataStore<Prefere
             },
             fontSize = p[FONT_SIZE] ?: d.fontSize,
             fontWeight = p[FONT_WEIGHT] ?: d.fontWeight,
-            boldWordStarts = p[BOLD_WORD_STARTS] ?: d.boldWordStarts,
             antialiasing = p[ANTIALIASING] ?: d.antialiasing,
             hinting = p[HINTING].enumOr(d.hinting),
             ligatures = p[LIGATURES] ?: d.ligatures,
@@ -509,7 +506,6 @@ class ReaderPreferences private constructor(private val store: DataStore<Prefere
         p.remove(USE_READER_APPEARANCE)
         p[FONT_SIZE] = v.fontSize
         p[FONT_WEIGHT] = v.fontWeight
-        p[BOLD_WORD_STARTS] = v.boldWordStarts
         p[ANTIALIASING] = v.antialiasing
         p[HINTING] = v.hinting.name
         p[LIGATURES] = v.ligatures
@@ -570,7 +566,6 @@ class ReaderPreferences private constructor(private val store: DataStore<Prefere
         private val FONT_WEIGHT = intPreferencesKey("font_weight")
         // "contrast", the glyph gamma of the removed Contrast setting, is no longer read: an old value is left
         // on disk and ignored. The name is not to be reused.
-        private val BOLD_WORD_STARTS = booleanPreferencesKey("bold_word_starts")
         private val ANTIALIASING = booleanPreferencesKey("antialiasing")
         private val HINTING = stringPreferencesKey("hinting")
         private val LIGATURES = booleanPreferencesKey("ligatures")
@@ -619,7 +614,7 @@ class ReaderPreferences private constructor(private val store: DataStore<Prefere
         private val APPEARANCE_UNDO = stringPreferencesKey("appearance_profile_undo")
         private val APPEARANCE_KEYS = listOf(
             COLOR_SCHEME, DAY_SCHEME, NIGHT_SCHEME, FONT_FACE, OVERRIDE_BOOK_FONT, FONT_SIZE, FONT_WEIGHT,
-            BOLD_WORD_STARTS, ANTIALIASING, HINTING, LIGATURES, FRACTIONAL_POSITIONING, MONOSPACE_SIZE,
+            ANTIALIASING, HINTING, LIGATURES, FRACTIONAL_POSITIONING, MONOSPACE_SIZE,
             FULL_SIZE_FOOTNOTES, LINE_SPACING, ALIGNMENT, HYPHENATION, PARAGRAPH_SPACING, PARAGRAPH_INDENT,
             PAGE_MARGINS, TWO_PAGES,
         )

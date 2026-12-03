@@ -157,6 +157,29 @@ class ReaderPreferencesTest {
     }
 
     @Test
+    fun retiredWordEmphasisDoesNotAlterOtherPreferencesOrProfiles() = runBlocking<Unit> {
+        val stored = store(file)
+        val reader = preferences(stored)
+        reader.update { ReaderPrefs(fontSize = 31, fontWeight = 650) }
+        reader.saveAppearanceProfile("Legacy typography")
+        val key = stringPreferencesKey("appearance_profiles")
+        val catalog = JSONObject(checkNotNull(stored.data.first()[key]))
+        catalog.getJSONObject("profiles").getJSONObject("Legacy typography").put("bold_word_starts", true)
+        stored.edit {
+            it[key] = catalog.toString()
+            it[booleanPreferencesKey("bold_word_starts")] = true
+        }
+
+        assertEquals(ReaderPrefs(fontSize = 31, fontWeight = 650), reader.prefs.first())
+        reader.update { it.copy(fontSize = 21, readingRuler = true) }
+        jobs.removeAt(jobs.lastIndex).cancelAndJoin()
+        val reopened = preferences(store(file))
+        assertEquals(ReaderPrefs(fontSize = 21, fontWeight = 650, readingRuler = true), reopened.prefs.first())
+        reopened.applyAppearanceProfile("Legacy typography", setOf(ReaderPrefs().fontFace))
+        assertEquals(ReaderPrefs(fontSize = 31, fontWeight = 650, readingRuler = true), reopened.prefs.first())
+    }
+
+    @Test
     fun unknownProfileVersionCannotOverwriteTheCatalogOrActivePreferences() = runBlocking<Unit> {
         val stored = store(file)
         val key = stringPreferencesKey("appearance_profiles")

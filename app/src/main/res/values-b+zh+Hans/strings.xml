@@ -141,7 +141,6 @@
     <string name="setting_font_weight">字重</string>
     <string name="action_reset_font_weight">重置</string>
     <string name="font_weight_auto">字体默认值</string>
-    <string name="setting_bold_word_starts">加粗单词开头</string>
     <string name="setting_antialiasing">字体抗锯齿</string>
     <string name="setting_hinting">字形微调</string>
     <string name="hinting_auto">自动</string>

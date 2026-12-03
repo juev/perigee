@@ -69,14 +69,20 @@ The BSD 3-Clause license.
 
 READING FONTS
 
-Literata and PT Serif are bundled. The catalog provides Alice, Comfortaa, Droid Serif,
-Merriweather, Noto Sans JP, KR, Mongolian, SC and TC, PT Sans, Roboto Condensed,
-Roboto Mono and Roboto Slab.
+Literata and PT Serif are bundled. The picker offers Alice, Andika, Comfortaa,
+Droid Serif, Merriweather, Noto Sans JP, KR, Mongolian, SC and TC, OpenDyslexic
+and PT Sans as downloads. Earlier downloads of Roboto Condensed, Roboto Mono
+and Roboto Slab are still supported.
 Font files retain the bytes published by their authors.
 
 Alice 2.003
 https://github.com/google/fonts, ofl/alice, commit 1d0e46c
 Copyright 2011 The Alice Project Authors (https://github.com/cyrealtype/Alice).
+SIL Open Font License 1.1.
+
+Andika 6.200
+https://github.com/silnrsi/font-andika, references/v6200, commit 6944336
+Copyright (c) 2004-2023 SIL International, with Reserved Font Names "Andika" and "SIL".
 SIL Open Font License 1.1.
 
 Comfortaa 3.105
@@ -107,6 +113,11 @@ SIL Open Font License 1.1.
 Noto Sans Mongolian
 https://github.com/google/fonts/tree/ea38d571f5afd617cab890d5e86377c75ced3e99/ofl/notosansmongolian
 Copyright 2022 The Noto Project Authors (https://github.com/notofonts/mongolian).
+SIL Open Font License 1.1.
+
+OpenDyslexic 0.990 (Regular and Bold), 0.940 (Italic), 0.950 (Bold Italic)
+https://github.com/antijingoist/opendyslexic, compiled, commits 1824da5 and f5313dd (Italic)
+Copyright (c) 2019 Abbie Gonzalez, with Reserved Font Name OpenDyslexic.
 SIL Open Font License 1.1.
 
 PT Sans 2.003W

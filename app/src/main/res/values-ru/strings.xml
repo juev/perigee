@@ -141,7 +141,6 @@
     <string name="setting_font_weight">Жирность шрифта</string>
     <string name="action_reset_font_weight">Сбросить</string>
     <string name="font_weight_auto">Как в шрифте</string>
-    <string name="setting_bold_word_starts">Выделять начало слов</string>
     <string name="setting_antialiasing">Сглаживание</string>
     <string name="setting_hinting">Хинтинг</string>
     <string name="hinting_auto">Авто</string>
