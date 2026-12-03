@@ -2,6 +2,10 @@
 
 Research notes for questions that may or may not lead to changes in Perigee. Nothing here is a specification or a commitment to build a feature: decisions are taken separately, by the owner, and recorded in issues and in [docs/specs](../specs).
 
+## Justification
+
+[Word-space scaling](word-space-scaling.md) measures how a narrower nominal space changes justified OpenDyslexic and PT Serif across two languages and widths ([#261](https://github.com/juev/perigee/issues/261)).
+
 ## Reading with low vision
 
 Issue [#144](https://github.com/juev/perigee/issues/144), 2026-11-02, at commit `6bce6fa` (v0.1.0-rc11).

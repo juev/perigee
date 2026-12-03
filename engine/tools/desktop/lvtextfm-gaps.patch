@@ -183,7 +183,7 @@
 +            if ( !(m_pbuffer->srctext[frmline->words[i].src_text_index].flags & LTEXT_SRC_IS_OBJECT) )
 +                chars += frmline->words[i].t.len;
 +        }
-+        int space = font->getCharWidth(' ');
++        int space = font->getCharWidth(' ') * m_pbuffer->space_width_scale_percent / 100;
 +        bool capped = cap_em > 0 && gaps >= 2 && extra_width > 0
 +                && space + (double)extra_width / gaps > cap_em * font->getSize();
 +        if ( out ) {
