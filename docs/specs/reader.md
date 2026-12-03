@@ -215,7 +215,7 @@ Contents, bookmarks and quotes are three tabs of one sheet; each entry jumps to 
 
 On the **Quotes** tab, **Export quotes** saves a UTF-8 Markdown file with the system document picker. **Share** hands the same file to Android's share sheet. The file name comes from the book title. YAML front matter records the title, authors, series, format and current reading progress. An export uses the details shown in the local library, including the reader's corrections. Quotes follow document order under chapter headings, with their dates, a `✱` for starred quotes and notes in italics. Bookmarks have their own heading. If a position no longer resolves, its entry follows the entries that could be placed. A failed write is reported on the Quotes tab.
 
-A thin line at the bottom edge of the page shows the position in the book, with a dot where each top-level chapter starts. A small sync icon at its right end shows that this book has changes waiting to reach bookOrbit. It sits in the existing bottom margin and leaves the page and its touch zones in place. The menu shows the same status by the page count, with a label that says whether the changes are waiting or the reader needs to sign in again.
+A thin line at the bottom edge of the page shows the position in the book, with a dot where each top-level chapter starts. A small sync icon above the trailing edge of the track (the right edge in left-to-right layouts) shows that this book has changes waiting to reach bookOrbit. It stays in the existing bottom margin as the track width changes and leaves the page and its touch zones in place. The menu shows the same status by the page count, with a label that says whether the changes are waiting or the reader needs to sign in again.
 
 ### Android accessibility
 
