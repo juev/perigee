@@ -75,7 +75,8 @@ internal fun FontsSheet(
     LaunchedEffect(choices, locale) {
         if (choices != null) matches = matchingFonts(choices, locale)
     }
-    val names = matches?.names.orEmpty()
+    var showAll by remember { mutableStateOf(false) }
+    val names = choices?.visibleNames(matches, showAll).orEmpty()
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         LazyColumn(
             Modifier.heightIn(max = LocalConfiguration.current.screenHeightDp.dp * 0.8f).testTag("fonts-sheet"),
@@ -110,6 +111,11 @@ internal fun FontsSheet(
                 }
                 if (matches?.noneCompatible == true) {
                     Text(stringResource(R.string.font_locale_no_matches), Modifier.padding(horizontal = 24.dp))
+                }
+                if (choices != null && matches != null && matches?.names != choices.allNames) {
+                    TextButton(onClick = { showAll = !showAll }) {
+                        Text(stringResource(if (showAll) R.string.font_show_matching else R.string.font_show_all))
+                    }
                 }
             }
             items(names, key = { it }) { name ->

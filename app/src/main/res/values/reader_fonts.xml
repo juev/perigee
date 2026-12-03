@@ -10,4 +10,6 @@
     <string name="font_missing">%1$s is unavailable. Reading in %2$s.</string>
     <string name="font_locale_current">“%1$s” is still in use. It does not cover every letter of the phone’s language.</string>
     <string name="font_locale_no_matches">No font covers every letter of the phone’s language. Showing all fonts.</string>
+    <string name="font_show_all">Show all fonts</string>
+    <string name="font_show_matching">Show fonts for the phone’s language</string>
 </resources>

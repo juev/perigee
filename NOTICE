@@ -69,8 +69,9 @@ The BSD 3-Clause license.
 
 READING FONTS
 
-Literata and PT Serif are bundled. The catalog offers Alice, Comfortaa, Droid Serif,
-Merriweather, PT Sans, Roboto Condensed, Roboto Mono and Roboto Slab as downloads.
+Literata and PT Serif are bundled. The catalog provides Alice, Comfortaa, Droid Serif,
+Merriweather, Noto Sans JP, KR, Mongolian, SC and TC, PT Sans, Roboto Condensed,
+Roboto Mono and Roboto Slab.
 Font files retain the bytes published by their authors.
 
 Alice 2.003
@@ -96,6 +97,16 @@ SIL Open Font License 1.1.
 Merriweather 2.200
 https://github.com/SorkinType/Merriweather, fonts/variable, commit 4481226
 Copyright 2016 The Merriweather Project Authors, with Reserved Font Name "Merriweather". Merriweather is a trademark of Sorkin Type Co.
+SIL Open Font License 1.1.
+
+Noto Sans JP, KR, SC and TC
+https://github.com/google/fonts/tree/ea38d571f5afd617cab890d5e86377c75ced3e99/ofl
+Copyright 2014-2021 Adobe, with Reserved Font Name 'Source'. License text: Noto Sans CJK.
+SIL Open Font License 1.1.
+
+Noto Sans Mongolian
+https://github.com/google/fonts/tree/ea38d571f5afd617cab890d5e86377c75ced3e99/ofl/notosansmongolian
+Copyright 2022 The Noto Project Authors (https://github.com/notofonts/mongolian).
 SIL Open Font License 1.1.
 
 PT Sans 2.003W
