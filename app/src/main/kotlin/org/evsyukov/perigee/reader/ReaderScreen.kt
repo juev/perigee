@@ -541,6 +541,7 @@ fun ReaderScreen(
             },
             onFolder = viewModel::chooseFontFolder,
             onDownload = viewModel::downloadFont,
+            matchingFonts = viewModel::matchingFonts,
             onDismiss = { panel = Panel.Settings },
         )
         Panel.ReadAloud -> ReadAloudSheet(

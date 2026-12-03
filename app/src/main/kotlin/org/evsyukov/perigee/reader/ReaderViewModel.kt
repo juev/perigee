@@ -10,6 +10,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import java.io.File
 import java.io.IOException
+import java.util.Locale
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -320,6 +321,9 @@ class ReaderViewModel internal constructor(
     internal fun downloadFont(family: String) = changeFonts(R.string.font_download_failed) {
         readerFonts.download(family)
     }
+
+    internal suspend fun matchingFonts(choices: FontChoices, locale: Locale) =
+        readerFonts.matchingFonts(choices, locale)
 
     private fun changeFonts(error: Int, change: suspend () -> FontChoices) {
         if (_fonts.value.working) return

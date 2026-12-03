@@ -2,6 +2,7 @@ package org.evsyukov.perigee.reader
 
 import android.content.Context
 import android.content.Intent
+import android.icu.text.UnicodeSet
 import android.net.Uri
 import android.provider.DocumentsContract
 import java.io.File
@@ -12,6 +13,7 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.security.DigestInputStream
 import java.security.MessageDigest
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -51,8 +53,26 @@ internal class ReaderFonts(private val context: Context) {
     private val catalog by lazy {
         context.assets.open("font-catalog.tsv").bufferedReader().useLines(::readFontCatalog)
     }
+    private val exemplars by lazy { fontTable("font-exemplars.tsv") }
+    private val catalogCoverage by lazy { fontTable("font-catalog-coverage.tsv") }
 
     suspend fun load(): FontChoices = update {}
+
+    suspend fun matchingFonts(choices: FontChoices, locale: Locale): FontMatches = withContext(Dispatchers.IO) {
+        val names = (choices.available + choices.downloadable).sorted()
+        val alphabet = fontAlphabet(locale, exemplars) ?: return@withContext matchingFontNames(names, null)
+        val installed = Engine.fontFacesCovering(context, choices.available, alphabet)
+        val downloadable = choices.downloadable.filter { name ->
+            val regular = catalog.getValue(name).first()
+            UnicodeSet(catalogCoverage.getValue(regular.sha256)).containsAll(alphabet)
+        }
+        matchingFontNames(names, installed + downloadable)
+    }
+
+    private fun fontTable(asset: String): Map<String, String> =
+        context.assets.open(asset).bufferedReader().useLines { lines ->
+            lines.associate { line -> line.substringBefore('\t') to line.substringAfter('\t') }
+        }
 
     private suspend fun choices(): FontChoices {
         val folder = saved.getString("folder", null)?.let(Uri::parse)

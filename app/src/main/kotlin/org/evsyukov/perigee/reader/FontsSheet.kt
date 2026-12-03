@@ -1,5 +1,9 @@
 package org.evsyukov.perigee.reader
 
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -19,8 +23,15 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -28,6 +39,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import java.util.Locale
 import org.evsyukov.perigee.R
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -38,6 +51,7 @@ internal fun FontsSheet(
     onChoose: (String) -> Unit,
     onFolder: (Uri?) -> Unit,
     onDownload: (String) -> Unit,
+    matchingFonts: suspend (FontChoices, Locale) -> FontMatches,
     onDismiss: () -> Unit,
 ) {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { folder ->
@@ -46,7 +60,22 @@ internal fun FontsSheet(
     val choices = state.choices
     val available = choices?.available.orEmpty()
     val effective = availableFont(selected, available)
-    val names = (available + choices?.downloadable.orEmpty()).sorted()
+    val context = LocalContext.current.applicationContext
+    var locale by remember { mutableStateOf(systemFontLocale(context)) }
+    DisposableEffect(context) {
+        val changes = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                locale = systemFontLocale(context)
+            }
+        }
+        ContextCompat.registerReceiver(context, changes, IntentFilter(Intent.ACTION_LOCALE_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED)
+        onDispose { context.unregisterReceiver(changes) }
+    }
+    var matches by remember(choices, locale) { mutableStateOf<FontMatches?>(null) }
+    LaunchedEffect(choices, locale) {
+        if (choices != null) matches = matchingFonts(choices, locale)
+    }
+    val names = matches?.names.orEmpty()
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         LazyColumn(
             Modifier.heightIn(max = LocalConfiguration.current.screenHeightDp.dp * 0.8f).testTag("fonts-sheet"),
@@ -76,6 +105,11 @@ internal fun FontsSheet(
                 if (state.working) Text(stringResource(R.string.font_working), Modifier.padding(horizontal = 24.dp))
                 if (effective != selected) {
                     Text(stringResource(R.string.font_missing, selected, effective), Modifier.padding(horizontal = 24.dp))
+                } else if (matches != null && selected in available && selected !in names) {
+                    Text(stringResource(R.string.font_locale_current, selected), Modifier.padding(horizontal = 24.dp))
+                }
+                if (matches?.noneCompatible == true) {
+                    Text(stringResource(R.string.font_locale_no_matches), Modifier.padding(horizontal = 24.dp))
                 }
             }
             items(names, key = { it }) { name ->
