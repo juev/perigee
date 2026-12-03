@@ -1,0 +1,5 @@
+<resources>
+    <string name="styles_import">导入 CSS</string>
+    <string name="styles_export">导出 CSS</string>
+    <string name="styles_file_failed">无法读取或写入 CSS 文件。</string>
+</resources>

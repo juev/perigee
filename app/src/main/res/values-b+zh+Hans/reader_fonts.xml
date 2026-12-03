@@ -1,0 +1,13 @@
+<resources>
+    <string name="font_folder_choose">选择字体文件夹</string>
+    <string name="font_folder_refresh">刷新字体</string>
+    <string name="font_folder_clear">移除文件夹</string>
+    <string name="font_download">下载</string>
+    <string name="font_download_family">下载 %1$s</string>
+    <string name="font_working">正在加载字体…</string>
+    <string name="font_folder_failed">无法读取字体文件夹。</string>
+    <string name="font_download_failed">无法下载字体。请重试。</string>
+    <string name="font_missing">%1$s 不可用，已使用 %2$s 显示正文。</string>
+    <string name="font_locale_current">仍在使用“%1$s”。它不包含设备语言所需的全部字符。</string>
+    <string name="font_locale_no_matches">没有字体包含设备语言所需的全部字符，已显示所有字体。</string>
+</resources>

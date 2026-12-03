@@ -19,7 +19,7 @@ The app takes `ACTION_SEND` (one file) and `ACTION_SEND_MULTIPLE` (several) in `
 
 **One file** that becomes a book is opened in the reader at once, whatever screen was shown. **Several files** are taken in one after another and are not opened: a list shows each book that joined the library with a "Read" button, and each file that did not with the reason. The list is shown over whatever screen there is, whatever shelf, sorting or search the library has; closing it leaves the library as it was. One file that did not become a book is shown the same way. A file that fails does not stop the rest.
 
-**What is checked.** Only `content://` addresses are read, through the system's `ContentResolver` and the right to read that comes with the share. A file is a book when the name its app gives it ends as one of `Library.FORMATS` does (with no name given, the address's last part is taken), and the engine reads it (`Engine.describe`). The reasons a file is not taken, in English and Russian:
+**What is checked.** Only `content://` addresses are read, through the system's `ContentResolver` and the right to read that comes with the share. A file is a book when the name its app gives it ends as one of `Library.FORMATS` does (with no name given, the address's last part is taken), and the engine reads it (`Engine.describe`). The app shows a localized reason when it cannot import a file:
 
 - the file could not be opened — no file came with the share, its app gave no stream, or the address is not `content://`;
 - the app it came from does not let the app read it — the right to read is gone;
