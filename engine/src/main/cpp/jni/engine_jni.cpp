@@ -6,6 +6,8 @@
 #include <android/bitmap.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
+#include <ft2build.h>
+#include FT_FREETYPE_H
 
 #include <algorithm>
 #include <atomic>
@@ -318,6 +320,34 @@ Java_org_evsyukov_perigee_engine_NativeEngine_fontFaces(JNIEnv* env, jobject) {
     lString32Collection faces;
     fontMan->getFaceList(faces);
     return fontNames(env, faces);
+}
+
+JNIEXPORT jobjectArray JNICALL
+Java_org_evsyukov_perigee_engine_NativeEngine_fontFacesCovering(JNIEnv* env, jobject, jobjectArray names, jintArray alphabet) {
+    std::vector<jint> letters(env->GetArrayLength(alphabet));
+    env->GetIntArrayRegion(alphabet, 0, static_cast<jsize>(letters.size()), letters.data());
+    lString32Collection matches;
+    FT_Library library;
+    if (FT_Init_FreeType(&library)) return fontNames(env, matches);
+    for (jsize i = 0; i < env->GetArrayLength(names); ++i) {
+        auto value = static_cast<jstring>(env->GetObjectArrayElement(names, i));
+        lString32 name = toCre(env, value);
+        env->DeleteLocalRef(value);
+        lString8 path;
+        int index, family;
+        bool math, emojis;
+        if (!fontMan->getFontFileNameAndFaceIndex(name, false, false, path, index, family, math, emojis))
+            continue;
+        FT_Face face;
+        if (FT_New_Face(library, path.c_str(), index, &face)) continue;
+        // Check the face's character map; the renderer's glyph lookup can use fallback faces.
+        if (!FT_Select_Charmap(face, FT_ENCODING_UNICODE) &&
+                std::all_of(letters.begin(), letters.end(), [face](jint letter) { return FT_Get_Char_Index(face, letter) != 0; }))
+            matches.add(name);
+        FT_Done_Face(face);
+    }
+    FT_Done_FreeType(library);
+    return fontNames(env, matches);
 }
 
 static unsigned fontFilesRevision = 0;

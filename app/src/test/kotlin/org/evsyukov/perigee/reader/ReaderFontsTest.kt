@@ -23,6 +23,8 @@ class ReaderFontsTest {
         )
         assertEquals(17, catalog.values.sumOf { it.size })
         assertTrue(catalog.values.flatten().all { Regex("/[0-9a-f]{40}/").containsMatchIn(it.url.path) })
+        val coverageFiles = File("src/main/assets/font-catalog-coverage.tsv").readLines().map { it.substringBefore('\t') }.toSet()
+        assertEquals(catalog.values.flatten().map { it.sha256 }.toSet(), coverageFiles)
     }
 
     @Test

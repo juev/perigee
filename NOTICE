@@ -31,6 +31,10 @@ GNU Lesser General Public License, version 2.1 or later.
 Hyphenation patterns
 Come with the crengine tree (cr3gui/data/hyph). Most are converted from the TeX patterns of https://github.com/hyphenation/tex-hyphen; a file that names its origin or license does so in its header.
 
+Unicode CLDR 48.0.0 exemplar characters
+https://github.com/unicode-org/cldr-json, cldr-misc-full
+Unicode License v3.
+
 FreeType 2.14.3
 Portions of this software are copyright (C) The FreeType Project (https://freetype.org). All rights reserved.
 The FreeType License.

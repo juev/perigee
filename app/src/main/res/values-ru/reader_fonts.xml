@@ -8,4 +8,6 @@
     <string name="font_folder_failed">Не удалось прочитать папку шрифтов.</string>
     <string name="font_download_failed">Не удалось скачать шрифт. Попробуйте ещё раз.</string>
     <string name="font_missing">Шрифт %1$s недоступен. Используется %2$s.</string>
+    <string name="font_locale_current">«%1$s» по-прежнему используется. В этом шрифте есть не все буквы языка телефона.</string>
+    <string name="font_locale_no_matches">Ни в одном шрифте нет всех букв языка телефона. Показаны все шрифты.</string>
 </resources>

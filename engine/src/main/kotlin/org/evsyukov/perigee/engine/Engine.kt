@@ -49,6 +49,12 @@ object Engine {
     /** Families offered for reading, including downloaded and folder fonts. */
     suspend fun fontFaces(context: Context): List<String> = withContext(thread) { facesOnEngineThread(context) }
 
+    /** Families whose regular face contains every code point, without fallback substitution. */
+    suspend fun fontFacesCovering(context: Context, families: List<String>, alphabet: String): Set<String> = withContext(thread) {
+        init(context)
+        NativeEngine.fontFacesCovering(families.toTypedArray(), alphabet.codePoints().toArray()).toSet()
+    }
+
     suspend fun useUserFontFiles(context: Context, files: List<File>): List<String> = withContext(thread) {
         init(context)
         val active = files.map { it.absolutePath }.toSet()
