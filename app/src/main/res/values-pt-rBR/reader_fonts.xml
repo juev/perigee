@@ -1,0 +1,15 @@
+<resources>
+    <string name="font_folder_choose">Escolher pasta de fontes</string>
+    <string name="font_folder_refresh">Atualizar fontes</string>
+    <string name="font_folder_clear">Remover pasta</string>
+    <string name="font_download">Baixar</string>
+    <string name="font_download_family">Baixar %1$s</string>
+    <string name="font_working">Carregando fontes…</string>
+    <string name="font_folder_failed">Não foi possível ler a pasta de fontes.</string>
+    <string name="font_download_failed">Não foi possível baixar a fonte. Tente novamente.</string>
+    <string name="font_missing">%1$s não está disponível. Usando %2$s para leitura.</string>
+    <string name="font_locale_current">“%1$s” continua em uso. A fonte não cobre todas as letras do idioma do celular.</string>
+    <string name="font_locale_no_matches">Nenhuma fonte cobre todas as letras do idioma do celular. Mostrando todas as fontes.</string>
+    <string name="font_show_all">Mostrar todas as fontes</string>
+    <string name="font_show_matching">Mostrar fontes para o idioma do celular</string>
+</resources>

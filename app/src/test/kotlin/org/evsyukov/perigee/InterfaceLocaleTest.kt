@@ -34,6 +34,26 @@ class InterfaceLocaleTest {
         assertEquals("Библиотека", resourcesFor("ru").getString(R.string.library_title))
     }
 
+    @Test
+    fun newTranslationsResolveForTheirTargetMarkets() {
+        val expected = mapOf(
+            "hi-IN" to listOf("पुस्तकालय", "पृष्ठ 2 / 10", "1 किताब", "2 किताबें"),
+            "pt-BR" to listOf("Biblioteca", "Página 2 de 10", "1 livro", "2 livros"),
+            "id-ID" to listOf("Perpustakaan", "Halaman 2 dari 10", "1 buku", "2 buku"),
+            "es-MX" to listOf("Biblioteca", "Página 2 de 10", "1 libro", "2 libros"),
+            "es-419" to listOf("Biblioteca", "Página 2 de 10", "1 libro", "2 libros"),
+        )
+        for ((tag, text) in expected) {
+            val resources = resourcesFor(tag)
+            assertEquals(tag, text, listOf(
+                resources.getString(R.string.library_title),
+                resources.getString(R.string.page_description, 2, 10),
+                resources.getQuantityString(R.plurals.books_count, 1, 1),
+                resources.getQuantityString(R.plurals.books_count, 2, 2),
+            ))
+        }
+    }
+
     private fun resourcesFor(tag: String): android.content.res.Resources {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val configuration = Configuration(context.resources.configuration).apply {

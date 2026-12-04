@@ -23,7 +23,7 @@ Formats: EPUB, FB2 (including `.fb2.zip`), FB3, MOBI (not KF8/AZW3), TXT, RTF, D
 
 Android 11 or later.
 
-The interface is available in English, Russian and Simplified Chinese. It follows the device language by default; on Android 13 or later, you can choose a different language for Perigee in Android's App languages settings.
+The interface is available in English, Brazilian Portuguese, Hindi, Indonesian, Russian, Simplified Chinese and Spanish. It follows the device language by default; on Android 13 or later, you can choose a different language for Perigee in Android's App languages settings.
 
 ## Installing
 
