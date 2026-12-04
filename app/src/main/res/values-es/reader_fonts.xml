@@ -1,0 +1,15 @@
+<resources>
+    <string name="font_folder_choose">Elegir carpeta de fuentes</string>
+    <string name="font_folder_refresh">Actualizar fuentes</string>
+    <string name="font_folder_clear">Quitar carpeta</string>
+    <string name="font_download">Descargar</string>
+    <string name="font_download_family">Descargar %1$s</string>
+    <string name="font_working">Cargando fuentes…</string>
+    <string name="font_folder_failed">No se puede leer la carpeta de fuentes.</string>
+    <string name="font_download_failed">No se pudo descargar la fuente. Inténtalo de nuevo.</string>
+    <string name="font_missing">%1$s no está disponible. Se está usando %2$s para leer.</string>
+    <string name="font_locale_current">«%1$s» sigue en uso. No incluye todas las letras del idioma del teléfono.</string>
+    <string name="font_locale_no_matches">Ninguna fuente incluye todas las letras del idioma del teléfono. Se muestran todas las fuentes.</string>
+    <string name="font_show_all">Mostrar todas las fuentes</string>
+    <string name="font_show_matching">Mostrar fuentes para el idioma del teléfono</string>
+</resources>
