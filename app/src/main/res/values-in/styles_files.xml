@@ -1,0 +1,5 @@
+<resources>
+    <string name="styles_import">Impor CSS</string>
+    <string name="styles_export">Ekspor CSS</string>
+    <string name="styles_file_failed">Berkas CSS tidak dapat dibaca atau ditulis.</string>
+</resources>
