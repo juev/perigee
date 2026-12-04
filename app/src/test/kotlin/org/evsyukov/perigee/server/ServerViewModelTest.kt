@@ -116,9 +116,9 @@ class ServerViewModelTest {
 
     private fun listed(title: String) = until("$title is listed") { state -> state.books.any { it.title == title } }
 
-    private fun keepBookFile(): String {
-        val hash = FileHash.partialMd5(bookFile)
-        runBlocking { library.keep(bookFile, LocalBook(hash, "fb2", "Title In The File", emptyList(), "", "", "", false)) }
+    private fun keepBookFile(file: File = bookFile): String {
+        val hash = FileHash.partialMd5(file)
+        runBlocking { library.keep(file, LocalBook(hash, "fb2", "Title In The File", emptyList(), "", "", "", false)) }
         return hash
     }
 
@@ -245,6 +245,45 @@ class ServerViewModelTest {
         assertEquals("known to be the server's without asking it", 70L, book.serverFileId)
         assertEquals(7L, book.serverBookId)
         assertEquals(book.path, runBlocking { model.fileOf(book.id) }?.path)
+    }
+
+    @Test
+    fun lateMatchMissDoesNotUnlinkTheDownloadedBook() {
+        val hash = keepBookFile()
+        val other = keepBookFile(File(context.cacheDir, "unmatched.fb2").apply { writeText("<FictionBook>another book</FictionBook>") })
+        serverHas(book(7, "Listed Title", 70))
+        server.downloads[70] = Answer(200, bookFile.readBytes(), "application/x-fictionbook+xml")
+        val match = "/koreader/plugin/match-check"
+        server.hold(match)
+        try {
+            signIn()
+            val listedBook = listed("Listed Title").books.single()
+            until("startup asks about the unlinked files") { server.asked(match).isNotEmpty() }
+            val asked = JSONObject(server.asked(match).single().body).getJSONArray("hashes")
+            assertEquals(setOf(hash, other), (0 until asked.length()).map(asked::getString).toSet())
+            assertNull(runBlocking { library.book(hash) }?.serverFileId)
+
+            model.download(listedBook, readableFiles(listedBook).single())
+            until("the download is linked and complete") { it.onDevice[70L] == hash && it.downloads.isEmpty() }
+            val downloaded = checkNotNull(runBlocking { library.book(hash) })
+            assertEquals(70L, downloaded.serverFileId)
+            assertEquals(7L, downloaded.serverBookId)
+
+            server.release(match)
+            // The other unlinked row confirms that the negative reply was committed before reading the download again.
+            until("the miss for the other book is recorded") { runBlocking { checkNotNull(library.book(other)).serverCheckedAt > 0 } }
+            val book = checkNotNull(runBlocking { library.book(hash) })
+            assertEquals("known to be the server's without asking it", 70L, book.serverFileId)
+            assertEquals(7L, book.serverBookId)
+            assertEquals("Title In The File", book.title)
+            assertEquals("File Author", book.author)
+            assertEquals("fb2", book.format)
+            val local = checkNotNull(runBlocking { model.fileOf(book.id) })
+            assertEquals(book.path, local.path)
+            assertTrue(bookFile.readBytes().contentEquals(local.readBytes()))
+        } finally {
+            server.release(match)
+        }
     }
 
     @Test

@@ -405,6 +405,9 @@ internal interface ReadingDao {
     @Query("UPDATE books SET serverBookId = :serverBookId, serverFileId = :serverFileId, serverCheckedAt = :at WHERE id = :id")
     suspend fun setServerFile(id: String, serverBookId: Long?, serverFileId: Long?, at: Long)
 
+    @Query("UPDATE books SET serverCheckedAt = :at WHERE id = :id AND serverFileId IS NULL")
+    suspend fun recordUnmatched(id: String, at: Long)
+
     /** A file the server has is that book, whatever looked like it before. */
     @Query("UPDATE books SET serverLikeId = :serverBookId, serverLikeName = :name WHERE id = :id AND serverFileId IS NULL")
     suspend fun setServerLike(id: String, serverBookId: Long?, name: String)
