@@ -8,10 +8,12 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -32,6 +34,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
@@ -47,6 +51,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarDuration
@@ -77,12 +82,14 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -215,7 +222,7 @@ fun ServerScreen(onOpen: (File) -> Unit, onClose: () -> Unit, model: ServerViewM
                         },
                     )
                 }
-                if (signedIn) Sections(state.section, model::show)
+                if (signedIn) Sections(state.section, model::show, Modifier.align(Alignment.CenterHorizontally))
                 val busy = when (state.section) {
                     Section.Catalogue -> state.loading
                     Section.Collections -> state.collection?.loading ?: state.collections.loading
@@ -279,15 +286,71 @@ fun ServerScreen(onOpen: (File) -> Unit, onClose: () -> Unit, model: ServerViewM
 
 /** The tabs of the parts of the screen; on a wide screen they keep to the width the lists below keep to. */
 @Composable
-private fun Sections(section: Section, onShow: (Section) -> Unit) {
-    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-        PrimaryTabRow(selectedTabIndex = section.ordinal, modifier = Modifier.widthIn(max = READABLE_WIDTH).testTag("server-sections")) {
+private fun Sections(section: Section, onShow: (Section) -> Unit, modifier: Modifier = Modifier) {
+    BoxWithConstraints(modifier.widthIn(max = READABLE_WIDTH).fillMaxWidth().testTag("server-sections")) {
+        val labels = Section.entries.map { stringResource(sectionName(it)) }
+        val style = MaterialTheme.typography.titleSmall.copy(textAlign = TextAlign.Center)
+        val measurer = rememberTextMeasurer()
+        val density = LocalDensity.current
+        val minimumTabWidth = with(density) {
+            // Material tabs pad the label by 16 dp on each side.
+            (labels.maxOf { measurer.measure(it, style = style).size.width } + 2 * 16.dp.roundToPx()).toDp()
+        }
+        val scrollable = minimumTabWidth * labels.size > maxWidth
+        val tabWidth = minimumTabWidth.coerceAtMost((maxWidth - TabArrowWidth * 2).coerceAtLeast(1.dp))
+        val tabs: @Composable () -> Unit = {
             for (each in Section.entries) {
                 Tab(
                     selected = each == section,
                     onClick = { onShow(each) },
-                    text = { Text(stringResource(sectionName(each)), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    modifier = Modifier.testTag("server-section-${each.name.lowercase()}"),
+                    text = { Text(labels[each.ordinal], style = style) },
+                    modifier = (if (scrollable) Modifier.width(tabWidth) else Modifier)
+                        .testTag("server-section-${each.name.lowercase()}"),
+                )
+            }
+        }
+        if (scrollable) {
+            val scroll = rememberScrollState()
+            val tabWidthPx = with(density) { tabWidth.roundToPx().coerceAtLeast(1) }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                ScrollTabsArrow(scroll, tabWidthPx, forward = false)
+                PrimaryScrollableTabRow(
+                    selectedTabIndex = section.ordinal,
+                    modifier = Modifier.weight(1f),
+                    scrollState = scroll,
+                    edgePadding = 0.dp,
+                    minTabWidth = tabWidth,
+                    tabs = tabs,
+                )
+                ScrollTabsArrow(scroll, tabWidthPx, forward = true)
+            }
+        } else {
+            PrimaryTabRow(selectedTabIndex = section.ordinal, tabs = tabs)
+        }
+    }
+}
+
+private val TabArrowWidth = 48.dp
+
+@Composable
+private fun ScrollTabsArrow(scroll: ScrollState, tabWidth: Int, forward: Boolean) {
+    val scope = rememberCoroutineScope()
+    // Keep the viewport width stable when an arrow disappears at either end.
+    Box(Modifier.width(TabArrowWidth), contentAlignment = Alignment.Center) {
+        val canScroll = if (forward) scroll.canScrollForward else scroll.canScrollBackward
+        if (canScroll) {
+            IconButton(onClick = {
+                val target = if (forward) {
+                    val end = scroll.value + scroll.viewportSize
+                    (end / tabWidth + 1) * tabWidth - scroll.viewportSize
+                } else {
+                    (scroll.value - 1).coerceAtLeast(0) / tabWidth * tabWidth
+                }
+                scope.launch { scroll.animateScrollTo(target.coerceIn(0, scroll.maxValue)) }
+            }) {
+                Icon(
+                    if (forward) Icons.AutoMirrored.Filled.KeyboardArrowRight else Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                    stringResource(if (forward) R.string.server_tabs_next else R.string.server_tabs_previous),
                 )
             }
         }

@@ -482,6 +482,8 @@
     <string name="import_failed_not_a_book">Такие файлы Perigee не читает</string>
     <string name="import_failed_unreadable">Книгу не удалось прочитать: возможно, файл повреждён</string>
     <string name="import_failed_not_copied">Файл не удалось скопировать в приложение</string>
+    <string name="server_tabs_previous">Показать предыдущие вкладки</string>
+    <string name="server_tabs_next">Показать следующие вкладки</string>
     <string name="server_section_home">Главная</string>
     <string name="server_section_catalogue">Каталог</string>
     <string name="server_section_collections">Коллекции</string>

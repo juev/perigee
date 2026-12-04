@@ -54,6 +54,14 @@ class InterfaceLocaleTest {
         }
     }
 
+    @Test
+    fun indonesianReadingStatusMatchesTheLibraryAndProfile() {
+        val resources = resourcesFor("id-ID")
+        for (label in listOf(R.string.shelf_reading, R.string.server_status_reading, R.string.server_profile_in_progress)) {
+            assertEquals("Sedang dibaca", resources.getString(label))
+        }
+    }
+
     private fun resourcesFor(tag: String): android.content.res.Resources {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val configuration = Configuration(context.resources.configuration).apply {

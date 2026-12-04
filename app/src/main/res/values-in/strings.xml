@@ -200,7 +200,7 @@
     <string name="search_page">hlm. %1$d</string>
 
     <string name="library_title">Perpustakaan</string>
-    <string name="shelf_reading">Lendo</string>
+    <string name="shelf_reading">Sedang dibaca</string>
     <string name="shelf_all">Semua buku</string>
     <string name="shelf_favorites">Favorit</string>
     <string name="shelf_to_read">Akan dibaca</string>
@@ -459,6 +459,8 @@
     <string name="import_failed_not_a_book">Bukan buku yang bisa dibaca Perigee</string>
     <string name="import_failed_unreadable">Buku tidak dapat dibaca: berkas mungkin rusak</string>
     <string name="import_failed_not_copied">Berkas tidak dapat disalin ke aplikasi</string>
+    <string name="server_tabs_previous">Tampilkan tab sebelumnya</string>
+    <string name="server_tabs_next">Tampilkan tab berikutnya</string>
     <string name="server_section_home">Beranda</string>
     <string name="server_section_catalogue">Katalog</string>
     <string name="server_section_collections">Koleksi</string>
@@ -534,7 +536,7 @@
     <string name="server_not_saved">Server tidak menyimpan perubahan.</string>
     <string name="server_status_unread">Belum dimulai</string>
     <string name="server_status_want_to_read">Ingin dibaca</string>
-    <string name="server_status_reading">Lendo</string>
+    <string name="server_status_reading">Sedang dibaca</string>
     <string name="server_status_on_hold">Ditunda</string>
     <string name="server_status_read">Sudah dibaca</string>
     <string name="server_status_abandoned">Ditinggalkan</string>

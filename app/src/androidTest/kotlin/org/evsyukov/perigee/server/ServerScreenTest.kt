@@ -5,6 +5,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.SemanticsMatcher
@@ -31,9 +32,11 @@ import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.io.File
@@ -649,19 +652,49 @@ class ServerScreenTest {
     }
 
     @Test
-    fun partsAreReachableByNameWithLargeText() {
+    fun largeTabLabelsFitAndTheArrowsRevealSectionsWithoutSwitching() {
         serverHas(book(7, "Listed Title", 70))
         show(fontScale = 2f)
         signIn()
-        // Signing in only sends the form: the tabs come once the reader is signed in.
         waitFor("the tabs are shown") { rule.onAllNodesWithTag("server-section-home").fetchSemanticsNodes().isNotEmpty() }
         for (section in Section.entries) {
-            val tab = rule.onNodeWithTag("server-section-${section.name.lowercase()}")
-            tab.assertHasClickAction()
-            tab.assertIsDisplayed()
+            rule.onNodeWithTag("server-section-${section.name.lowercase()}").assertHasClickAction()
+            val label = string(sectionName(section))
+            val layout = mutableListOf<TextLayoutResult>()
+            rule.onNodeWithText(label, useUnmergedTree = true)
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layout) }
+            val text = layout.single()
+            assertEquals("$label wraps", 1, text.lineCount)
+            assertFalse("$label is ellipsized", text.isLineEllipsized(0))
+            val lineWidth = text.getLineRight(0) - text.getLineLeft(0)
+            assertTrue("$label is clipped: $lineWidth within ${text.size.width}", lineWidth <= text.size.width + 1f)
         }
-        rule.onNodeWithText(string(R.string.server_section_catalogue)).performClick()
-        waitForShown("the catalogue", hasText("Listed Title") and onShelf)
+
+        val previous = string(R.string.server_tabs_previous)
+        val next = string(R.string.server_tabs_next)
+        rule.onNodeWithContentDescription(previous).assertDoesNotExist()
+        rule.onNodeWithContentDescription(next).assertIsDisplayed()
+        repeat(Section.entries.lastIndex) {
+            if (rule.onAllNodesWithContentDescription(next).fetchSemanticsNodes().isNotEmpty()) {
+                rule.onNodeWithContentDescription(next).performClick()
+            }
+        }
+        rule.onNodeWithContentDescription(next).assertDoesNotExist()
+        assertEquals(Section.Home, model.state.value.section)
+        rule.onNodeWithTag("server-section-profile").assertIsDisplayed()
+        part(Section.Profile)
+        rule.onNodeWithTag("server-section-profile").assertIsSelected()
+
+        repeat(Section.entries.lastIndex) {
+            if (rule.onAllNodesWithContentDescription(previous).fetchSemanticsNodes().isNotEmpty()) {
+                rule.onNodeWithContentDescription(previous).performClick()
+            }
+        }
+        rule.onNodeWithContentDescription(previous).assertDoesNotExist()
+        assertEquals(Section.Profile, model.state.value.section)
+        rule.onNodeWithTag("server-section-home").assertIsDisplayed()
+        part(Section.Home)
+        rule.onNodeWithTag("server-section-home").assertIsSelected()
     }
 
     @Test
@@ -676,6 +709,8 @@ class ServerScreenTest {
         assertTrue("the tabs are narrower than the screen: $tabs within $home", tabsWidth < home.right - home.left)
         // The bounds are in the points of the tabs' own density, the tablet's: no wider than lines are kept to.
         assertTrue("$tabs is $READABLE_WIDTH at most", tabsWidth.value <= READABLE_WIDTH.value + 1)
+        rule.onNodeWithContentDescription(string(R.string.server_tabs_previous)).assertDoesNotExist()
+        rule.onNodeWithContentDescription(string(R.string.server_tabs_next)).assertDoesNotExist()
         catalogue()
         waitForShown("the catalogue", hasText("Listed Title") and onShelf)
     }

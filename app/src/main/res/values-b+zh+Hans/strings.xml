@@ -459,6 +459,8 @@
     <string name="import_failed_not_a_book">不是 Perigee 支持的书籍</string>
     <string name="import_failed_unreadable">无法读取书籍：文件可能已损坏</string>
     <string name="import_failed_not_copied">无法将文件复制到应用内</string>
+    <string name="server_tabs_previous">显示前面的标签页</string>
+    <string name="server_tabs_next">显示后面的标签页</string>
     <string name="server_section_home">首页</string>
     <string name="server_section_catalogue">书目</string>
     <string name="server_section_collections">书单</string>
