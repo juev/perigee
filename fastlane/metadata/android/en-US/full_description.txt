@@ -1,10 +1,17 @@
-Perigee is a reader for text e-books. Pages are laid out by crengine, the engine of KOReader: hyphenation by the dictionary of the book's language, justified text, hanging punctuation, footnotes at the bottom of the page, two pages side by side in landscape.
+Read local e-books, take notes and save bookmarks offline with Perigee. You don't need an account or a server. If you run a bookOrbit server or have access to one, connect it to sync your reading position, highlights with notes and bookmarks across devices.
+
+Optional bookOrbit sync
+• Keep your place, highlights with notes and bookmarks in sync for matched books. When another device has a newer position, Perigee lets you choose where to continue.
+• Sync reading status and ratings, and send reading time to your server.
+• Browse the server's shelves and collections, download books to read offline, or send a local book to the server when you choose.
+• Sign in with a password or use SSO if your server offers it.
 
 Reading
+• Pages laid out by crengine, the engine of KOReader, with dictionary-based hyphenation, justified text and hanging punctuation
 • Page turning by touch zones, swipes and volume keys
 • Day, night, sepia and OLED black; a scheme picked by the light around you; the page warmed by the clock
-• Font, size, boldness, contrast, line spacing, alignment, paragraph indent and spacing, margins; your own stylesheet
-• Large sizes and one page in landscape
+• Font, size, weight, line spacing, alignment, paragraph indent and spacing, margins; your own stylesheet
+• Large text, one- or two-page layout in landscape, and footnotes at the bottom of the page or in a popup
 • Table of contents, bookmarks, highlights with notes, search in the book, return from a jump
 • Copying, sharing, translating and looking up the selected text in the apps you have
 
@@ -12,17 +19,9 @@ Library
 • The books in the folders you pick, with covers, authors and series; books shared to Perigee from other apps
 • Shelves: reading, to read, have read, favourites; collections; search and sorting
 • OPDS catalogues: browsing, search, downloads
-• Works without a network and without an account
-
-Syncing with a bookOrbit server of your own
-• The place you got to, both ways; a later place read on another device is offered, not jumped to
-• Highlights with notes and bookmarks, both ways
-• Status, rating and time spent reading
-• The server's shelves and collections, a page for each book, search and downloads; sending your books to the server
-• Sign-in with a password or the server's SSO
 
 Formats: EPUB, FB2 (also in a zip archive), FB3, MOBI (not KF8/AZW3), TXT, RTF, DOC, DOCX, ODT, HTML, CHM. PDF and DjVu are not supported.
 
-Exact positions are shared with the bookOrbit web reader for EPUB; for other formats they are exact between devices running crengine and approximate in the web reader.
+With bookOrbit sync, EPUB can share exact reading positions with the web reader. For other formats the web position may be approximate.
 
-No ads, no analytics. The app talks only to the servers you add. Perigee is free software under the GNU GPL, version 3 or later, and is not affiliated with bookOrbit or KOReader.
+No ads, no analytics. Perigee is free software under the GNU GPL, version 3 or later, and is not affiliated with bookOrbit or KOReader.
