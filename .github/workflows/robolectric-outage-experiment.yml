@@ -27,12 +27,12 @@ jobs:
         run: |
           out="$RUNNER_TEMP/robolectric-experiment"
           mkdir "$out"
-          echo "source=$(git rev-parse HEAD) baseline=$(git rev-parse HEAD^)"
           base=df10a0842cdb0bb6c54e60bf03766b53eed04d67
-          test "$(git rev-parse HEAD^)" = "$base"
+          git cat-file -e "$base^{commit}" || git fetch --depth=1 origin "$base"
+          echo "source=$(git rev-parse HEAD) baseline=$base"
           trap 'git restore -- app/build.gradle.kts' EXIT
           runner=docs/research/robolectric-ci/replay.py
-          tasks=(:app:testFdroidDebugUnitTest :app:testFdroidReleaseUnitTest :app:testPlayDebugUnitTest :app:testPlayReleaseUnitTest)
+          tasks=(:app:testFdroidDebugUnitTest :app:testPlayDebugUnitTest)
           git show "$base:app/build.gradle.kts" > app/build.gradle.kts
           python3 "$runner" baseline "$out/baseline" -- "${tasks[@]}" | tee "$out/baseline.log"
           git restore -- app/build.gradle.kts

@@ -5,7 +5,7 @@ from pathlib import Path
 import sys
 import xml.etree.ElementTree as ET
 
-TASKS = tuple(f"test{flavor}{build}UnitTest" for flavor in ("Fdroid", "Play") for build in ("Debug", "Release"))
+TASKS = ("testFdroidDebugUnitTest", "testPlayDebugUnitTest")
 
 
 def inventory(directory):

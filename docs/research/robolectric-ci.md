@@ -18,14 +18,15 @@ The fixture listens only on loopback, scopes the truststore and proxy to test wo
 
 ```bash
 runner=docs/research/robolectric-ci/replay.py
-tasks=(:app:testFdroidDebugUnitTest :app:testFdroidReleaseUnitTest \
-       :app:testPlayDebugUnitTest :app:testPlayReleaseUnitTest)
+tasks=(:app:testFdroidDebugUnitTest :app:testPlayDebugUnitTest)
 # In a disposable checkout, run baseline with Robolectric 4.17, then restore the tested pin.
 python3 "$runner" baseline "$out/baseline" -- "${tasks[@]}"
 python3 "$runner" cold "$out/cold" -- "${tasks[@]}"
 python3 "$runner" warm "$out/warm" --m2 "$out/cold/m2" -- "${tasks[@]}"
 python3 docs/research/robolectric-ci/compare.py "$out"/{baseline,cold,warm}
 ```
+
+These are the two app JVM variants registered by `:app:tasks --all` at the tested revision. Release packaging remains in normal CI; it does not register a separate app JVM task. The first hosted experiment tried to name those nonexistent release test tasks and stopped before executing tests.
 
 The focused negative control uses the same `cold` command with Robolectric 4.17 and `:app:testFdroidDebugUnitTest --tests org.evsyukov.perigee.InterfaceLocaleTest`. It must fail on HTTP 429 in class setup, not on Gradle dependency resolution or fixture TLS. Do not use `--offline` until Gradle's dependencies are present; Gradle's `--offline` does not itself disable Robolectric SDK requests.
 
