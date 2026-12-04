@@ -7,7 +7,7 @@ date: 2026-12-04T06:14:40+03:00
 
 ## Abstract
 
-**Recommendation for [#273](https://github.com/juev/perigee/issues/273):** compare **Piaro Serif**, **Lora**, **Source Serif 4** and **Charis SIL** on a phone before keeping any of them. They cover Russian and English in native roman and italic at regular and bold weights. Keep bundled Literata and PT Serif as controls, and Andika as an existing sans-serif control. Nothing here justifies changing the default.
+**Catalog decision for [#273](https://github.com/juev/perigee/issues/273):** keep all four phone-trial options—**Piaro Serif**, **Lora**, **Source Serif 4** and **Charis SIL**—as downloads. They cover Russian and English in native roman and italic at regular and bold weights. The phone comparison did not establish a preferred face. Bundled fonts and the default are unchanged.
 
 ## Introduction
 
@@ -65,7 +65,7 @@ The specimen crops use the same pixel rectangle on all six pages (x 0–679, y 3
 
 ## Conclusion
 
-Start with Piaro Serif against bundled Literata to test the most direct screen-reading alternative, then use Lora to check a lighter download and a different text design. Source Serif 4 and Charis add different optical-size and static-style choices. Keep any favorite as an optional download and keep the previous default unless separately decided. Their authors' design briefs support shortlisting, not an adoption ranking. [^1][^3][^4]
+Piaro Serif and Lora offer different screen-text designs; Source Serif 4 and Charis add optical-size and static-style choices. All four are kept as optional downloads, not ranked, and the default is unchanged. Their authors' design briefs support shortlisting, not a claim about sustained reading comfort. [^1][^3][^4]
 
 ## Quality Metrics
 
