@@ -535,7 +535,7 @@ class BookOrbit(
         // A book is known by the fingerprint the server matches files by.
         val found = match(asked)
         for ((hash, file) in found) library.onServer(hash, file.bookId, file.id)
-        library.notOnServer(asked.filter { it.lowercase() !in found })
+        library.recordUnmatched(asked.filter { it.lowercase() !in found })
         findLikes()
         return found.size
     }

@@ -116,6 +116,11 @@ class Library internal constructor(internal val database: ReadingDatabase, priva
         for (id in bookIds) dao.setServerFile(id, null, null, now())
     }
 
+    /** A match miss says nothing about a file linked since the lookup started. */
+    suspend fun recordUnmatched(bookIds: Collection<String>) = database.withTransaction {
+        for (id in bookIds) dao.recordUnmatched(id, now())
+    }
+
     /**
      * Books of the library the server is not known to have. With [all] every
      * such book, to ask about them again; without, only those never asked about.

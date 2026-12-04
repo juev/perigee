@@ -193,6 +193,7 @@ A book of the library is known by the fingerprint of its file — KOReader's par
 
 - Books never asked about are asked about after each look through the folders.
 - Every book the server is not known to have is asked about again when the server's screen is opened, and when the reader signs in.
+- If a download links the file while that lookup is in flight, a reply that did not match its fingerprint leaves the link intact.
 - A book the server has not is read as before, without a word.
 - A file that matches files of two different books on the server is matched to neither; that is the server's rule.
 
