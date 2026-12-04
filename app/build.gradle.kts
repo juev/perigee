@@ -79,10 +79,10 @@ android {
     buildTypes {
         if (diagnostics) {
             getByName("debug") {
-                applicationIdSuffix = ".diagnostic"
-                versionNameSuffix = "-diagnostic"
+                applicationIdSuffix = ".cjkprobe"
+                versionNameSuffix = "-cjk-probe"
                 manifestPlaceholders += mapOf(
-                    "perigeeLabel" to "Perigee Diagnostics",
+                    "perigeeLabel" to "Perigee CJK Probe",
                     "perigeeSignInRedirect" to "false",
                     "perigeeDiagnostics" to "true",
                     "perigeeSourceSha" to providers.environmentVariable("GITHUB_SHA").getOrElse("unknown"),
