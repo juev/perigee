@@ -6,6 +6,10 @@ Research notes for questions that may or may not lead to changes in Perigee. Not
 
 [System font coverage, download links, and a renderer comparison](vertical-writing.md) for [#260](https://github.com/juev/perigee/issues/260).
 
+## Typefaces for sustained reading
+
+[Cyrillic text-font audit and phone shortlist](long-reading-typefaces.md) for [#273](https://github.com/juev/perigee/issues/273).
+
 ## Justification
 
 [Word-space scaling](word-space-scaling.md) measures how a narrower nominal space changes justified OpenDyslexic and PT Serif across two languages and widths ([#261](https://github.com/juev/perigee/issues/261)).

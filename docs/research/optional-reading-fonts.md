@@ -1,6 +1,6 @@
 # Optional reading fonts: Cyrillic, weights and spacing
 
-Perigee offers OpenDyslexic and Andika as on-demand downloads, not as a new default. Both have distinct glyph designs and native regular, italic, bold and bold italic cuts. The catalog downloads unchanged, pinned files, validates the size and SHA-256 of each file, and uses character maps to filter by system language. See [NOTICE](../../NOTICE) for the exact sources and license texts.
+This report records the original catalog decision in #266, not today's inventory. At that revision Perigee offered OpenDyslexic and Andika as on-demand downloads. Both have distinct glyph designs and native regular, italic, bold and bold italic cuts. See the [notice at the measured revision](https://github.com/juev/perigee/blob/48886f35f5d89e8e05c3d58293384b2ae846b305/NOTICE) for the exact sources and license texts.
 
 | Files examined | Russian letters | Regular weight | Regular space | Latin x-height | Catalog decision |
 | --- | ---: | ---: | ---: | ---: | --- |
@@ -25,7 +25,7 @@ Removing word emphasis left the first page pixels and paginated text unchanged i
 
 ## Reproduce
 
-Build the patched desktop `gaps` tool, then run the report from the repository root with a new output directory. It downloads the actual catalog bytes, checks weights and coverage, and renders the same mixed-script fixture and its book-applied italic and bold in both fonts.
+Use a checkout of `48886f35f5d89e8e05c3d58293384b2ae846b305`, whose catalog still contains both families. Build the patched desktop `gaps` tool, then run the report from that repository root with a new output directory. It downloads the actual catalog bytes, checks weights and coverage, and renders the same mixed-script fixture and its book-applied italic and bold in both fonts.
 
 ```sh
 BUILD=/path/to/build engine/tools/desktop/build.sh
