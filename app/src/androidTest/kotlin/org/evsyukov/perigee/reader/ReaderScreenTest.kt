@@ -1750,6 +1750,7 @@ class ReaderScreenTest {
             assertTrue("the underlying page does not move", page === model().state.value.page)
             assertEquals("the popup doesn't add a jump", hadHistory, model().state.value.canGoBack)
         }
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
 
         assertFalse(page.readingBlocks.any { "A long paragraph in the footnote." in it.text })
         note()
@@ -1762,13 +1763,18 @@ class ReaderScreenTest {
         assertTrue(scroll.maxValue() > 0f)
         body.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 500f) }
         rule.waitUntil(TIMEOUT) { scroll.value() > 0f }
-        tapPage(0.5f, 0.04f) // Above the centered dialog, in the dimmed area.
+        val (x, y) = rule.runOnIdle {
+            val window = activity.window.decorView
+            val location = IntArray(2).also(window::getLocationOnScreen)
+            location[0] + window.width / 40 to location[1] + window.height / 2
+        }
+        // Send a real outside tap; Compose's touch helper dispatches directly to its chosen root.
+        val automation = instrumentation.getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES)
+        android.os.ParcelFileDescriptor.AutoCloseInputStream(automation.executeShellCommand("input tap $x $y")).use { it.readBytes() }
         closedInPlace()
 
         note()
-        val automation = InstrumentationRegistry.getInstrumentation().getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES)
-        val back = automation.executeShellCommand("input keyevent KEYCODE_BACK")
-        android.os.ParcelFileDescriptor.AutoCloseInputStream(back).use { it.readBytes() }
+        instrumentation.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
         closedInPlace()
 
         tapLink("Ordinary link")
