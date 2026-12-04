@@ -19,17 +19,22 @@ class ReaderFontsTest {
         val catalog = File("src/main/assets/font-catalog.tsv").bufferedReader().useLines(::readFontCatalog)
         assertEquals(
             setOf(
-                "Alice", "Andika", "Comfortaa", "Droid Serif", "Merriweather", "Noto Sans JP", "Noto Sans KR",
-                "Noto Sans Mongolian", "Noto Sans SC", "Noto Sans TC", "OpenDyslexic", "PT Sans",
-                "Roboto Condensed", "Roboto Mono", "Roboto Slab",
+                "Andika", "Charis SIL", "Comfortaa", "Droid Serif", "Lora", "Merriweather", "Noto Sans JP",
+                "Noto Sans KR", "Noto Sans Mongolian", "Noto Sans SC", "Noto Sans TC", "Piaro Serif",
+                "PT Sans", "Roboto Condensed", "Roboto Mono", "Roboto Slab", "Source Serif 4",
             ),
             catalog.keys,
         )
-        assertEquals(30, catalog.values.sumOf { it.size })
-        for (family in listOf("Andika", "OpenDyslexic")) {
+        assertEquals(35, catalog.values.sumOf { it.size })
+        val andika = catalog.getValue("Andika")
+        assertEquals(4, andika.size)
+        assertEquals("Andika-Regular.ttf", andika.first().url.path.substringAfterLast('/'))
+        for ((family, count) in mapOf("Charis SIL" to 4, "Lora" to 2, "Piaro Serif" to 2, "Source Serif 4" to 2)) {
             val files = catalog.getValue(family)
-            assertEquals(4, files.size)
-            assertEquals("$family-Regular", files.first().url.path.substringAfterLast('/').substringBeforeLast('.'))
+            assertEquals(count, files.size)
+            assertTrue("$family regular needs to be first", files.first().url.path.substringAfterLast('/').let {
+                !it.contains("Italic") && !it.contains("Bold")
+            })
         }
         assertTrue(catalog.values.flatten().all { Regex("/[0-9a-f]{40}/").containsMatchIn(it.url.path) })
         val coverageFiles = File("src/main/assets/font-catalog-coverage.tsv").readLines().map { it.substringBefore('\t') }.toSet()
