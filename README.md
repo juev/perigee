@@ -1,30 +1,23 @@
 # Perigee
 
-An Android e-book reader for text formats, built on [crengine](https://github.com/koreader/crengine), the layout engine of KOReader. The goal is a reader with book-quality typography and simple controls that syncs reading progress, highlights and bookmarks with a self-hosted [bookOrbit](https://github.com/bookorbit/bookorbit) server.
+Perigee is an Android e-book reader with **optional sync to your own [bookOrbit](https://github.com/bookorbit/bookorbit) server**. Read local books offline, with no account or server required.
 
-Perigee is a working name.
+[Google Play](https://play.google.com/store/apps/details?id=org.evsyukov.perigee) · [GitHub Releases](https://github.com/juev/perigee/releases) · [User guide](docs/wiki/README.md) · [Custom CSS](docs/wiki/custom-css.md)
 
-## Status
+## Optional bookOrbit sync
 
-Perigee is available on Google Play and in GitHub releases. Version 0.1.0 was the first stable release. See [Installing](#installing) for Obtainium and manual installation.
+Connect to your server by password or SSO to browse, search and download from its catalogue. For books matched to the same file, Perigee syncs reading position, highlights with notes, bookmarks, status and ratings, and sends reading time. When it finds a different position from another device, it offers a choice rather than moving you automatically. Uploading a book is a separate action you choose.
 
-Works today:
+[Set up bookOrbit and troubleshoot sync →](docs/wiki/bookorbit.md)
 
-- Opening a book and reading it: page turning by touch zones, swipes and volume keys; the place is kept across rotations and restarts.
-- Layout by the native engine: hyphenation by the dictionary of the book's language, justification, hanging punctuation, footnotes at the bottom of the page, two pages side by side in landscape.
-- Reading settings modelled on ReadEra: colour scheme, font, size, boldness, line spacing, alignment, paragraph spacing and indent, margins. They take the lower half of the screen, so the page above shows each change as it is made.
-- Table of contents, bookmarks, highlights with notes, search in the book, return from a jump.
-- Reading aloud: the device's text-to-speech follows the page, keeps going with the screen off, is driven from media controls and can highlight the spoken sentence. Or an external TTS server in OpenAI format: nothing is configured but its address and, optionally, an API key — the endpoint, model, voices and answer format are found by probing, one of the server's voices can be picked, and the speech follows the reading position the same way.
+## Reading without a server
 
-- A library of the books in the folders you pick: shelves, authors, series, collections, search.
-- OPDS catalogues, 1.x and 2.0: browsing, search, downloading into the library with progress and a cancel; Project Gutenberg is suggested out of the box.
-- A bookOrbit server: signing in by password or through the server's single sign-on (OIDC), its books with covers and search, downloading them, and finding which of your books the server already has.
+- Open files, add book folders, or download from OPDS. Organize books by shelf, author, series or collection.
+- Use [crengine](https://github.com/koreader/crengine) typography: book-language hyphenation, justification, hanging punctuation, page footnotes and a two-page landscape option.
+- Adjust typography, colours and page layout with a live preview, save appearance profiles, or [style specific book elements with CSS](docs/wiki/custom-css.md).
+- Find text, jump through the contents, keep bookmarks and highlights, or listen with Android text-to-speech. An external OpenAI-compatible speech server is optional.
 
-- Syncing with bookOrbit: the place you got to, both ways, with a later place read elsewhere offered rather than jumped to; highlights with notes and bookmarks, both ways; status and rating; time spent reading for the server's statistics.
-
-The F-Droid listing is pending. A spike has shown that exact positions and highlights can be exchanged with bookOrbit for EPUB; see [docs/spikes/position-contract.md](docs/spikes/position-contract.md).
-
-The engine reads EPUB, FB2, FB3, MOBI (not KF8/AZW3), TXT, RTF, DOC, DOCX, ODT, HTML and CHM. The tests cover EPUB and FB2; the other formats have not been checked in Perigee.
+Formats: EPUB, FB2 (including `.fb2.zip`), FB3, MOBI (not KF8/AZW3), TXT, RTF, DOC, DOCX, ODT, HTML and CHM. PDF and DjVu are not supported.
 
 ## Requirements
 
@@ -42,7 +35,7 @@ The app is on its way to F-Droid (#166). F-Droid will build the same APK from so
 
 **With Obtainium.** [Obtainium](https://github.com/ImranR98/Obtainium) follows a project's GitHub releases and installs and updates the app from them. Add the repository's address, `https://github.com/juev/perigee`, and it picks the release's APK. If *Filter APKs by Regular Expression* was set to an architecture for the earlier releases, clear it: the name of the new APK does not hold one, and the filter leaves nothing to install.
 
-**Pre-releases.** The releases before 0.1.0 are release candidates. The release workflow publishes a tag with a suffix, such as `-rc8`, as a GitHub pre-release; a plain `vX.Y.Z` tag is published as a normal release and becomes the project's Latest. Obtainium leaves a pre-release out of its list unless *Include prereleases* is on in the app's settings there; with the switch off the list is empty, as if the project had published nothing.
+**Pre-releases.** GitHub marks release candidates (`-rc` tags) as pre-releases. Obtainium follows stable releases by default. Enable *Include prereleases* there only if you want to receive release candidates.
 
 **By hand.** Without a second app, download the APK from the release page of the version you want and open it on the phone. Each release also carries `SHA256SUMS`, to check the download against.
 
