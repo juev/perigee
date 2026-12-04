@@ -1,6 +1,6 @@
 # Optional bookOrbit sync
 
-[User guide](README.md) · [Custom CSS](custom-css.md)
+[User guide]([README.md](https://github.com/juev/perigee/wiki)) · [Custom CSS](custom-css.md)
 
 Connect Perigee to a [bookOrbit](https://github.com/bookorbit/bookorbit) server you or someone you trust runs. Perigee does not provide a hosted account. You can skip setup and keep reading local books, taking notes and using bookmarks normally. OPDS catalogues can be used independently.
 
