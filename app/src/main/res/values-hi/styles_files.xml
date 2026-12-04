@@ -1,0 +1,5 @@
+<resources>
+    <string name="styles_import">CSS इंपोर्ट करें</string>
+    <string name="styles_export">CSS निर्यात करें</string>
+    <string name="styles_file_failed">CSS फ़ाइल पढ़ी या लिखी नहीं जा सकी।</string>
+</resources>

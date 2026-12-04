@@ -1,0 +1,15 @@
+<resources>
+    <string name="font_folder_choose">फ़ॉन्ट का फ़ोल्डर चुनें</string>
+    <string name="font_folder_refresh">फ़ॉन्ट की सूची अपडेट करें</string>
+    <string name="font_folder_clear">फ़ोल्डर हटाएँ</string>
+    <string name="font_download">डाउनलोड करें</string>
+    <string name="font_download_family">%1$s डाउनलोड करें</string>
+    <string name="font_working">फ़ॉन्ट लोड हो रहे हैं…</string>
+    <string name="font_folder_failed">फ़ॉन्ट का फ़ोल्डर पढ़ा नहीं जा सका।</string>
+    <string name="font_download_failed">फ़ॉन्ट डाउनलोड नहीं हो सका। फिर कोशिश करें।</string>
+    <string name="font_missing">%1$s उपलब्ध नहीं है। पढ़ने के लिए %2$s इस्तेमाल हो रहा है।</string>
+    <string name="font_locale_current">“%1$s” अब भी इस्तेमाल हो रहा है। इसमें फ़ोन की भाषा के सभी अक्षर नहीं हैं।</string>
+    <string name="font_locale_no_matches">किसी फ़ॉन्ट में फ़ोन की भाषा के सभी अक्षर नहीं हैं। सभी फ़ॉन्ट दिखाए जा रहे हैं।</string>
+    <string name="font_show_all">सभी फ़ॉन्ट दिखाएँ</string>
+    <string name="font_show_matching">फ़ोन की भाषा के फ़ॉन्ट दिखाएँ</string>
+</resources>

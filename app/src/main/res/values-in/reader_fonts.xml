@@ -1,0 +1,15 @@
+<resources>
+    <string name="font_folder_choose">Pilih folder fon</string>
+    <string name="font_folder_refresh">Muat ulang fon</string>
+    <string name="font_folder_clear">Lepas folder</string>
+    <string name="font_download">Unduh</string>
+    <string name="font_download_family">Unduh %1$s</string>
+    <string name="font_working">Memuat fon…</string>
+    <string name="font_folder_failed">Folder fon tidak dapat dibaca.</string>
+    <string name="font_download_failed">Fon tidak dapat diunduh. Coba lagi.</string>
+    <string name="font_missing">%1$s tidak tersedia. Bacaan ditampilkan dengan %2$s.</string>
+    <string name="font_locale_current">“%1$s” masih digunakan. Fon ini tidak mendukung semua huruf bahasa ponsel.</string>
+    <string name="font_locale_no_matches">Tidak ada fon yang mendukung semua huruf bahasa ponsel. Semua fon ditampilkan.</string>
+    <string name="font_show_all">Tampilkan semua fon</string>
+    <string name="font_show_matching">Tampilkan fon untuk bahasa ponsel</string>
+</resources>
