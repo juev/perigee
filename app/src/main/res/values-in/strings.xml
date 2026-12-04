@@ -165,7 +165,9 @@
     <string name="setting_two_pages">Dua halaman saat layar mendatar</string>
     <string name="hint_two_pages">Aktif: dua halaman berdampingan. Nonaktif: satu halaman selebar layar, sehingga tiap baris lebih lega untuk huruf besar.</string>
     <string name="setting_code_size">Ukuran fon kode</string>
-    <string name="setting_full_size_footnotes">Ukuran catatan kaki sama dengan teks</string>
+    <string name="setting_page_footnotes">Tampilkan catatan kaki di bagian bawah halaman</string>
+    <string name="footnote_title">Catatan kaki</string>
+    <string name="footnote_close">Tutup catatan kaki</string>
     <string name="setting_volume_keys">Balik halaman dengan tombol volume</string>
     <string name="setting_brightness_gesture">Atur kecerahan dengan mengusap tepi kiri</string>
     <string name="setting_dim_below_flicker">Lebih redup tanpa kedipan</string>
