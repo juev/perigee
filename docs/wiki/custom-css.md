@@ -154,7 +154,7 @@ body[name="comments"] section p,
 }
 ```
 
-`1urem` is a crengine unit for the reader's default text size. `100%` in the note paragraph would instead use its parent's size, often already reduced by the book or app. Try the built-in **Footnotes as large as the text** option first if size is all you need.
+`1urem` is a crengine unit for the reader's default text size. `100%` in the note paragraph would instead use its parent's size, often already reduced by the book or app. These rules style the book page, not the popup shown when page footnotes are off.
 
 ## Properties and units
 
