@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "Perigee"
-include(":app", ":engine", ":data", ":opds", ":sync", ":sync-fake", ":contract")
+include(":app", ":engine", ":data", ":opds", ":sync", ":sync-fake", ":contract", ":vertical-probe")
