@@ -1652,6 +1652,47 @@ class ReaderScreenTest {
     }
 
     @Test
+    fun turningOffPageFootnotesOpensTheNoteFromItsReference() {
+        val noteText = "Zebras live on the plain."
+        book = TestBook.write(File(activity.cacheDir, "screen-test.fb2"), title = title, note = noteText).apply {
+            writeText(readText().replace("This paragraph cites a note<a", "<a")
+                .replace(">1</a>.</p>", ">Read note</a></p>"))
+        }
+        show()
+        waitForBook()
+        val withFooter = model().state.value.page!!
+        assertTrue("the default page draws the note", withFooter.readingBlocks.any { noteText in it.text })
+        openMenu()
+        rule.onNodeWithContentDescription(string(R.string.action_settings)).performClick()
+        waitForTag("settings")
+        rule.onNodeWithTag("book-styles-open").performScrollTo().performClick()
+        waitForTag("book-styles-sheet")
+        val setting = rule.onNodeWithTag("page-footnotes")
+        setting.performScrollTo().assertIsDisplayed().assertIsOn().performClick()
+        rule.waitUntil(TIMEOUT) { rule.onAllNodes(hasTestTag("page-footnotes") and isOff()).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithTag("full-size-footnotes").assertDoesNotExist()
+        waitFor("the reflow removes the note from the citing page") {
+            model().state.value.let {
+                !it.busy && it.page != null && it.page !== withFooter && it.page.readingBlocks.none { noteText in it.text }
+            }
+        }
+        repeat(2) { rule.runOnUiThread { activity.onBackPressedDispatcher.onBackPressed() } }
+        rule.waitForIdle()
+        val page = model().state.value.page!!
+        assertEquals(withFooter.index, page.index)
+        val reference = page.readingBlocks.single { it.text == "Read note" }
+        rule.onNodeWithTag("page").performTouchInput {
+            val crop = (page.bitmap.width - width) / 2
+            click(Offset((reference.left + reference.right) / 2f - crop, (reference.top + reference.bottom) / 2f))
+        }
+        waitForTag("footnote-dialog")
+        rule.onNodeWithText(noteText, substring = true).assertIsDisplayed()
+        rule.onNodeWithTag("footnote-close").performClick()
+        rule.onNodeWithTag("footnote-dialog").assertDoesNotExist()
+        assertTrue("opening and closing the note keeps the rendered page", page === model().state.value.page)
+    }
+
+    @Test
     fun footnotesCanUseTheMainTextSize() {
         // The first page cites a note, which the engine sets at its bottom.
         book = TestBook.write(File(activity.cacheDir, "screen-test.fb2"), title = title, note = "A note of a few words about zebras on the plain.")
