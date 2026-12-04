@@ -166,7 +166,9 @@
     <string name="setting_two_pages">Two pages in landscape</string>
     <string name="hint_two_pages">On, two pages side by side. Off, one page across the whole width: more room on each line for larger letters.</string>
     <string name="setting_code_size">Code font size</string>
-    <string name="setting_full_size_footnotes">Footnotes as large as the text</string>
+    <string name="setting_page_footnotes">Show footnotes at the bottom of the page</string>
+    <string name="footnote_title">Footnote</string>
+    <string name="footnote_close">Close footnote</string>
     <string name="setting_volume_keys">Volume keys turn pages</string>
     <string name="setting_brightness_gesture">Brightness by sliding along the left edge</string>
     <string name="setting_dim_below_flicker">Darker without flicker</string>

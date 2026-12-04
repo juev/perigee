@@ -107,8 +107,8 @@ data class ReaderPrefs(
     val fractionalPositioning: Int = 0,
     /** Code and preformatted text in percent of the size the engine gives it, one of [MONOSPACE_SIZES]. */
     val monospaceSizePercent: Int = 100,
-    /** Footnotes at the size of the main text; off keeps them compact, smaller than the text. */
-    val fullSizeFootnotes: Boolean = false,
+    /** Place footnotes at the bottom of the citing page instead of opening them on tap. */
+    val pageFootnotes: Boolean = true,
     val lineSpacingPercent: Int = 100,
     val alignment: Alignment = Alignment.Justify,
     val hyphenation: Boolean = true,
@@ -351,6 +351,7 @@ class ReaderPreferences private constructor(private val store: DataStore<Prefere
     private fun restoreAppearance(stored: MutablePreferences, profile: JSONObject, availableFaces: Set<String>): String? {
         var missingFace: String? = null
         for (key in APPEARANCE_KEYS) {
+            if (key == PAGE_FOOTNOTES && !profile.has(key.name)) continue
             when (val value = profile.get(key.name)) {
                 is String -> if (key != FONT_FACE || value in availableFaces) {
                     stored[stringPreferencesKey(key.name)] = value
@@ -381,6 +382,7 @@ class ReaderPreferences private constructor(private val store: DataStore<Prefere
     private fun validateAppearance(profile: JSONObject) {
         val defaults = mutablePreferencesOf().also { write(it, ReaderPrefs()) }.asMap()
         for (key in APPEARANCE_KEYS) {
+            if (key == PAGE_FOOTNOTES && !profile.has(key.name)) continue // Older snapshots didn't choose placement.
             val value = profile.get(key.name)
             if (defaults[key]?.javaClass != value.javaClass || !validAppearanceValue(key, value)) {
                 throw JSONException("Invalid appearance field")
@@ -456,7 +458,7 @@ class ReaderPreferences private constructor(private val store: DataStore<Prefere
             ligatures = p[LIGATURES] ?: d.ligatures,
             fractionalPositioning = p[FRACTIONAL_POSITIONING] ?: d.fractionalPositioning,
             monospaceSizePercent = p[MONOSPACE_SIZE] ?: d.monospaceSizePercent,
-            fullSizeFootnotes = p[FULL_SIZE_FOOTNOTES] ?: d.fullSizeFootnotes,
+            pageFootnotes = p[PAGE_FOOTNOTES] ?: d.pageFootnotes,
             lineSpacingPercent = p[LINE_SPACING] ?: d.lineSpacingPercent,
             alignment = p[ALIGNMENT].enumOr(d.alignment),
             hyphenation = p[HYPHENATION] ?: d.hyphenation,
@@ -511,7 +513,7 @@ class ReaderPreferences private constructor(private val store: DataStore<Prefere
         p[LIGATURES] = v.ligatures
         p[FRACTIONAL_POSITIONING] = v.fractionalPositioning
         p[MONOSPACE_SIZE] = v.monospaceSizePercent
-        p[FULL_SIZE_FOOTNOTES] = v.fullSizeFootnotes
+        p[PAGE_FOOTNOTES] = v.pageFootnotes
         p[LINE_SPACING] = v.lineSpacingPercent
         p[ALIGNMENT] = v.alignment.name
         p[HYPHENATION] = v.hyphenation
@@ -571,8 +573,8 @@ class ReaderPreferences private constructor(private val store: DataStore<Prefere
         private val LIGATURES = booleanPreferencesKey("ligatures")
         private val FRACTIONAL_POSITIONING = intPreferencesKey("fractional_positioning")
         private val MONOSPACE_SIZE = intPreferencesKey("monospace_size_percent")
-        // Absent in an installation from before the choice: it reads as compact, as notes were then.
-        private val FULL_SIZE_FOOTNOTES = booleanPreferencesKey("full_size_footnotes")
+        // The old full_size_footnotes value described size, not placement.
+        private val PAGE_FOOTNOTES = booleanPreferencesKey("page_footnotes")
         // "embedded_fonts", the switch for the fonts a book carries, is no longer read: those fonts are always
         // allowed, and a false an older version stored must not turn them off. The name is not to be reused.
         private val LINE_SPACING = intPreferencesKey("line_spacing")
@@ -615,7 +617,7 @@ class ReaderPreferences private constructor(private val store: DataStore<Prefere
         private val APPEARANCE_KEYS = listOf(
             COLOR_SCHEME, DAY_SCHEME, NIGHT_SCHEME, FONT_FACE, OVERRIDE_BOOK_FONT, FONT_SIZE, FONT_WEIGHT,
             ANTIALIASING, HINTING, LIGATURES, FRACTIONAL_POSITIONING, MONOSPACE_SIZE,
-            FULL_SIZE_FOOTNOTES, LINE_SPACING, ALIGNMENT, HYPHENATION, PARAGRAPH_SPACING, PARAGRAPH_INDENT,
+            PAGE_FOOTNOTES, LINE_SPACING, ALIGNMENT, HYPHENATION, PARAGRAPH_SPACING, PARAGRAPH_INDENT,
             PAGE_MARGINS, TWO_PAGES,
         )
 

@@ -981,11 +981,23 @@ Java_org_evsyukov_perigee_engine_NativeEngine_linkAt(JNIEnv* env, jobject, jlong
     lString32 href = at.getHRef(anchor);
     if (href.empty()) return nullptr;
     lString32 target;
+    lString32 footnote;
     if (href[0] == '#' && href.length() > 1) {
-        ldomNode* node = view->getDocument()->getElementById(href.c_str() + 1);
-        if (node) target = ldomXPointer(node, 0).toString();
+        auto* doc = view->getDocument();
+        if (auto* node = doc->getElementById(href.c_str() + 1)) {
+            target = ldomXPointer(node, 0).toString();
+            if (!doc->getDocFlag(DOC_FLAG_ENABLE_FOOTNOTES)) {
+                for (auto* block = node; block; block = block->getParentNode()) {
+                    const auto style = block->getStyle();
+                    if (!style.isNull() && STYLE_HAS_CR_HINT(style, FOOTNOTE_INPAGE)) {
+                        footnote = block->getText(U'\n').trim();
+                        break;
+                    }
+                }
+            }
+        }
     }
-    return toJava(env, {href, anchor.isNull() ? lString32() : anchor.toString(), target});
+    return toJava(env, {href, anchor.isNull() ? lString32() : anchor.toString(), target, footnote});
 }
 
 JNIEXPORT jobjectArray JNICALL

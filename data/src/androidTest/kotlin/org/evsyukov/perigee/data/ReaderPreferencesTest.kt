@@ -71,7 +71,7 @@ class ReaderPreferencesTest {
     @Test
     fun appearanceProfilesAndUndoSurviveStoreRecreation() = runBlocking<Unit> {
         val first = preferences(store(file))
-        first.update { ReaderPrefs(fontSize = 32, fullSizeFootnotes = true, userCss = "p { color: red; }") }
+        first.update { ReaderPrefs(fontSize = 32, pageFootnotes = false, userCss = "p { color: red; }") }
         first.saveAppearanceProfile("Крупный текст")
         first.update { ReaderPrefs(fontSize = 21, userCss = "p { color: blue; }") }
         jobs.removeAt(jobs.lastIndex).cancelAndJoin()
@@ -79,7 +79,7 @@ class ReaderPreferencesTest {
         assertEquals(listOf("Крупный текст"), second.appearanceProfiles.first())
         assertEquals(21, second.prefs.first().fontSize)
         second.applyAppearanceProfile("Крупный текст", setOf(ReaderPrefs().fontFace))
-        assertEquals(ReaderPrefs(fontSize = 32, fullSizeFootnotes = true, userCss = "p { color: blue; }"), second.prefs.first())
+        assertEquals(ReaderPrefs(fontSize = 32, pageFootnotes = false, userCss = "p { color: blue; }"), second.prefs.first())
         jobs.removeAt(jobs.lastIndex).cancelAndJoin()
         val third = preferences(store(file))
         assertTrue(third.canUndoAppearanceProfile.first())
@@ -225,10 +225,9 @@ class ReaderPreferencesTest {
     }
 
     @Test
-    fun notesStayCompactUntilTheReaderChoosesTheMainTextSizeAndTheChoiceOutlivesARestart() = runBlocking<Unit> {
-        assertFalse("a fresh install has compact notes", preferences(store(fresh)).prefs.first().fullSizeFootnotes)
+    fun placementDefaultsToPageFootnotesAndTheChoiceOutlivesARestart() = runBlocking<Unit> {
+        assertTrue("a fresh install shows page footnotes", preferences(store(fresh)).prefs.first().pageFootnotes)
 
-        // As a version without the choice left it: other settings of the reader's own, and no key for the notes.
         val old = store(file)
         old.edit {
             it[intPreferencesKey("font_size")] = 24
@@ -237,20 +236,54 @@ class ReaderPreferencesTest {
         }
         val upgraded = preferences(old)
         val kept = ReaderPrefs(fontSize = 24, lineSpacingPercent = 150, userCss = "p { color: #333 }")
-        assertEquals("an older installation keeps compact notes and its own settings", kept, upgraded.prefs.first())
+        assertEquals("an older installation keeps its own settings", kept, upgraded.prefs.first())
+        for (oldSize in listOf(false, true)) {
+            old.edit { it[booleanPreferencesKey("full_size_footnotes")] = oldSize }
+            assertEquals("legacy size doesn't select placement", kept, upgraded.prefs.first())
+        }
 
-        upgraded.update { it.copy(fullSizeFootnotes = true) }
-        assertEquals("the notes change, nothing else does", kept.copy(fullSizeFootnotes = true), upgraded.prefs.first())
+        upgraded.update { it.copy(pageFootnotes = false) }
+        assertEquals("the notes change, nothing else does", kept.copy(pageFootnotes = false), upgraded.prefs.first())
 
         // The app started again: a new store reads the same file.
         jobs.removeAt(jobs.lastIndex).cancelAndJoin()
         val restarted = preferences(store(file))
-        assertEquals("main-size notes after a restart", kept.copy(fullSizeFootnotes = true), restarted.prefs.first())
+        assertEquals("popup mode after a restart", kept.copy(pageFootnotes = false), restarted.prefs.first())
 
-        restarted.update { it.copy(fullSizeFootnotes = false) }
+        restarted.update { it.copy(pageFootnotes = true) }
         assertEquals(kept, restarted.prefs.first())
         jobs.removeAt(jobs.lastIndex).cancelAndJoin()
-        assertEquals("compact again after another restart", kept, preferences(store(file)).prefs.first())
+        assertEquals("page footnotes again after another restart", kept, preferences(store(file)).prefs.first())
+    }
+
+    @Test
+    fun anOldProfileRestoresAppearanceWithoutChangingFootnotePlacement() = runBlocking<Unit> {
+        val stored = store(file)
+        val reader = preferences(stored)
+        val faces = setOf(ReaderPrefs().fontFace)
+        val catalogKey = stringPreferencesKey("appearance_profiles")
+        val profile = "Previous version"
+        reader.update { it.copy(fontSize = 31) }
+        reader.saveAppearanceProfile(profile)
+        val catalog = JSONObject(checkNotNull(stored.data.first()[catalogKey]))
+        catalog.getJSONObject("profiles").getJSONObject(profile).apply {
+            remove("page_footnotes")
+            put("full_size_footnotes", true)
+        }
+        stored.edit { it[catalogKey] = catalog.toString() }
+
+        val current = ReaderPrefs(fontSize = 22, pageFootnotes = false, userCss = "p { color: inherit; }")
+        reader.update { current }
+        reader.applyAppearanceProfile(profile, faces)
+        assertEquals(current.copy(fontSize = 31), reader.prefs.first())
+        reader.update { it.copy(pageFootnotes = true) }
+        reader.undoAppearanceProfile(faces)
+        assertEquals(current, reader.prefs.first())
+
+        reader.saveAppearanceProfile("Current")
+        val snapshot = JSONObject(checkNotNull(stored.data.first()[catalogKey])).getJSONObject("profiles").getJSONObject("Current")
+        assertEquals(false, snapshot.getBoolean("page_footnotes"))
+        assertFalse(snapshot.has("full_size_footnotes"))
     }
 
     @Test

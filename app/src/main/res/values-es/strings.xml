@@ -165,7 +165,9 @@
     <string name="setting_two_pages">Dos páginas en horizontal</string>
     <string name="hint_two_pages">Activado: dos páginas lado a lado. Desactivado: una página de ancho completo, con más espacio en cada línea para letras grandes.</string>
     <string name="setting_code_size">Tamaño de la fuente del código</string>
-    <string name="setting_full_size_footnotes">Notas al pie del mismo tamaño que el texto</string>
+    <string name="setting_page_footnotes">Mostrar notas al pie de la página</string>
+    <string name="footnote_title">Nota al pie</string>
+    <string name="footnote_close">Cerrar nota al pie</string>
     <string name="setting_volume_keys">Pasar páginas con los botones de volumen</string>
     <string name="setting_brightness_gesture">Ajustar el brillo al deslizar por el borde izquierdo</string>
     <string name="setting_dim_below_flicker">Reducir más el brillo sin parpadeos</string>

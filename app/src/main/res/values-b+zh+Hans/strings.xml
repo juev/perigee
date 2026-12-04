@@ -165,7 +165,9 @@
     <string name="setting_two_pages">横屏双页</string>
     <string name="hint_two_pages">开启时双页并排。关闭时单页占满屏幕宽度，每行有更多空间，可使用更大的字号。</string>
     <string name="setting_code_size">代码字号</string>
-    <string name="setting_full_size_footnotes">脚注与正文同字号</string>
+    <string name="setting_page_footnotes">在页底显示脚注</string>
+    <string name="footnote_title">脚注</string>
+    <string name="footnote_close">关闭脚注</string>
     <string name="setting_volume_keys">用音量键翻页</string>
     <string name="setting_brightness_gesture">沿左侧边缘滑动调节亮度</string>
     <string name="setting_dim_below_flicker">进一步调暗，避免频闪</string>

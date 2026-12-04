@@ -308,8 +308,8 @@ internal fun BookStylesSheet(
             onLess = { onChange { it.copy(monospaceSizePercent = stepped(it.monospaceSizePercent, -1, ReaderPrefs.MONOSPACE_SIZES)) } },
             onMore = { onChange { it.copy(monospaceSizePercent = stepped(it.monospaceSizePercent, 1, ReaderPrefs.MONOSPACE_SIZES)) } },
         )
-        Toggle(R.string.setting_full_size_footnotes, prefs.fullSizeFootnotes, "full-size-footnotes") { on ->
-            onChange { it.copy(fullSizeFootnotes = on) }
+        Toggle(R.string.setting_page_footnotes, prefs.pageFootnotes, "page-footnotes") { on ->
+            onChange { it.copy(pageFootnotes = on) }
         }
         SettingsLink(R.string.book_styles_custom_css, "styles-open", onStyles)
     }

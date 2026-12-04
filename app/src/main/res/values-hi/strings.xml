@@ -165,7 +165,9 @@
     <string name="setting_two_pages">आड़ी स्क्रीन पर दो पृष्ठ</string>
     <string name="hint_two_pages">चालू: दो पृष्ठ साथ-साथ। बंद: पूरी चौड़ाई में एक पृष्ठ, जिससे हर पंक्ति में बड़े अक्षरों के लिए ज़्यादा जगह मिलती है।</string>
     <string name="setting_code_size">कोड के फ़ॉन्ट का आकार</string>
-    <string name="setting_full_size_footnotes">पादटिप्पणियाँ पाठ जितनी बड़ी रखें</string>
+    <string name="setting_page_footnotes">पृष्ठ के नीचे पादटिप्पणियाँ दिखाएँ</string>
+    <string name="footnote_title">पादटिप्पणी</string>
+    <string name="footnote_close">पादटिप्पणी बंद करें</string>
     <string name="setting_volume_keys">वॉल्यूम बटन से पृष्ठ पलटें</string>
     <string name="setting_brightness_gesture">बाएँ किनारे पर स्वाइप करके चमक बदलें</string>
     <string name="setting_dim_below_flicker">बिना झिलमिलाहट के और कम चमक</string>

@@ -165,7 +165,9 @@
     <string name="setting_two_pages">Две страницы в альбомной ориентации</string>
     <string name="hint_two_pages">Включено — две страницы рядом. Выключено — одна страница во всю ширину: в строке больше места для крупных букв.</string>
     <string name="setting_code_size">Размер шрифта в примерах кода</string>
-    <string name="setting_full_size_footnotes">Сноски того же размера, что и текст</string>
+    <string name="setting_page_footnotes">Сноски внизу страницы</string>
+    <string name="footnote_title">Сноска</string>
+    <string name="footnote_close">Закрыть сноску</string>
     <string name="setting_volume_keys">Листать кнопками громкости</string>
     <string name="setting_brightness_gesture">Яркость движением по левому краю</string>
     <string name="setting_dim_below_flicker">Темнее без мерцания</string>

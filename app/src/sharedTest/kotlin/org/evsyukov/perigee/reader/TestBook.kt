@@ -63,7 +63,14 @@ $binary
     }
 
     /** The same book as an EPUB: one chapter, named by the series as calibre names it. */
-    fun epub(file: File, title: String, author: String = "Test Author", series: String? = null, seriesNumber: Int = 0): File {
+    fun epub(
+        file: File,
+        title: String,
+        author: String = "Test Author",
+        series: String? = null,
+        seriesNumber: Int = 0,
+        note: String? = null,
+    ): File {
         ZipOutputStream(file.outputStream()).use { zip ->
             // The EPUB container requires an uncompressed mimetype entry first.
             val mimetype = "application/epub+zip".toByteArray()
@@ -109,12 +116,18 @@ $binary
             val body = (1..60).joinToString("\n") { n ->
                 "<p>Paragraph $n. " + "The quick brown fox jumps over the lazy dog while the engine lays out this line. ".repeat(3) + "</p>"
             }
+            val references = if (note == null) "" else
+                """<p><a epub:type="noteref" href="#note-anchor">Read note</a></p><p><a href="#ordinary">Ordinary link</a></p>"""
+            val endMatter = if (note == null) "" else
+                """<aside epub:type="footnote" id="note"><p id="note-anchor">$note</p></aside><p id="ordinary">Ordinary destination.</p>"""
             entry(
                 "c1.xhtml",
                 """<?xml version="1.0" encoding="UTF-8"?>
-<html xmlns="http://www.w3.org/1999/xhtml"><head><title>$title</title></head>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><title>$title</title></head>
 <body><h1>$title</h1>
+$references
 $body
+$endMatter
 </body></html>""",
             )
         }
