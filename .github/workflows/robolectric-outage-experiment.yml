@@ -32,19 +32,32 @@ jobs:
           echo "source=$(git rev-parse HEAD) baseline=$base"
           trap 'git restore -- app/build.gradle.kts' EXIT
           runner=docs/research/robolectric-ci/replay.py
-          tasks=(:app:testFdroidDebugUnitTest :app:testPlayDebugUnitTest)
+          # Keep an unrelated Gradle-library Central limit from stopping the SDK experiment.
+          cat > "$out/central.init.gradle" <<'GRADLE'
+          gradle.settingsEvaluated { settings ->
+              def repository = settings.dependencyResolutionManagement.repositories.find {
+                  it instanceof org.gradle.api.artifacts.repositories.MavenArtifactRepository &&
+                      it.url.host == 'repo.maven.apache.org'
+              }
+              assert repository != null : 'The canonical Maven Central repository was not found'
+              repository.setUrl('https://maven-central.storage-download.googleapis.com/maven2')
+              println("Experiment Gradle dependency repository: ${repository.url}")
+          }
+          GRADLE
+          gradle=(-I "$out/central.init.gradle")
+          tasks=("${gradle[@]}" :app:testFdroidDebugUnitTest :app:testPlayDebugUnitTest)
           git show "$base:app/build.gradle.kts" > app/build.gradle.kts
           python3 "$runner" baseline "$out/baseline" -- "${tasks[@]}" | tee "$out/baseline.log"
           git restore -- app/build.gradle.kts
           python3 "$runner" cold "$out/cold" -- "${tasks[@]}" | tee "$out/cold.log"
           python3 "$runner" warm "$out/warm" --m2 "$out/cold/m2" -- "${tasks[@]}" | tee "$out/warm.log"
           python3 docs/research/robolectric-ci/compare.py "$out"/{baseline,cold,warm}
-          python3 "$runner" blocked "$out/diagnostic" -- :app:testFdroidDebugUnitTest --tests org.evsyukov.perigee.diagnostics.DiagnosticTraceTest -PperigeeDiagnostics=true -PperigeeAbis=arm64-v8a,x86_64 | tee "$out/diagnostic.log"
+          python3 "$runner" blocked "$out/diagnostic" -- "${gradle[@]}" :app:testFdroidDebugUnitTest --tests org.evsyukov.perigee.diagnostics.DiagnosticTraceTest -PperigeeDiagnostics=true -PperigeeAbis=arm64-v8a,x86_64 | tee "$out/diagnostic.log"
           method=previewLayersOnlyTheReadersEditsOverNewerSavedValues
           package=org.evsyukov.perigee.reader
-          python3 "$runner" warm "$out/profile-android" --m2 "$out/cold/m2" -- :app:testFdroidDebugUnitTest --tests "$package.AppearanceProfileTest.$method" | tee "$out/profile-android.log"
+          python3 "$runner" warm "$out/profile-android" --m2 "$out/cold/m2" -- "${gradle[@]}" :app:testFdroidDebugUnitTest --tests "$package.AppearanceProfileTest.$method" | tee "$out/profile-android.log"
           git apply docs/research/robolectric-ci/appearance-probe.patch
-          python3 "$runner" blocked "$out/profile-jvm" -- :app:testFdroidDebugUnitTest --tests "$package.ReadingSetupDraftJvmProbeTest.$method" | tee "$out/profile-jvm.log"
+          python3 "$runner" blocked "$out/profile-jvm" -- "${gradle[@]}" :app:testFdroidDebugUnitTest --tests "$package.ReadingSetupDraftJvmProbeTest.$method" | tee "$out/profile-jvm.log"
       - name: Keep experiment results
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
