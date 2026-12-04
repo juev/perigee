@@ -20,6 +20,31 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class AppearanceProfileTest {
     @Test
+    fun absentLineSpacingDefaultsTo100AndSaved120SurvivesReopeningAndProfileApply() = runBlocking<Unit> {
+        val dir = kotlin.io.path.createTempDirectory().toFile()
+        val file = dir.resolve("reader.preferences_pb")
+        val firstJob = Job()
+        val reopenedJob = Job()
+        try {
+            val first = ReaderPreferences.inFile(file, CoroutineScope(Dispatchers.IO + firstJob))
+            assertEquals("unset line spacing", 100, first.prefs.first().lineSpacingPercent)
+            first.update { it.copy(lineSpacingPercent = 120) }
+            first.saveAppearanceProfile("Roomier lines")
+            firstJob.cancelAndJoin()
+
+            val reopened = ReaderPreferences.inFile(file, CoroutineScope(Dispatchers.IO + reopenedJob))
+            assertEquals("stored line spacing", 120, reopened.prefs.first().lineSpacingPercent)
+            reopened.update { it.copy(lineSpacingPercent = 100) }
+            reopened.applyAppearanceProfile("Roomier lines", setOf(ReaderPrefs().fontFace))
+            assertEquals("profile line spacing", 120, reopened.prefs.first().lineSpacingPercent)
+        } finally {
+            firstJob.cancelAndJoin()
+            reopenedJob.cancelAndJoin()
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun newAppearanceProfilesDoNotStoreWordEmphasis() = runBlocking<Unit> {
         val dir = kotlin.io.path.createTempDirectory().toFile()
         val job = Job()
