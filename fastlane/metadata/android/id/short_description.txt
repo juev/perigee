@@ -1,0 +1,1 @@
+Pembaca e-book luring dengan sinkronisasi opsional ke server bookOrbit Anda.

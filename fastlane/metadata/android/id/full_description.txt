@@ -1,0 +1,27 @@
+Baca e-book dari perangkat, buat catatan, dan simpan pembatas buku secara luring dengan Perigee. Anda tidak memerlukan akun atau server. Jika memiliki server bookOrbit atau akses ke salah satunya, Anda bisa menyambungkannya untuk menyinkronkan posisi baca, sorotan dengan catatan, dan pembatas buku antarperangkat.
+
+Sinkronisasi bookOrbit opsional
+• Sinkronkan posisi baca, sorotan dengan catatan, dan pembatas buku untuk buku yang cocok. Jika ada posisi yang lebih baru di perangkat lain, Perigee memberi Anda pilihan untuk melanjutkan dari posisi tersebut.
+• Sinkronkan status baca dan nilai buku, serta kirim durasi membaca ke server Anda.
+• Jelajahi rak dan koleksi di server, unduh buku untuk dibaca luring, atau kirim buku dari perangkat ke server saat Anda menginginkannya.
+• Masuk dengan kata sandi atau gunakan SSO jika didukung oleh server.
+
+Membaca
+• Tata letak halaman memakai crengine, mesin KOReader, dengan pemenggalan kata berdasarkan kamus, perataan kiri-kanan, dan tanda baca gantung.
+• Balik halaman dengan ketukan, usapan, atau tombol volume.
+• Skema siang, malam, sepia, dan hitam OLED. Gunakan skema sesuai cahaya sekitar atau atur jadwal untuk warna hangat.
+• Atur fon, ukuran, ketebalan, spasi baris, perataan, inden dan jarak paragraf, serta margin. Anda juga dapat memakai lembar gaya sendiri.
+• Teks besar, satu atau dua halaman dalam orientasi lanskap, dan catatan kaki di bawah halaman atau di jendela pop-up.
+• Gunakan daftar isi, pembatas buku, sorotan dengan catatan, dan pencarian di dalam buku. Kembali ke posisi sebelumnya setelah melompat ke bagian lain.
+• Salin, bagikan, terjemahkan, atau cari teks pilihan dengan aplikasi yang terpasang.
+
+Perpustakaan
+• Buku dari folder pilihan Anda, lengkap dengan sampul, penulis, dan seri. Buka juga buku yang dibagikan dari aplikasi lain.
+• Rak sedang dibaca, akan dibaca, sudah dibaca, dan favorit; koleksi, pencarian, serta pengurutan.
+• Jelajahi katalog OPDS, cari, dan unduh buku.
+
+Format: EPUB, FB2 (termasuk dalam arsip ZIP), FB3, MOBI (kecuali KF8 dan AZW3), TXT, RTF, DOC, DOCX, ODT, HTML, dan CHM. PDF dan DjVu tidak didukung.
+
+Dengan sinkronisasi bookOrbit, EPUB dapat menyandingkan posisi baca yang tepat dengan pembaca web. Untuk format lain, posisi di pembaca web mungkin tidak sama persis.
+
+Tanpa iklan dan tanpa analitik. Perigee adalah perangkat lunak bebas berlisensi GNU GPL versi 3 atau yang lebih baru dan tidak berafiliasi dengan bookOrbit maupun KOReader.
