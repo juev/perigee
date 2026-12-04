@@ -475,6 +475,8 @@
     <string name="import_failed_not_a_book">No es un libro que Perigee pueda leer</string>
     <string name="import_failed_unreadable">No se pudo leer el libro: es posible que el archivo esté dañado</string>
     <string name="import_failed_not_copied">No se pudo copiar el archivo a la app</string>
+    <string name="server_tabs_previous">Mostrar pestañas anteriores</string>
+    <string name="server_tabs_next">Mostrar pestañas siguientes</string>
     <string name="server_section_home">Inicio</string>
     <string name="server_section_catalogue">Catálogo</string>
     <string name="server_section_collections">Colecciones</string>

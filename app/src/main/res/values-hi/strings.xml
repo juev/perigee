@@ -467,6 +467,8 @@
     <string name="import_failed_not_a_book">यह ऐसी किताब नहीं है जिसे Perigee पढ़ सके</string>
     <string name="import_failed_unreadable">किताब नहीं पढ़ी जा सकी: फ़ाइल खराब हो सकती है</string>
     <string name="import_failed_not_copied">फ़ाइल ऐप में कॉपी नहीं हो सकी</string>
+    <string name="server_tabs_previous">पिछले टैब दिखाएँ</string>
+    <string name="server_tabs_next">अगले टैब दिखाएँ</string>
     <string name="server_section_home">होम</string>
     <string name="server_section_catalogue">कैटलॉग</string>
     <string name="server_section_collections">संग्रह</string>

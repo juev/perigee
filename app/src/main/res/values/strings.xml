@@ -470,6 +470,8 @@
     <string name="import_failed_not_a_book">Not a book Perigee reads</string>
     <string name="import_failed_unreadable">The book could not be read: the file may be damaged</string>
     <string name="import_failed_not_copied">The file could not be copied into the app</string>
+    <string name="server_tabs_previous">Show previous tabs</string>
+    <string name="server_tabs_next">Show next tabs</string>
     <string name="server_section_home">Home</string>
     <string name="server_section_catalogue">Catalogue</string>
     <string name="server_section_collections">Collections</string>
