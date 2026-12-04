@@ -121,8 +121,7 @@ A character the chosen font lacks is looked up first in Android's Noto Serif if 
 | Paragraph spacing | `paragraphSpacingPercent` | In percent of the font size; `null` leaves it to the book. |
 | Paragraph indent | `paragraphIndent` | On or off; `null` leaves it to the book. |
 | Page margins | `marginHorizontal`, `marginTop`, `marginBottom` | |
-| Footnotes | `footnotes` | Notes at the bottom of the page that cites them. |
-| Footnote size | `fullSizeFootnotes` | Off by default: notes compact, at 80 %. On, note text at the reader's font size, see Footnotes. |
+| Page footnotes | `footnotes` | On by default: compact notes at the bottom of the citing page. Off: no inserted footer. |
 | Two pages | `twoPages` | Side by side; the screen decides when to use it. |
 | Visible side margin | `visibleMarginHorizontal` | Not a setting: how much of `marginHorizontal` the screen shows, given with two pages only, null otherwise. See Two pages. |
 | Own styles | `userCss` | CSS the owner wrote, as written; see The owner's CSS. |
@@ -153,11 +152,11 @@ Such a note is shown under a rule at the bottom of the page whose text links to 
 
 By default notes are compact: set at 80 % of the size they would have, with line height to match. Each in-page note stays whole on the leaf that cites it. If the remaining space is too small, the citing line and note move to the next leaf together, with any lines that must stay with the citation and can fit. Only a note taller than a full usable leaf may continue across leaves. If a citation and its whole note cannot physically share a fresh leaf, the note stays whole on the following leaf. If one line cites multiple notes that cannot all share its leaf, the remaining notes follow in citation order without splitting any note that fits a full leaf. In a spread, the same rules apply to each leaf separately.
 
-The paragraph spacing setting does not reach note paragraphs. The FB2 reference in the text keeps its own size from `fb2.css`. The size is the same with footnotes off, where notes stay at the end of the chapter or the book.
+The paragraph spacing setting does not reach note paragraphs. The reference in the text keeps its own size.
 
-The switch "Footnotes as large as the text" (`ReaderPrefs.fullSizeFootnotes`, off by default) sets note text at the reader's font size instead. It is an option, not a new default: a fresh install and an installation from before the switch, which has no stored value for it, keep compact notes until the reader turns it on, and the choice is kept across restarts. On, the note and every block inside it, its paragraphs and titles, take `1urem`, the engine's unit for the size of the document's default font, which is the reader's size; the rule is `!important` and comes after the book's CSS, so neither a smaller ancestor, nor the book's rules for the note or its paragraphs, nor an inline style makes the note smaller. `rem` is not used: it follows the root of the book's own CSS, which a book may scale (`html { font-size: 62.5% }`, with the body set back to `1.6rem`); crengine matches `html` to the root of each EPUB file. Text inside a note's blocks that the book sizes, such as `sup` or `small`, keeps its size relative to them, and the reference in the text keeps its own. The paragraph spacing rule and the line height work as for compact notes. A book that shrinks all its text, root and body alike, gets notes larger than its text: they follow the reader's size, not the book's.
+**Show footnotes at the bottom of the page** (`ReaderPrefs.pageFootnotes`) is on by default. Off removes the inserted footer without removing the reference or the book's original end matter. Tapping a reference to a marked note opens its text in a scrollable dialog without changing the current page or link history. Close it with the close button, by tapping outside, or with Android Back. Ordinary links and reference taps with footers on work as before.
 
-The cost is room on the page. A note at the size of the text takes more lines, so it leaves less of the page for the text that cites it, and a long note goes on to the following pages; a book with many notes takes more pages. How much more has not been measured on real books. Nothing of a note is dropped or shrunk again to fit. Rules of the owner's CSS are appended after the app's, as for every other setting. A change of the switch lays the book out again and keeps the place, as other layout settings do. The engine's cache entry for a book is found by its file name, CRC and flags, not by the stylesheet: on opening, the engine compares the stylesheet and rendering settings kept with the entry with the current ones and lays the book out again when they differ, so a layout made with the other note size is not reused.
+Changing the switch lays the book out again and keeps the reading position. The choice survives restarts and is saved in new appearance profiles. The old size setting does not choose placement; applying an older profile with no placement value leaves the current choice alone.
 
 ### The owner's CSS
 
@@ -231,7 +230,7 @@ The page-number node offers the previous and next page actions where another scr
 
 Reading settings starts with the colour scheme and the direct typography controls. The navigation rows follow them: **Book formatting**, **Screen and controls**, **Read aloud**, **Appearance profiles**, **Reading setup**, and the font trial. The first two open sheets over the current page. Back returns to the list at the same scroll position, and closing the CSS editor returns to Book formatting.
 
-**Book formatting** puts **Code font size** and **Footnotes as large as the text** below the book-style overrides and above **Custom CSS**. Set page margins in **Reading setup** or apply an appearance profile with the desired margins.
+**Book formatting** puts **Code font size** and **Show footnotes at the bottom of the page** below the book-style overrides and above **Custom CSS**. Set page margins in **Reading setup** or apply an appearance profile with the desired margins.
 
 **Screen and controls** contains the page-turn direction, landscape layout, tap zones, volume buttons, corner shortcuts, brightness gestures, automatic day and night, the warm filter, screen timeout, progress line width, and the reading ruler.
 

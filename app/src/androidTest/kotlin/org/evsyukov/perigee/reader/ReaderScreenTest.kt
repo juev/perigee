@@ -43,6 +43,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
@@ -1693,7 +1694,7 @@ class ReaderScreenTest {
     }
 
     @Test
-    fun footnotesCanUseTheMainTextSize() {
+    fun pageFootnotesCanBeTurnedBackOnWithoutLosingThePlace() {
         // The first page cites a note, which the engine sets at its bottom.
         book = TestBook.write(File(activity.cacheDir, "screen-test.fb2"), title = title, note = "A note of a few words about zebras on the plain.")
         show()
@@ -1704,33 +1705,78 @@ class ReaderScreenTest {
         rule.onNodeWithContentDescription(string(R.string.action_settings)).performClick()
         waitForTag("settings")
         rule.waitForIdle()
-        // Footnotes stay compact unless the reader asks for them at the size of the main text.
-        rule.onNodeWithTag("full-size-footnotes").assertDoesNotExist()
         rule.onNodeWithTag("book-styles-open").performScrollTo().performClick()
-        rule.onNodeWithText(string(R.string.setting_full_size_footnotes)).performScrollTo().assertIsDisplayed()
-        assertFalse(model().prefs.value.fullSizeFootnotes)
-        val fullSize = rule.onNodeWithTag("full-size-footnotes")
-        fullSize.performScrollTo().assertIsOff().performClick()
-        // The switch shows the stored value once it comes back.
-        rule.waitUntil(TIMEOUT) { rule.onAllNodes(hasTestTag("full-size-footnotes") and isOn()).fetchSemanticsNodes().isNotEmpty() }
-        fullSize.assertIsOn()
-        assertTrue("the model has it", model().prefs.value.fullSizeFootnotes)
-        assertTrue("it is stored", runBlocking { preferences.prefs.first() }.fullSizeFootnotes)
-        // The book is laid out again with it: the page that cites the note is drawn anew, at the same place.
-        waitFor("the page is drawn with the note at the size of the text") {
+        rule.onNodeWithText(string(R.string.setting_page_footnotes)).performScrollTo().assertIsDisplayed()
+        val setting = rule.onNodeWithTag("page-footnotes")
+        setting.performScrollTo().assertIsOn().performClick()
+        rule.waitUntil(TIMEOUT) { rule.onAllNodes(hasTestTag("page-footnotes") and isOff()).fetchSemanticsNodes().isNotEmpty() }
+        assertFalse("popup mode is stored", runBlocking { preferences.prefs.first() }.pageFootnotes)
+        waitFor("the page is drawn without a footer") {
             model().state.value.let { !it.busy && it.page?.bitmap?.sameAs(compactPage.bitmap) == false }
         }
         assertEquals(0, shownPage())
 
-        fullSize.performClick()
-        rule.waitUntil(TIMEOUT) { rule.onAllNodes(hasTestTag("full-size-footnotes") and isOff()).fetchSemanticsNodes().isNotEmpty() }
-        fullSize.assertIsOff()
-        assertFalse("compact again in the model", model().prefs.value.fullSizeFootnotes)
-        assertFalse("and in the store", runBlocking { preferences.prefs.first() }.fullSizeFootnotes)
+        setting.performClick()
+        rule.waitUntil(TIMEOUT) { rule.onAllNodes(hasTestTag("page-footnotes") and isOn()).fetchSemanticsNodes().isNotEmpty() }
+        assertTrue("page footnotes are stored", runBlocking { preferences.prefs.first() }.pageFootnotes)
         waitFor("the page is drawn as it was with compact notes") {
             model().state.value.let { !it.busy && it.page?.bitmap?.sameAs(compactPage.bitmap) == true }
         }
         assertEquals(0, shownPage())
+    }
+
+    @Test
+    fun aLongEpubNoteOpensInPlaceWithoutInterceptingOrdinaryLinks() {
+        val tail = "End of the footnote."
+        book = TestBook.epub(File(activity.cacheDir, "screen-note.epub"), "Note test $title",
+            note = "A long paragraph in the footnote. ".repeat(140) + tail)
+        runBlocking { preferences.update { it.copy(pageFootnotes = false) } }
+        show()
+        waitForBook()
+        val page = model().state.value.page!!
+        val hadHistory = model().state.value.canGoBack
+        fun tapLink(text: String) {
+            val link = page.readingBlocks.single { it.text == text }
+            rule.onNodeWithTag("page").performTouchInput {
+                click(Offset((link.left + link.right) / 2f - (page.bitmap.width - width) / 2, (link.top + link.bottom) / 2f))
+            }
+        }
+        fun note() {
+            tapLink("Read note")
+            waitForTag("footnote-dialog")
+        }
+        fun closedInPlace() {
+            rule.waitUntil(TIMEOUT) { rule.onAllNodesWithTag("footnote-dialog").fetchSemanticsNodes().isEmpty() }
+            assertTrue("the underlying page does not move", page === model().state.value.page)
+            assertEquals("the popup doesn't add a jump", hadHistory, model().state.value.canGoBack)
+        }
+
+        assertFalse(page.readingBlocks.any { "A long paragraph in the footnote." in it.text })
+        note()
+        val body = rule.onNodeWithTag("footnote-text")
+        body.assertIsDisplayed()
+        val semantics = body.fetchSemanticsNode().config
+        assertTrue("the complete note is supplied to the scrollable dialog",
+            semantics[SemanticsProperties.Text].single().text.endsWith(tail))
+        val scroll = semantics[SemanticsProperties.VerticalScrollAxisRange]
+        assertTrue(scroll.maxValue() > 0f)
+        body.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 500f) }
+        rule.waitUntil(TIMEOUT) { scroll.value() > 0f }
+        tapPage(0.5f, 0.04f) // Above the centered dialog, in the dimmed area.
+        closedInPlace()
+
+        note()
+        val automation = InstrumentationRegistry.getInstrumentation().getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES)
+        val back = automation.executeShellCommand("input keyevent KEYCODE_BACK")
+        android.os.ParcelFileDescriptor.AutoCloseInputStream(back).use { it.readBytes() }
+        closedInPlace()
+
+        tapLink("Ordinary link")
+        waitFor("the ordinary link still navigates") {
+            model().state.value.let { !it.busy && it.page?.readingBlocks?.any { block -> "Ordinary destination." in block.text } == true }
+        }
+        rule.onNodeWithTag("footnote-dialog").assertDoesNotExist()
+        assertTrue("a normal jump still enters history", model().state.value.canGoBack)
     }
 
     @Test

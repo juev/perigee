@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.systemGestures
 import androidx.compose.foundation.layout.offset
@@ -42,7 +43,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -85,11 +91,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import androidx.core.net.toUri
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -170,6 +178,7 @@ fun ReaderScreen(
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
     var panel by rememberSaveable { mutableStateOf(Panel.None) }
+    var footnote by remember(file, state.page) { mutableStateOf<String?>(null) }
     val settingsScroll = rememberScrollState()
     val speech by viewModel.speech.collectAsStateWithLifecycle()
     LaunchedEffect(speech?.phase) {
@@ -207,7 +216,9 @@ fun ReaderScreen(
     val activity = remember { MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST) }
     LaunchedEffect(state.page) { activity.tryEmit(Unit) }
     ScreenOn(prefs.screenOnMinutes, activity)
-    VolumeKeys(prefs.volumeKeysTurnPages && panel == Panel.None && bookEnd == null) { forward -> viewModel.turn(if (forward) 1 else -1) }
+    VolumeKeys(prefs.volumeKeysTurnPages && panel == Panel.None && bookEnd == null && footnote == null) { forward ->
+        viewModel.turn(if (forward) 1 else -1)
+    }
 
     // The page shown sets the colours around it: a new scheme reaches the strips and the page together.
     val colors = state.page?.colors ?: ReaderViewModel.colorsOf(prefs.colorScheme)
@@ -283,10 +294,14 @@ fun ReaderScreen(
                     val currentBottomEdge by rememberUpdatedState(bottomEdge)
                     var fromBottomEdge by remember { mutableStateOf(false) }
                     val menuOpen by rememberUpdatedState(panel == Panel.Menu)
+                    val showFootnote by rememberUpdatedState<(String) -> Unit> { text ->
+                        if (viewModel.state.value.page === shown) footnote = text
+                    }
                     val pageLabel = stringResource(R.string.page_description, shown.index + 1, shown.pageCount)
                     val hidden = abs(shown.bitmap.height - area.height) > area.height / 10
                     val reading = !hidden && !state.busy && panel == Panel.None && state.fontTrial == null &&
-                        readingSetup == null && bookEnd == null && state.selection == null && state.quoteTouch == null && state.offer == null
+                        readingSetup == null && bookEnd == null && state.selection == null && state.quoteTouch == null &&
+                        state.offer == null && footnote == null
                     val stillReading by rememberUpdatedState(reading)
                     val nextPage = stringResource(
                         if (shown.index + shown.turnStep < shown.pageCount) R.string.accessibility_next_page else R.string.book_end,
@@ -357,6 +372,7 @@ fun ReaderScreen(
                                         when (val result = viewModel.tap(tap.x.toInt() + offsetX, tap.y.toInt())) {
                                             TapResult.Handled -> Unit
                                             is TapResult.ExternalLink -> openLink(context as? Activity, result.url)
+                                            is TapResult.Footnote -> showFootnote(result.text)
                                             TapResult.Nothing -> when {
                                                 menuOpen -> panel = Panel.None
                                                 else -> when (zoneOf(tap.x, tap.y, size, currentPrefs)) {
@@ -570,12 +586,37 @@ fun ReaderScreen(
         )
         Panel.None, Panel.Menu, Panel.Styles -> Unit
     }
+    footnote?.let { FootnoteDialog(it) { footnote = null } }
     bookEnd?.let { ending ->
         BookEndSheet(ending, viewModel::markBookFinished, { viewModel.openNextBook(openNext) }, viewModel::dismissBookEnd)
     }
     readingSetup?.let { draft ->
         ReadingSetupSheet(draft, prefs, viewModel::changeReadingSetup, viewModel::moveReadingSetup,
             viewModel::nameReadingSetup, viewModel::finishReadingSetup, viewModel::cancelReadingSetup)
+    }
+}
+
+@Composable
+private fun FootnoteDialog(text: String, onDismiss: () -> Unit) {
+    val maxHeight = (LocalConfiguration.current.screenHeightDp * 0.8f).dp
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            modifier = Modifier.fillMaxWidth().heightIn(max = maxHeight).testTag("footnote-dialog"),
+            shape = MaterialTheme.shapes.large,
+            tonalElevation = 6.dp,
+        ) {
+            Column(Modifier.padding(bottom = 20.dp)) {
+                Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.footnote_title), Modifier.weight(1f).semantics { heading() },
+                        style = MaterialTheme.typography.titleLarge)
+                    IconButton(onClick = onDismiss, modifier = Modifier.testTag("footnote-close")) {
+                        Icon(Icons.Filled.Close, stringResource(R.string.footnote_close))
+                    }
+                }
+                Text(text, Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp).testTag("footnote-text"), style = MaterialTheme.typography.bodyLarge)
+            }
+        }
     }
 }
 

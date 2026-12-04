@@ -121,7 +121,7 @@ internal object NativeEngine {
         handle: Long, pattern: String, caseInsensitive: Boolean, maxHits: Int, contextWords: Int,
     ): Array<String>
 
-    /** Href, xpointer of the link and xpointer of its target ("" when outside the book); null when there is no link. */
+    /** Href, link xpointer, target xpointer and popup text (empty if absent). Returns null if no link was hit. */
     external fun linkAt(handle: Long, x: Int, y: Int): Array<String>?
 
     /** Flat rows: anchor, text, heading flag, and four physical bitmap coordinates. */

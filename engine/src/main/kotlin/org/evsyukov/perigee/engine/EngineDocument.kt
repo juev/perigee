@@ -22,7 +22,7 @@ data class TocEntry(val title: String, val xpointer: String, val depth: Int, val
 data class SearchHit(val range: TextRange, val before: String, val after: String, val page: Int)
 
 /** A link under a touch. [target] is null when the link leads out of the book. */
-data class Link(val href: String, val source: String, val target: String?)
+data class Link(val href: String, val source: String, val target: String?, val footnoteText: String? = null)
 
 /** What the book says about itself; empty strings for what it leaves out. [authors] are one to a line. */
 data class BookInfo(val title: String, val authors: String, val language: String, val series: String)
@@ -183,8 +183,8 @@ class EngineDocument private constructor(
             .chunked(6) { SearchHit(TextRange(it[0], it[1], it[3]), before = it[2], after = it[4], page = it[5].toInt()) }
 
     /** The link at a point of the page shown, if any. */
-    fun linkAt(x: Int, y: Int): Link? = NativeEngine.linkAt(checked(), x, y)?.let { (href, source, target) ->
-        Link(href, source, target.ifEmpty { null })
+    fun linkAt(x: Int, y: Int): Link? = NativeEngine.linkAt(checked(), x, y)?.let { (href, source, target, footnote) ->
+        Link(href, source, target.ifEmpty { null }, footnote.ifBlank { null })
     }
 
     /** The main-flow text of the displayed leaf or spread, in document order. Call after drawing. */

@@ -171,7 +171,7 @@ class AppearanceProfileTest {
     @Test
     fun aNamedSnapshotRestoresAppearanceWithoutChangingOtherSettings() = runBlocking {
         val preferences = ReaderPreferences.get(ApplicationProvider.getApplicationContext())
-        val saved = ReaderPrefs(fontSize = 31, fullSizeFootnotes = true, twoPagesInLandscape = false)
+        val saved = ReaderPrefs(fontSize = 31, pageFootnotes = false, twoPagesInLandscape = false)
             .withScheme(ColorScheme.Sepia)
         preferences.update { saved }
         assertEquals(saved, preferences.prefs.first())

@@ -99,6 +99,8 @@ sealed interface TapResult {
     /** A link that leads out of the book. */
     data class ExternalLink(val url: String) : TapResult
 
+    data class Footnote(val text: String) : TapResult
+
     /** Nothing under the touch; the screen decides by where it was. */
     data object Nothing : TapResult
 }
@@ -709,6 +711,11 @@ class ReaderViewModel internal constructor(
         }
         val link = open.read { it.linkAt(x, y) }
         if (link != null) {
+            link.footnoteText?.let {
+                return if (reader === open && _state.value.page === current.page && !_state.value.busy) {
+                    TapResult.Footnote(it)
+                } else TapResult.Handled
+            }
             val target = link.target ?: return TapResult.ExternalLink(link.href)
             goTo(target)
             return TapResult.Handled
@@ -1268,7 +1275,7 @@ class ReaderViewModel internal constructor(
                 fractionalPositioning = drawing.fractionalPositioning.coerceIn(ReaderPrefs.FRACTIONAL_STEPS),
                 monospaceSizePercent = prefs.monospaceSizePercent
                     .coerceIn(ReaderPrefs.MONOSPACE_SIZES.first, ReaderPrefs.MONOSPACE_SIZES.last),
-                fullSizeFootnotes = prefs.fullSizeFootnotes,
+                footnotes = prefs.pageFootnotes,
                 lineSpacingPercent = prefs.lineSpacingPercent,
                 marginHorizontal = side + overdraw,
                 // A strip left clear above the page, as under a camera cutout, is margin already: only what
