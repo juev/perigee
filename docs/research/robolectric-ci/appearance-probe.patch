@@ -18,9 +18,10 @@
      }
 --- /dev/null
 +++ b/app/src/test/kotlin/org/evsyukov/perigee/reader/ReadingSetupDraftJvmProbeTest.kt
-@@ -0,0 +1,17 @@
+@@ -0,0 +1,18 @@
 +package org.evsyukov.perigee.reader
 +
++import org.evsyukov.perigee.data.ReaderPrefs
 +import org.junit.Assert.assertEquals
 +import org.junit.Test
 +

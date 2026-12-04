@@ -30,6 +30,18 @@ These are the two app JVM variants registered by `:app:tasks --all` at the teste
 
 The focused negative control uses the same `cold` command with Robolectric 4.17 and `:app:testFdroidDebugUnitTest --tests org.evsyukov.perigee.InterfaceLocaleTest`. It must fail on HTTP 429 in class setup, not on Gradle dependency resolution or fixture TLS. Do not use `--offline` until Gradle's dependencies are present; Gradle's `--offline` does not itself disable Robolectric SDK requests.
 
+## Measured results
+
+[Hosted experiment](https://github.com/juev/perigee/actions/runs/47296770078), on the app/test sources from `df10a08`; [raw logs and XML](https://github.com/juev/perigee/actions/runs/47296770078/artifacts/15823352087). Both JVM test tasks ran afresh in each of the three phases. For each flavor, the same 313 `(class, method)` identities passed in all three phases with no failures or skips.
+
+| Phase | Gradle wall time | F-Droid summed suite time | Play summed suite time | SDK observation |
+| --- | ---: | ---: | ---: | --- |
+| 4.17, baseline | 222.5 s | 47.07 s | 43.98 s | Google mirror by explicit SDK URL; 213,431,622-byte jar |
+| 4.18.1, cold | 122.6 s | 44.75 s | 41.08 s | 429 for JAR, POM, and both sidecars from the default URL; real mirror returned 200 for all four; SHA-512 validated before install |
+| 4.18.1, warm | 88.1 s | 41.59 s | 41.09 s | Same 219,890,011-byte jar, local Maven hit and no SDK HTTP requests |
+
+The wall times are one ordered run, not steady-state benchmarks. The baseline also compiled the app from scratch and changing the pin made part of the cold phase recompile. Warm ran later with incremental compilation. The cold–warm difference is not an isolated SDK-download timing. A real HTTP 429 on Gradle's own 4.17 POM had stopped [an earlier replay](https://github.com/juev/perigee/actions/runs/47296323976) before tests, so this experiment used Google's mirror for Gradle's normal libraries through a temporary init script. That did not change the SDK resolver's primary or change ordinary CI.
+
 ## Which tests need Robolectric?
 
 | Boundary | Current examples | Prefer |
@@ -39,6 +51,8 @@ The focused negative control uses the same `cold` command with Robolectric 4.17 
 | Speech | `ReadAloudEngineTest`, `ReadAloudTimingTest`, `ExternalTtsDetectTest` | Keep platform TTS/Looper assertions. The HTTP client is mixed: it uses real loopback HTTP but also Android Base64/logging and JSON. A JVM conversion must preserve those results, not stub the decoding being asserted. |
 | Pure resource-free logic | `DiagnosticTraceTest` already uses ordinary JUnit; the draft-preview calculation is mixed into `AppearanceProfileTest` | The [opt-in patch](robolectric-ci/appearance-probe.patch) moves just the calculation test and its unchanged assertions into ordinary JUnit. The storage tests stay where they are. |
 
-The diagnostic workflow runs only `DiagnosticTraceTest` on the JVM, not the app-wide suite. The release workflow builds packages; the device, bookOrbit and sharing workflows run instrumentation, not Robolectric. No workflow should skip tests or swallow a result to avoid the SDK download.
+The diagnostic workflow runs only `DiagnosticTraceTest` on the JVM, not the app-wide suite. All 10 diagnostic JVM tests passed on the hosted runner with an empty SDK cache and both SDK endpoints blocked; there were no SDK requests. The release workflow builds packages; the device, bookOrbit and sharing workflows run instrumentation, not Robolectric.
+
+The hosted experiment exited red after all of the above checks: the optional extraction probe was missing a `ReaderPrefs` import. With that import fixed, the original method passed on a local warm SDK cache, and the extracted method passed with an empty cache and no SDK requests. Its XML case time went from 2.463 s under Robolectric to 0.023 s in ordinary JUnit (one selected case in separate fresh JVM runs on the same host). This comparison includes first-test sandbox startup: moving one case out of a suite that still uses Robolectric does not save that startup for the suite. The patch is for replay only; no existing test was moved in the delivery.
 
 **Recommendation:** retain Robolectric for now. [#29](https://github.com/juev/perigee/issues/29) moved platform-backed JVM tests off the emulator deliberately. Extract cleanly separable pure logic when it improves a test, but removing a few cases from the sandbox will not remove the SDK download from the remaining suite.
