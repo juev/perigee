@@ -60,7 +60,7 @@ The specimen crops use the same pixel rectangle on all six pages (x 0–679, y 3
 ## Phone comparison
 
 1. Install the side-by-side **Perigee Diagnostics** APK; leave the ordinary reader installed. Use the same book and starting passage. If the book's own font masks the switch, use the existing reader font override.
-2. In **Typography → Font**, download the four options; if the phone's language filter hides one, use **Show all fonts**. Keep the palette, weight, alignment, margins and line spacing constant. Compare the candidates at similar visible letter height, not blindly at one slider number. Use the same brightness.
+2. In **Reading settings → Font**, download the four options; if the phone's language filter hides one, use **Show all fonts**. Keep the palette, weight, alignment, margins and line spacing constant. Compare the candidates at similar visible letter height, not blindly at one slider number. Use the same brightness.
 3. Check Ё/ё, punctuation, real book italics and bold, and narrow justified lines. Read a few pages to shortlist, then use the best one or two for a longer session and reverse the order on a second passage. Record comfort, whether you lose your place, distracting gaps, and which face you would keep. This is a preference check, not a speed or medical assessment.
 
 ## Conclusion
