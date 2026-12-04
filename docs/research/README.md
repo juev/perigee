@@ -10,6 +10,8 @@ Research notes for questions that may or may not lead to changes in Perigee. Not
 
 [Word-space scaling](word-space-scaling.md) measures how a narrower nominal space changes justified OpenDyslexic and PT Serif across two languages and widths ([#261](https://github.com/juev/perigee/issues/261)).
 
+[Earlier rebreaking in Andika](andika-justification.md) tests whether a lower local repair trigger tightens word gaps without changing alignment or nominal space width ([#269](https://github.com/juev/perigee/issues/269)).
+
 ## Reading with low vision
 
 Issue [#144](https://github.com/juev/perigee/issues/144), 2026-11-02, at commit `6bce6fa` (v0.1.0-rc11).
