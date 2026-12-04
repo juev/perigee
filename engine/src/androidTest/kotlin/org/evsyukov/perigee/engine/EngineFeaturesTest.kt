@@ -332,6 +332,47 @@ class EngineFeaturesTest {
     @Test
     fun fb2FootnoteIsShownOnThePageThatCitesIt() = footnoteMovesToTheCitingPage(TestBooks.fb2(dir))
 
+    @Test
+    fun shortFb2NoteMovesWholeWithItsCitation() = shortNoteMovesWholeWithItsCitation(epub = false)
+
+    @Test
+    fun shortEpubNoteMovesWholeWithItsCitation() = shortNoteMovesWholeWithItsCitation(epub = true)
+
+    private fun shortNoteMovesWholeWithItsCitation(epub: Boolean) {
+        val file = TestBooks.footnoteBoundary(dir, epub)
+        val width = 340
+        val height = 345 // The citing line and the first note line fit; both note lines do not.
+        val settings = base.copy(
+            fontSize = 24, marginHorizontal = 0, marginTop = 0, marginBottom = 0,
+            paragraphSpacingPercent = 0, paragraphIndent = false,
+        )
+        fun openAtBoundary(look: EngineSettings) = EngineDocument.open(context, file, width, height, look, DENSITY)
+        val without = openAtBoundary(settings.copy(footnotes = false)).use { doc ->
+            val page = doc.search("Citingmark").single().page
+            assertTrue(doc.goToPage(page))
+            assertTrue(doc.readingBlocks().none { "Footnote" in it.text })
+            page
+        }
+        for (full in listOf(false, true)) {
+            openAtBoundary(settings.copy(fullSizeFootnotes = full)).use { doc ->
+                val citing = doc.search("Citingmark").single().page
+                assertEquals("the citation moves across the break (full-size = $full)", without + 1, citing)
+                assertTrue(doc.goToPage(citing))
+                val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                doc.renderPage(bitmap)
+                val blocks = doc.readingBlocks()
+                val citation = blocks.single { "Citingmark" in it.text }
+                for (text in listOf("Footnotestart. The first line.", "Footnoteend. The second line.")) {
+                    val note = blocks.single { it.text == text }
+                    assertTrue("the complete note is below its citation", note.top >= citation.bottom)
+                    val bounds = Rect(note.left, note.top, note.right, note.bottom)
+                    assertTrue(Rect(0, 0, width, height).contains(bounds))
+                    assertTrue("the footer contains ink for $text", pixels(bitmap, bounds).any { luminance(it) < 128 })
+                }
+            }
+        }
+    }
+
     private fun footnoteMovesToTheCitingPage(file: File) {
         val with = open(file, base.copy(footnotes = true)).use { it.render() }
         val without = open(file, base.copy(footnotes = false)).use { it.render() }

@@ -204,6 +204,28 @@ $sections
     /** How many times the long first note says [NOTE_SECOND_WORD]: [NOTE_MORE] says it four times. */
     const val LONG_NOTE_REPEATS = 32
 
+    fun footnoteBoundary(dir: File, epub: Boolean): File {
+        val lead = "<p>Ordinary body line.</p>".repeat(8)
+        val tail = "<p>Following main text.</p>".repeat(12)
+        val note = "<p>Footnotestart. The first line.</p><p>Footnoteend. The second line.</p>"
+        if (!epub) return File(dir, "note-boundary.fb2").apply {
+            writeText("""<FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0" xmlns:l="http://www.w3.org/1999/xlink">
+<description><title-info><book-title>Boundary</book-title><lang>en</lang></title-info></description>
+<body><section>$lead<p>Citingmark <a l:href="#fn" type="note">1</a></p>$tail</section></body>
+<body name="notes"><section id="fn">$note</section></body></FictionBook>""")
+        }
+        return zipEpub(File(dir, "note-boundary.epub"), listOf(
+            "content.opf" to """<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id">
+<metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">note-boundary</dc:identifier>
+<dc:title>Boundary</dc:title><dc:language>en</dc:language></metadata>
+<manifest><item id="text" href="text.xhtml" media-type="application/xhtml+xml"/></manifest>
+<spine><itemref idref="text"/></spine></package>""",
+            "text.xhtml" to """<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops">
+<head><title>Boundary</title></head><body>$lead<p>Citingmark <a href="#fn" epub:type="noteref">1</a></p>$tail
+<aside id="fn" epub:type="footnote">$note</aside></body></html>""",
+        ))
+    }
+
     fun readerAppearanceEpub(dir: File, styled: Boolean, emphasis: Boolean = true, lineHeight: Boolean = true): File {
         val file = File(dir, "look-$styled-$emphasis-$lineHeight.epub")
         val paragraphLeading = if (lineHeight) "line-height: 1.7;" else ""
