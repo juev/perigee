@@ -1,0 +1,1 @@
+Lector sin conexión, con sincronización opcional con tu servidor bookOrbit.

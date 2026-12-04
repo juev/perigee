@@ -1,0 +1,27 @@
+Lee los libros electrónicos de tu dispositivo, toma notas y guarda marcadores sin conexión con Perigee. No necesitas una cuenta ni un servidor. Si tienes un servidor bookOrbit o acceso a uno, puedes conectarlo para sincronizar tu posición de lectura, tus subrayados con notas y tus marcadores entre dispositivos.
+
+Sincronización opcional con bookOrbit
+• Sincroniza tu posición, subrayados con notas y marcadores en los libros que coincidan. Si otro dispositivo tiene una posición más reciente, Perigee te deja elegir desde dónde continuar.
+• Sincroniza el estado de lectura y las calificaciones, y envía el tiempo de lectura a tu servidor.
+• Explora los estantes y las colecciones del servidor, descarga libros para leer sin conexión o envía un libro local al servidor cuando quieras.
+• Inicia sesión con una contraseña o usa el inicio de sesión único (SSO) si tu servidor lo ofrece.
+
+Lectura
+• Páginas compuestas con crengine, el motor de KOReader, con división de palabras según el diccionario, texto justificado y puntuación colgante.
+• Pasa páginas con toques, deslizamientos o las teclas de volumen.
+• Modos día, noche, sepia y negro OLED. Elige un esquema según la luz ambiental o programa tonos cálidos.
+• Ajusta la fuente, el tamaño, el grosor, el interlineado, la alineación, la sangría, el espacio entre párrafos y los márgenes. También puedes usar tu propia hoja de estilos.
+• Texto grande, una o dos páginas en horizontal y notas al pie al final de la página o en una ventana emergente.
+• Usa el índice, los marcadores, los subrayados con notas y la búsqueda en el libro. Vuelve a tu posición anterior después de un salto.
+• Copia, comparte, traduce o busca el texto seleccionado con las apps que tengas instaladas.
+
+Biblioteca
+• Abre los libros de las carpetas que elijas, con sus portadas, autores y series, o recibe libros compartidos desde otras apps.
+• Estantes de lectura, por leer, leídos y favoritos; colecciones, búsqueda y orden.
+• Explora catálogos OPDS, busca y descarga libros.
+
+Formatos: EPUB, FB2 (incluso dentro de archivos ZIP), FB3, MOBI (excepto KF8 y AZW3), TXT, RTF, DOC, DOCX, ODT, HTML y CHM. No admite PDF ni DjVu.
+
+Con la sincronización de bookOrbit, EPUB puede compartir posiciones de lectura exactas con el lector web. En otros formatos, la posición en la web puede ser aproximada.
+
+Sin anuncios ni analítica. Perigee es software libre bajo la licencia GNU GPL, versión 3 o posterior, y no está afiliado a bookOrbit ni a KOReader.
