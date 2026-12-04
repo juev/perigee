@@ -1,0 +1,43 @@
+# Robolectric's Android SDK downloads in CI
+
+[#283](https://github.com/juev/perigee/issues/283) is about `android-all-instrumented` downloads, not Gradle's own dependency downloads. On [CI attempt 1 for #278](https://github.com/juev/perigee/actions/runs/47289611295/attempts/1), the F-Droid debug XML reported 138 cases and 16 failures. All 16 traces ended in HTTP 429 from `repo1.maven.org` while fetching the POM or its SHA-512 sidecar for `16-robolectric-13921718-i7`. The three emulator jobs passed. The retry does not exercise a deliberate outage.
+
+## What to change
+
+Use Robolectric 4.18.1. Its [resolver](https://github.com/robolectric/robolectric/blob/robolectric-4.18.1/plugins/maven-dependency-resolver/src/main/java/org/robolectric/internal/dependency/MavenDependencyResolver.java) keeps the default Maven Central URL first and falls back to [Google's Central mirror](https://github.com/robolectric/robolectric/pull/11768) when a fetch fails. This only applies to the default unauthenticated repository and keeps SHA-512 validation on a fresh download. The JVM build job caches just the pre-instrumented SDK subtree in the local Maven repository; Gradle's action still handles Gradle's own cache. The key includes the app build file (Robolectric pin, compile and target SDK) and any test `robolectric.properties` files. This is intentionally conservative: a change elsewhere in the app build file also invalidates the key. If a new test introduces a different SDK via `@Config`, reflect that input in the key so the immutable cache can be rebuilt.
+
+A PR cache is scoped to that PR's merge ref. It can serve subsequent runs of that PR, but not `main` or another PR. The first successful `main` job can create the cache that subsequent PRs share. There are no fallback keys that could restore a different version's SDK set. See the [GitHub cache access rules](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#restrictions-for-accessing-a-cache).
+
+Caching is not a test prerequisite. An empty cache must work with either endpoint reachable; a cold miss with both endpoints down can still fail. On a cache hit Robolectric trusts the existence of the JAR instead of downloading and revalidating it. Explicit pre-provisioning via [`robolectric.dependency.dir`](https://robolectric.org/blog/2023/11/11/improving-android-all-downloading/) would let us verify and reject unusable files once before any test, but adds an SDK inventory and a provisioning step. Do not add that step unless the observed outage warrants it. No SDK jars are checked in.
+
+## Replay
+
+From the repository root with JDK 21, the Android toolchain and `openssl` available, run `replay.py` with an unused output directory per invocation. The baseline is the same app and test sources on Robolectric 4.17; only the test dependency differs. `baseline` directs unmodified Robolectric 4.17 to the real Google mirror for a successful reference. `cold` leaves the actual Robolectric repository URL at its default, injects HTTP 429 for SDK requests to the primary and forwards mirror requests to Google over HTTPS. `warm` reuses the installed Maven SDK directory and fails the experiment if either SDK endpoint is contacted; the fixture would answer 503. `blocked` starts with no SDK and also answers 503 at both endpoints, for proving a selected test does not need either one.
+
+The fixture listens only on loopback, scopes the truststore and proxy to test workers, and cannot change the Gradle dependency repository. Test results are written to a new directory; neither Gradle result caching nor an up-to-date task can substitute for test execution. Other dependencies and SDK packages may still be fetched by Gradle or SDK Manager. Keep output directories outside the checkout and do not publish the generated truststore or SDK jars.
+
+```bash
+runner=docs/research/robolectric-ci/replay.py
+tasks=(:app:testFdroidDebugUnitTest :app:testFdroidReleaseUnitTest \
+       :app:testPlayDebugUnitTest :app:testPlayReleaseUnitTest)
+# In a disposable checkout, run baseline with Robolectric 4.17, then restore the tested pin.
+python3 "$runner" baseline "$out/baseline" -- "${tasks[@]}"
+python3 "$runner" cold "$out/cold" -- "${tasks[@]}"
+python3 "$runner" warm "$out/warm" --m2 "$out/cold/m2" -- "${tasks[@]}"
+python3 docs/research/robolectric-ci/compare.py "$out"/{baseline,cold,warm}
+```
+
+The focused negative control uses the same `cold` command with Robolectric 4.17 and `:app:testFdroidDebugUnitTest --tests org.evsyukov.perigee.InterfaceLocaleTest`. It must fail on HTTP 429 in class setup, not on Gradle dependency resolution or fixture TLS. Do not use `--offline` until Gradle's dependencies are present; Gradle's `--offline` does not itself disable Robolectric SDK requests.
+
+## Which tests need Robolectric?
+
+| Boundary | Current examples | Prefer |
+| --- | --- | --- |
+| Localized Android resources and Compose | `InterfaceLocaleTest`, `StylesScreenTest` | Keep the Android resource/semantics assertions. Moving these needs real device equivalents, not mocks. |
+| Android storage, file routing, or model projections that use them | `BookImportTest`, `LibraryScanTest`, `SharedFilesTest`, `LibraryViewModelTest`, `OpdsViewModelTest`, `ReadingOutboxTest`, `PositionChoiceTest`, `ServerViewModelTest`, `ServerAreaViewModelTest`, `AppearanceProfileTest`, `UserCssPreferenceTest` | Split out independently testable pure decisions if useful; keep the storage, resources, and Android intent tests on the real boundary. |
+| Speech | `ReadAloudEngineTest`, `ReadAloudTimingTest`, `ExternalTtsDetectTest` | Keep platform TTS/Looper assertions. The HTTP client is mixed: it uses real loopback HTTP but also Android Base64/logging and JSON. A JVM conversion must preserve those results, not stub the decoding being asserted. |
+| Pure resource-free logic | `DiagnosticTraceTest` already uses ordinary JUnit; the draft-preview calculation is mixed into `AppearanceProfileTest` | The [opt-in patch](robolectric-ci/appearance-probe.patch) moves just the calculation test and its unchanged assertions into ordinary JUnit. The storage tests stay where they are. |
+
+The diagnostic workflow runs only `DiagnosticTraceTest` on the JVM, not the app-wide suite. The release workflow builds packages; the device, bookOrbit and sharing workflows run instrumentation, not Robolectric. No workflow should skip tests or swallow a result to avoid the SDK download.
+
+**Recommendation:** retain Robolectric for now. [#29](https://github.com/juev/perigee/issues/29) moved platform-backed JVM tests off the emulator deliberately. Extract cleanly separable pure logic when it improves a test, but removing a few cases from the sandbox will not remove the SDK download from the remaining suite.

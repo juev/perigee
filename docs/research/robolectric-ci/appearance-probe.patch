@@ -1,0 +1,38 @@
+--- a/app/src/test/kotlin/org/evsyukov/perigee/reader/AppearanceProfileTest.kt
++++ b/app/src/test/kotlin/org/evsyukov/perigee/reader/AppearanceProfileTest.kt
+@@ -60,15 +60,4 @@
+             job.cancelAndJoin()
+             dir.deleteRecursively()
+         }
+-    }
+-
+-    @Test
+-    fun previewLayersOnlyTheReadersEditsOverNewerSavedValues() {
+-        val initial = ReaderPrefs(fontSize = 22)
+-        val updated = initial.copy(lineSpacingPercent = 150, highlightSpokenText = true)
+-        val draft = ReadingSetupDraft(initial).edit(updated) { it.copy(fontSize = 26) }
+-        assertEquals(initial.copy(fontSize = 26), draft.chosen)
+-        assertEquals(updated.copy(fontSize = 26), draft.preview(updated))
+-        val reverted = draft.edit(updated) { it.copy(fontSize = initial.fontSize) }
+-        assertEquals(updated, reverted.preview(updated))
+     }
+--- /dev/null
++++ b/app/src/test/kotlin/org/evsyukov/perigee/reader/ReadingSetupDraftJvmProbeTest.kt
+@@ -0,0 +1,17 @@
++package org.evsyukov.perigee.reader
++
++import org.junit.Assert.assertEquals
++import org.junit.Test
++
++class ReadingSetupDraftJvmProbeTest {
++    @Test
++    fun previewLayersOnlyTheReadersEditsOverNewerSavedValues() {
++        val initial = ReaderPrefs(fontSize = 22)
++        val updated = initial.copy(lineSpacingPercent = 150, highlightSpokenText = true)
++        val draft = ReadingSetupDraft(initial).edit(updated) { it.copy(fontSize = 26) }
++        assertEquals(initial.copy(fontSize = 26), draft.chosen)
++        assertEquals(updated.copy(fontSize = 26), draft.preview(updated))
++        val reverted = draft.edit(updated) { it.copy(fontSize = initial.fontSize) }
++        assertEquals(updated, reverted.preview(updated))
++    }
++}
