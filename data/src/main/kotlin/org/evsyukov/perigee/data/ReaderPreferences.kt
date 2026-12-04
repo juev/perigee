@@ -109,7 +109,7 @@ data class ReaderPrefs(
     val monospaceSizePercent: Int = 100,
     /** Footnotes at the size of the main text; off keeps them compact, smaller than the text. */
     val fullSizeFootnotes: Boolean = false,
-    val lineSpacingPercent: Int = 120,
+    val lineSpacingPercent: Int = 100,
     val alignment: Alignment = Alignment.Justify,
     val hyphenation: Boolean = true,
     val paragraphSpacingPercent: Int = 20,
