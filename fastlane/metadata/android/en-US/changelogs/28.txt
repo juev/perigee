@@ -1,0 +1,6 @@
+• Back up and restore your library, notes and settings. Export highlights and notes as Markdown.
+• See reading statistics, edit book details and open books from file managers.
+• Show footnotes at the bottom of the page or open them with a tap.
+• Adjust the progress line, download more fonts and schedule dark mode.
+• Interface in Simplified Chinese, Spanish, Hindi, Indonesian and Brazilian Portuguese.
+• Fixes for bookOrbit sync and large text on its tabs.
