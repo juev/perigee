@@ -1,0 +1,458 @@
+diff --git a/crengine/src/lvdocview.cpp b/crengine/src/lvdocview.cpp
+--- a/crengine/src/lvdocview.cpp
++++ b/crengine/src/lvdocview.cpp
+@@ -2206,6 +2206,7 @@
+ 			}
+
+ 			// Draw footnotes at the bottom of page (put any remaining blank space above them)
++			const int content_top = clip.top;
+ 			int fny = clip.top + (page.height ? page.height + footnote_margin
+ 					: footnote_margin);
+ 			if ( has_footnotes) {
+@@ -2217,7 +2218,9 @@
+ 				// We'll be drawing a separator at 2/3 in the footnote margin.
+ 				// Allow over-painting up to it in this footnote margin (so any glyph head
+ 				// overflowing the line box get less chances to be truncated.
+-				draw_extra_info.content_overflow_clip.top = fny - footnote_margin * 1/3 + 1;
++				draw_extra_info.content_overflow_clip.top = fny - footnote_margin / 3 + 1;
++				if (draw_extra_info.content_overflow_clip.top < content_top)
++					draw_extra_info.content_overflow_clip.top = content_top;
+ 				draw_extra_info.content_overflow_clip.bottom = fullRect.bottom;
+ 			}
+ 			int fy = fny;
+@@ -2239,7 +2242,7 @@
+ 						&m_markRanges);
+ 				fy += fheight;
+ 			}
+-			if ( has_footnotes) {
++			if ( has_footnotes && fny - footnote_margin / 3 >= content_top && fny > content_top ) {
+ 				// Draw a small horizontal line as a separator inside
+ 				// the margin between text and footnotes
+ 				fny -= footnote_margin * 1/3;
+diff --git a/crengine/src/lvpagesplitter.cpp b/crengine/src/lvpagesplitter.cpp
+--- a/crengine/src/lvpagesplitter.cpp
++++ b/crengine/src/lvpagesplitter.cpp
+@@ -14,6 +14,7 @@
+
+ #include "../include/lvpagesplitter.h"
+ #include "../include/lvtinydom.h"
++#include <algorithm>
+ #include <time.h>
+
+ // Uncomment to use old page splitter code
+@@ -828,7 +829,6 @@
+
+     LVArray<LVPageFootNoteInfo> cur_page_footnotes;
+     LVArray<LVFootNote *> cur_page_seen_footnotes; // footnotes already on this page, to avoid duplicates
+-    LVArray<LVFootNote *> delayed_footnotes; // footnotes to be displayed on a next page
+
+     PageSplitState2(LVRendPageList * pl, LVPtrVector<LVRendLineInfo> & ls, int pageHeight, int docFontSize)
+         : page_list(pl) // output
+@@ -873,20 +873,13 @@
+     }
+
+     inline int getAvailableHeightForFootnotes() {
+-        // If no footnote height yet, account for the margin that would be used with the first line
+-        return page_height - (cur_page_bottom - cur_page_top)
+-                      - (cur_page_footnotes_h > 0 ? cur_page_footnotes_h : footnote_margin);
+-    }
+-
+-    inline void pushDelayedFootnotes() {
+-        if ( !delayed_footnotes.empty() ) {
+-            for ( int i=0; i<delayed_footnotes.length(); i++ )
+-                addFootnoteToPage( delayed_footnotes[i] );
+-            delayed_footnotes.reset();
+-        }
+-    }
+-
+-    void flushCurrentPage(bool push_delayed=true) {
++        const int reserved = cur_page_footnotes_h > 0 ? cur_page_footnotes_h : footnote_margin;
++        // A note-only leaf has no main text to separate from its footer.
++        return page_height - (cur_page_bottom - cur_page_top) - reserved
++                   + (cur_page_nb_lines == 0 ? footnote_margin : 0);
++    }
++
++    void flushCurrentPage() {
+         if ( cur_page_nb_lines > 0 || cur_page_nb_footnotes_lines > 0 ) {
+             #ifdef DEBUG_PAGESPLIT
+                 printf("PS: ========= ADDING PAGE %d: %d > %d h=%d",
+@@ -919,9 +912,6 @@
+             // Make the new page start when the previous page ended
+             resetCurPageData(cur_page_bottom);
+         }
+-        if ( push_delayed ) { // Add any delayed footnotes to the new page
+-            pushDelayedFootnotes();
+-        }
+     }
+
+     void addLinesToPage(int start, int end) {
+@@ -931,11 +921,9 @@
+         // so find out the bottomest of all.
+         // (We don't care about parts that would overlap with what has
+         // already been added to the page.)
+-        int lines_max_bottom = cur_page_bottom;
++        int lines_max_bottom = lines[start]->getEnd();
+         bool has_footnotes = false;
+-        bool push_delayed_footnotes = false; // done only in one specific case below
+         int start_if_new_page = -1;
+-        int orig_start = start; // to not ignore footnotes on lines discarded at start
+         for ( int i=start; i <= end; i++ ) {
+             LVRendLineInfo * line = lines[i];
+             if ( start_if_new_page < 0 && !(line->flags & RN_SPLIT_DISCARD_AT_START) ) {
+@@ -951,21 +939,53 @@
+                 has_footnotes = true;
+             }
+         }
+-        // Handle a rare edge case
+-        if ( cur_page_nb_lines == 0 && start_if_new_page >= 0 && (cur_page_nb_footnotes_lines>0 || !delayed_footnotes.empty()) ) {
+-            // Empty page, but with footnotes or delayed footnotes not yet added.
+-            // These footnotes are associated to the previous page's flow.
+-            // If the lines we are about to add are from a different flow, we don't want
+-            // these footnotes to be with them (or they could get hidden and skipped).
+-            // If that's the case, add any delayed footnotes to this empty page, before
+-            // creating a new page for these lines from another flow.
+-            LVRendLineInfo * line = lines[start_if_new_page];
+-            if ( line->flow != prev_page_flow ) {
+-                pushDelayedFootnotes();
+-                flushCurrentPage(false);
+-                // and call us again
+-                addLinesToPage(start, end);
+-                return;
++        // Continuations belong to the citing flow, not the next spine item's flow.
++        if ( cur_page_nb_lines == 0 && cur_page_footnotes_h > 0 && start_if_new_page >= 0 &&
++                lines[start_if_new_page]->flow != prev_page_flow ) {
++            flushCurrentPage();
++        }
++        LVFootNoteList notes;
++        if ( has_footnotes && start_if_new_page >= 0 ) {
++            collectFootnotes(start, end, notes);
++            const int fresh_top = lines[start_if_new_page]->getStart();
++            const int fresh_space = page_height - (lines_max_bottom - fresh_top) - footnote_margin;
++            const int current_space = getCurPageMaxBottom() - std::max(cur_page_bottom, lines_max_bottom)
++                                      - (cur_page_footnotes_h == 0 ? footnote_margin : 0);
++            lInt64 current_need = 0, fresh_need = 0;
++            int fresh_prefix = 0;
++            for (int i=0; i<notes.length(); i++) {
++                LVFootNote* note = notes[i];
++                const int height = footnoteHeight(note);
++                const int need = height <= page_height ? height : std::min(page_height, note->getLine(0)->getHeight());
++                fresh_need += need;
++                if (fresh_need <= fresh_space)
++                    fresh_prefix += need;
++                if (cur_page_seen_footnotes.indexOf(note) < 0)
++                    current_need += need;
++            }
++            if ( !notes.empty() && current_need > current_space ) {
++                if ( fresh_need > fresh_space && start < end ) {
++                    // Relax keep-together only when the group and its notes cannot fit even
++                    // on an empty leaf. Never cut through overlapping main-text slices.
++                    int part = start;
++                    int bottom = lines[start]->getEnd();
++                    for ( int i=start+1; i<=end; i++ ) {
++                        if ( lines[i]->getStart() >= bottom ) {
++                            addLinesToPage(part, i-1);
++                            part = i;
++                        }
++                        bottom = std::max(bottom, lines[i]->getEnd());
++                    }
++                    if ( part != start ) {
++                        addLinesToPage(part, end);
++                        return;
++                    }
++                }
++                if ( fresh_prefix > 0 && fresh_prefix > current_space ) {
++                    flushCurrentPage();
++                    if ( cur_page_top < fresh_top )
++                        cur_page_top = cur_page_bottom = fresh_top;
++                }
+             }
+         }
+         #ifdef DEBUG_PAGESPLIT
+@@ -976,15 +996,11 @@
+         // lines[start]->getStart(), lines[end]->getEnd(), lines[end]->getEnd() - lines[start]->getStart());
+         if ( lines_max_bottom > getCurPageMaxBottom() ) {
+             // Does not fit on this page
+-            if ( lines_max_bottom - cur_page_bottom <= page_height ) {
++            if ( lines_max_bottom - cur_page_bottom <= page_height ||
++                    (cur_page_nb_lines == 0 && cur_page_footnotes_h > 0) ) {
+                 // If we end current page at the current cur_page_bottom,
+                 // these lines will fit in a new empty page
+-                flushCurrentPage(false);
+-                // We don't push delayed footnotes (as this would reduce
+-                // the available height and these lines may then not fit),
+-                // so make sure that if there is any, we'll push them below
+-                // before adding our lines' own footnotes
+-                push_delayed_footnotes = true;
++                flushCurrentPage();
+             }
+         }
+         if ( cur_page_nb_lines == 0 && start_if_new_page != start ) {
+@@ -994,11 +1010,6 @@
+                 // Only discardable lines: ignore them, make the new page start after them
+                 cur_page_top = lines[end]->getEnd();
+                 cur_page_bottom = cur_page_top;
+-                if ( push_delayed_footnotes ) {
+-                    // We made a new page just above, but didn't add any line:
+-                    // add any delayted footnotes (as we would do below)
+-                    pushDelayedFootnotes();
+-                }
+                 return;
+             }
+             start = start_if_new_page;
+@@ -1050,8 +1061,7 @@
+                 // It feels better (and per-specs) to avoid any image truncation by
+                 // pushing the image to a new page if it fits, and live with the blank.
+                 if ( (line->getHeight() <= page_height) ) {
+-                    flushCurrentPage(false);
+-                    push_delayed_footnotes = true; // as done above
++                    flushCurrentPage();
+                     cur_page_flow = line->flow;
+                     if ( line->flags & RN_SPLIT_DISCARD_AT_START ) {
+                         // If this line we're slicing should be discarded
+@@ -1077,10 +1087,7 @@
+                     while ( line_bottom > getCurPageMaxBottom() ) {
+                         cur_page_bottom = getCurPageMaxBottom();
+                         accountLine( line->flags & RN_LINE_IS_RTL);
+-                        // Don't push any delayed footnote, so get the most
+-                        // of space for these lines
+-                        flushCurrentPage(false);
+-                        push_delayed_footnotes = true; // as done above
++                        flushCurrentPage();
+                         if ( line->flags & RN_SPLIT_DISCARD_AT_START ) {
+                             // If this line we're slicing should be discarded
+                             // at start, forget it now
+@@ -1098,85 +1105,57 @@
+                 }
+             }
+         }
+-        // Handle footnotes (if any) after we have handled all the non-splittable main lines
+-        if ( push_delayed_footnotes && !delayed_footnotes.empty() ) {
+-            // Above, we flushed one or more new pages without pushing
+-            // delayed footnotes, so push them now.
+-            // But only if the first line of them fits. Otherwise, keep
+-            // them delayed (our own footnotes will then be delayed too).
+-            if ( delayed_footnotes[0]->getLine(0)->getHeight() <= getAvailableHeightForFootnotes() ) {
+-                pushDelayedFootnotes();
+-            }
+-        }
+-        if ( has_footnotes ) {
+-            addLinesFootnotesToPage(orig_start, end);
+-        }
+-    }
+-
+-    void addFootnoteToPage(LVFootNote * note) {
+-        if ( note->empty() )
+-            return;
+-        // Avoid duplicated footnotes in the same page
+-        if ( cur_page_seen_footnotes.indexOf(note) >= 0 )
+-            return;
++        for ( int i=0; i<notes.length(); i++ )
++            addFootnoteToPage(notes[i]);
++    }
++
++    int footnoteHeight(LVFootNote* note) {
++        const int top = note->getLine(0)->getStart();
++        int bottom = top;
++        for (int i=0; i<note->length(); i++)
++            bottom = std::max(bottom, note->getLine(i)->getEnd());
++        return bottom - top;
++    }
++
++    void addFootnoteFragment(LVFootNote* note, int top, int bottom) {
++        if (bottom <= top) return;
++        if (cur_page_footnotes_h == 0) cur_page_footnotes_h = footnote_margin;
++        cur_page_footnotes_h += bottom - top;
++        cur_page_footnotes.add(LVPageFootNoteInfo(top, bottom - top));
+         cur_page_seen_footnotes.add(note);
+-        // Also check the actual footnote if this one is just a proxy
+-        LVFootNote * actual_footnote = note->getActualFootnote();
+-        if ( actual_footnote ) {
+-            if ( cur_page_seen_footnotes.indexOf(actual_footnote) >= 0 )
+-                return;
+-            cur_page_seen_footnotes.add(actual_footnote);
+-        }
+-
+-        int note_nb_lines = note->length();
+-        int note_top = -1;
+-        int note_bottom = -1;
+-        for ( int i=0; i < note_nb_lines; i++ ) {
+-            // Note: we don't ensure SPLIT_AVOID/ALWAYS inside footnotes
+-            LVRendLineInfo * line = note->getLine(i);
+-            if ( note_top < 0 )
+-                note_top = line->getStart();
+-            int new_note_bottom = line->getEnd();
+-            if ( new_note_bottom - note_top > getAvailableHeightForFootnotes() ) {
+-                // This new line makes the footnote not fit
+-                if ( note_bottom >= 0 ) {
+-                    // Some previous lines fitted: add them to current page
+-                    int note_height = note_bottom - note_top;
+-                    cur_page_footnotes.add( LVPageFootNoteInfo( note_top, note_height ) );
+-                    if (cur_page_footnotes_h == 0)
+-                        cur_page_footnotes_h = footnote_margin;
+-                    cur_page_footnotes_h += note_height;
+-                    // We'll add a new footnote with remaining lines to the new page
+-                    note_top = line->getStart();
++    }
++
++    void addFootnoteToPage(LVFootNote* note) {
++        if (cur_page_seen_footnotes.indexOf(note) >= 0) return;
++
++        const int height = footnoteHeight(note);
++        const bool whole = height <= page_height;
++        if (whole && height > getAvailableHeightForFootnotes())
++            flushCurrentPage(); // Even when the citation cannot share a leaf, don't split a fitting note.
++
++        int top = note->getLine(0)->getStart();
++        int bottom = top;
++        for (int i=0; i<note->length(); i++) {
++            const auto* line = note->getLine(i);
++            const bool rtl = line->flags & RN_LINE_IS_RTL;
++            if (!whole && line->getEnd() - top > getAvailableHeightForFootnotes()) {
++                addFootnoteFragment(note, top, bottom);
++                flushCurrentPage();
++                top = bottom = std::max(bottom, line->getStart());
++                while (line->getEnd() - top > page_height) {
++                    accountFootnoteLine(rtl);
++                    addFootnoteFragment(note, top, top + page_height);
++                    flushCurrentPage();
++                    top += page_height;
+                 }
+-                flushCurrentPage(false); // avoid re-adding delayed footnotes, which we might be doing
+-                // We're not yet done adding this footnote (so it will continue
+-                // on the new page): consider it already present in this new page
+-                // (even if one won't see the starting text and footnote number,
+-                // it's better than seeing again the same duplicated footnote text)
+-                cur_page_seen_footnotes.add(note);
+-                if ( actual_footnote )
+-                    cur_page_seen_footnotes.add(actual_footnote);
+-            }
+-            // This footnote line fits
+-            note_bottom = new_note_bottom;
+-            accountFootnoteLine(line->flags & RN_LINE_IS_RTL);
+-        }
+-        // Add this footnote (or the remaining part of it) to current page
+-        int note_height = note_bottom - note_top;
+-        if ( note_height > 0 ) {
+-            cur_page_footnotes.add( LVPageFootNoteInfo( note_top, note_height ) );
+-            if (cur_page_footnotes_h == 0)
+-                cur_page_footnotes_h = footnote_margin;
+-            cur_page_footnotes_h += note_height;
+-        }
+-        // Note: we don't handle individual footnote lines larger than page height (which
+-        // must be rare), but it looks like we'll just make with this line a page larger
+-        // than screen height, that will then be truncated when rendered. Next page will
+-        // continue with the remaining footnotes or content lines - which looks fine.
+-    }
+-
+-    void addLinesFootnotesToPage(int start, int end) {
++            }
++            bottom = std::max(bottom, line->getEnd());
++            accountFootnoteLine(rtl);
++        }
++        addFootnoteFragment(note, top, bottom);
++    }
++
++    void collectFootnotes(int start, int end, LVFootNoteList& notes) {
+         for ( int i=start; i <= end; i++ ) {
+             LVRendLineInfo * line = lines[i];
+             if ( !line->getLinks() )
+@@ -1185,66 +1164,26 @@
+             if (line->flags & RN_SPLIT_FOOT_NOTE)
+                 continue;
+
+-            LVFootNoteList * notes = line->getLinks();
+-            for ( int j=0; j<notes->length(); j++ ) {
+-                LVFootNote* note = notes->get(j);
+-                if ( note->empty() )
+-                    continue;
+-                if ( cur_page_seen_footnotes.indexOf(note) >= 0 )
+-                    continue; // Already shown on this page
+-                LVFootNote * actual_footnote = note->getActualFootnote();
+-                if ( actual_footnote && cur_page_seen_footnotes.indexOf(actual_footnote) >= 0 )
+-                    continue;
+-                // Collect all nested footnotes and add them to the current line's list
+-                // of footnotes links (avoiding duplicates) so we can just process them
+-                // as if they were regular notes on that line.
+-                // Needs to happen before we decide if the notes are added to this page
+-                // or delayed so delayed footnotes does not have to check for nested
+-                // footnotes and duplicates again.
+-                int nb_nested_notes = 0;
+-                for ( int nl=0; nl<note->length(); nl++ ) {
+-                    LVRendLineInfo * nested_line = note->getLine(nl);
+-                    if ( ! nested_line->getLinks() || nested_line->getLinks()->length() == 0 ) {
+-                        continue;
+-                    }
+-                    for ( int nn=0; nn<nested_line->getLinks()->length(); nn++ ) {
+-                        LVFootNote * nested_note = nested_line->getLinks()->get(nn);
+-                        if ( notes->indexOf(nested_note) >= 0 )
+-                            continue; // Already referenced among the current lines notes
+-                        LVFootNote * actual_footnote = nested_note->getActualFootnote();
+-                        if ( actual_footnote && notes->indexOf(actual_footnote) >= 0 )
+-                            continue;
+-                        if ( nested_note->length() ) {
+-                            // Add all new nested footnotes depth-first in order of
+-                            // appearance to the links on the original line
+-                            notes->insert(j+1+(nb_nested_notes++), nested_note);
+-                        }
+-                    }
+-                }
+-                if ( !delayed_footnotes.empty() ) {
+-                    // Already some delayed footnotes
+-                    if ( delayed_footnotes.indexOf(note) < 0 )
+-                        delayed_footnotes.add( note );
+-                    continue;
+-                }
+-                if ( cur_page_nb_footnotes_lines == 0 ) {
+-                    // See if a first footnote line + its top margin fit on the page.
+-                    // If they don't, delay all footnotes but don't flush the page,
+-                    // as some main content line could still fit on this page.
+-                    if ( note->getLine(0)->getHeight() > getAvailableHeightForFootnotes() ) {
+-                        if ( delayed_footnotes.indexOf(note) < 0 )
+-                            delayed_footnotes.add( note );
+-                        continue;
+-                    }
+-                    // Note: this could be made even more generic, delaying 2++ lines
+-                    // of a footnote and 2++ footnotes in case of tall footnotes lines
+-                    // (images? tables? which must be rare)
+-                }
+-                // We can proceed adding this footnote to the page (and flushing pages,
+-                // continuing a footnote or adding others on new pages)
+-                addFootnoteToPage( note );
+-            }
+-        }
++            collectLinks(*line->getLinks(), notes, notes.length());
++        }
++        for (int i=0; i<notes.length(); i++) {
++            LVFootNote* note = notes[i];
++            int next = i + 1;
++            for (int j=0; j<note->length(); j++) {
++                if (const auto* links = note->getLine(j)->getLinks())
++                    next = collectLinks(*links, notes, next);
++            }
++        }
++    }
++
++    int collectLinks(const LVFootNoteList& links, LVFootNoteList& notes, int pos) {
++        for (int i=0; i<links.length(); i++) {
++            LVFootNote* note = links[i];
++            if (auto* actual = note->getActualFootnote()) note = actual;
++            if (!note->empty() && notes.indexOf(note) < 0)
++                notes.insert(pos++, note);
++        }
++        return pos;
+     }
+
+     void splitToPages() {
+diff --git a/crengine/src/lvtinydom.cpp b/crengine/src/lvtinydom.cpp
+--- a/crengine/src/lvtinydom.cpp
++++ b/crengine/src/lvtinydom.cpp
+@@ -109,7 +109,8 @@
+ // The loose-line repair now uses a cutoff independent of line spacing.
+ // Normal font weight now resolves against the chosen face instead of a fixed 400.
+ // A fresh opening no longer loses the owner's fonts after a cache miss.
+-#define FORMATTING_VERSION_ID 0x003A
++// Reserve space for whole footnotes on the leaf that cites them.
++#define FORMATTING_VERSION_ID 0x003B
+
+ #ifndef DOC_DATA_COMPRESSION_LEVEL
+ /// data compression level (0=no compression, 1=fast compressions, 3=normal compression)
