@@ -114,7 +114,7 @@ On a fresh emulator nobody has confirmed the system's notice for a screen that h
 | `sync` | The bookOrbit server: account, session, its books, matching files; `sync-fake` is a stand-in server for tests |
 | `app` | The app in Jetpack Compose: reading screen, library, catalogues, server |
 | `contract` | Tests against a real bookOrbit server: positions, OPDS, account |
-| `third_party/crengine` | The engine, a git submodule pinned to a commit |
+| `third_party/crengine` | The engine, a pinned git submodule with [Perigee patches applied at build time](docs/crengine-patches.md) |
 
 Specifications are in [docs/specs](docs/specs): [reader.md](docs/specs/reader.md) for the engine API and the reading screen, [library.md](docs/specs/library.md), [opds.md](docs/specs/opds.md), and [sync-bookorbit.md](docs/specs/sync-bookorbit.md) for the server. Research notes, which commit to no feature, are in [docs/research](docs/research/README.md).
 
