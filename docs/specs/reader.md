@@ -212,7 +212,7 @@ Holding a word selects it; dragging on without lifting the finger stretches the 
 
 ### Menu
 
-The middle of the page shows two bars and with them the system's status bar, with the clock, and, on systems that have one, the navigation bar; the page stays where it was, and both system bars hide again with the menu. The system's scrim under the clock and the buttons is off while a book is open, so the system bars take the colour of the menu under them, and their icons are dark on a light menu and light on a dark one. Top: back, title, author, chapter, search, contents, settings. Bottom: a button that returns to where the last jump was made from, "N of M", the bookmark toggle and a position slider. Back also returns from a jump before it closes the book.
+Tap the middle of the page to show the reader menu, Android's status bar with the clock, and the navigation bar on devices that have one. The page stays where it was. Closing the menu hides the system bars unless the reader has chosen to keep the status bar visible. The menu's system icons follow the menu colours. Top: back, title, author, chapter, search, contents, settings. Bottom: a button that returns to where the last jump was made from, "N of M", the bookmark toggle and a position slider. Back also returns from a jump before it closes the book.
 
 Contents, bookmarks and quotes are three tabs of one sheet; each entry jumps to its place. A quote with a star shows it in the list. Search lists every match with the words around it.
 
@@ -232,9 +232,13 @@ Reading settings starts with the colour scheme and the direct typography control
 
 **Book formatting** puts **Code font size** and **Show footnotes at the bottom of the page** below the book-style overrides and above **Custom CSS**. Set page margins in **Reading setup** or apply an appearance profile with the desired margins.
 
-**Screen and controls** contains the page-turn direction, landscape layout, tap zones, volume buttons, corner shortcuts, brightness gestures, automatic day and night, the warm filter, screen timeout, progress line width, and the reading ruler.
+**Screen and controls** contains the page-turn direction, landscape layout, tap zones, volume buttons, corner shortcuts, brightness gestures, automatic day and night, the warm filter, screen timeout, the status bar, progress line width, the progress clock, and the reading ruler.
 
-The progress line at the bottom of the page defaults to its full width with the usual 8 dp inset on each side. Choose 90%, 80% or 70% to shorten the track, fill and chapter marks together while keeping them centered. This leaves space around rounded screen corners. The position slider in the reader menu keeps its width.
+**Show status bar while reading** keeps Android's status bar above the page. The page leaves room for the bar and its icons follow the page colours. The navigation bar still follows the menu.
+
+The progress line at the bottom of the page defaults to its full width with an 8 dp inset on each side. Choose 90%, 80% or 70% to leave more room around rounded screen corners. **Show clock beside reading progress** keeps the selected width for the whole row. The clock takes space from the right end of the line, so the fill, chapter marks and sync icon follow the shortened track. It shows the local time in Android's 12- or 24-hour format and updates each minute without turning the page. The clock leaves the page layout and the menu's position slider in place.
+
+Both switches are off by default and stay set when a book is reopened.
 
 **Reading setup** is optional and opens from Reading settings, next to Appearance profiles. The real book remains visible above the controls. The guide uses existing text size, margins and landscape page layout, line spacing, and page colors, then lets the reader review the choices and name a profile. Its Back button revisits a step; Skip moves on without making a further change. There is no testing, score or suggested winner. The preview overlays only edited fields in memory. Cancel, Android Back or dismissal restores the latest saved appearance without writing the preview or undoing newer settings. Closing the book or restarting the process discards uncommitted choices; a configuration change with the same reader model can keep them. Apply and save commits the edited fields and a new ordinary appearance profile in one transaction, retaining the logical reading position and unrelated preferences. A conflicting newer edit, duplicate name or full catalog leaves both saved settings and profiles unchanged. The previous appearance can be restored using the existing profile Undo.
 

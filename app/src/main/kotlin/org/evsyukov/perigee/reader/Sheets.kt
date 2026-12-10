@@ -403,10 +403,16 @@ internal fun ScreenControlsSheet(
                 }
             },
         ) { chosen -> onChange { it.copy(screenOnMinutes = chosen) } }
+        Toggle(R.string.setting_show_reading_status_bar, prefs.showReadingStatusBar, "reading-status-bar-switch", nameSwitch = true) { on ->
+            onChange { it.copy(showReadingStatusBar = on) }
+        }
         Choice(
             R.string.setting_progress_line_width, prefs.progressLineWidth, ReaderPrefs.PROGRESS_LINE_WIDTHS.toList(),
             label = { stringResource(R.string.percent, it) }, tag = "progress-line-width",
         ) { chosen -> onChange { it.copy(progressLineWidth = chosen) } }
+        Toggle(R.string.setting_show_progress_clock, prefs.showProgressClock, "progress-clock-switch", nameSwitch = true) { on ->
+            onChange { it.copy(showProgressClock = on) }
+        }
         HorizontalDivider()
         Toggle(R.string.reading_ruler, prefs.readingRuler, "reading-ruler-switch", nameSwitch = true) { on ->
             onChange { it.copy(readingRuler = on) }

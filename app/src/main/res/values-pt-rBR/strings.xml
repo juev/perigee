@@ -59,6 +59,8 @@
     <string name="note_hint">Sua nota</string>
     <string name="progress_line">Posição no livro</string>
     <string name="setting_progress_line_width">Espessura da linha de progresso</string>
+    <string name="setting_show_reading_status_bar">Mostrar a barra de status durante a leitura</string>
+    <string name="setting_show_progress_clock">Mostrar a hora ao lado do progresso da leitura</string>
 
     <string name="settings_title">Configurações de leitura</string>
     <string name="screen_controls_title">Tela e controles</string>

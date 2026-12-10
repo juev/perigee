@@ -59,6 +59,8 @@
     <string name="note_hint">Catatan Anda</string>
     <string name="progress_line">Posisi dalam buku</string>
     <string name="setting_progress_line_width">Ketebalan garis kemajuan</string>
+    <string name="setting_show_reading_status_bar">Tampilkan bilah status saat membaca</string>
+    <string name="setting_show_progress_clock">Tampilkan jam di samping progres baca</string>
 
     <string name="settings_title">Setelan membaca</string>
     <string name="screen_controls_title">Layar dan kontrol</string>

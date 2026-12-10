@@ -59,6 +59,8 @@
     <string name="note_hint">填写笔记</string>
     <string name="progress_line">阅读进度</string>
     <string name="setting_progress_line_width">进度条宽度</string>
+    <string name="setting_show_reading_status_bar">阅读时显示状态栏</string>
+    <string name="setting_show_progress_clock">在阅读进度条旁显示时间</string>
 
     <string name="settings_title">阅读设置</string>
     <string name="screen_controls_title">屏幕与操作</string>

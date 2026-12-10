@@ -4,6 +4,7 @@ import android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.UiAutomation
 import android.graphics.Rect
+import android.text.format.DateFormat
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
@@ -54,6 +55,7 @@ import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.swipeUp
 import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
@@ -61,6 +63,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
 import java.time.LocalTime
+import java.util.Date
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.flow.first
@@ -292,10 +295,33 @@ class ReaderScreenTest {
             assertEquals("shortening the track keeps the icon below the footnote", icon.bottom, narrowed.bottom, 1f)
             assertTrue("shortening the track does not replace the page", firstPage === reader.state.value.page)
         }
-        val beforeTurn = iconBounds()
+        fun trackBounds() = rule.onNodeWithTag("reading-progress-track").fetchSemanticsNode().boundsInRoot
+        fun clockBounds() = rule.onNodeWithTag("reading-progress-clock").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        for (percent in listOf(100, 70)) {
+            runBlocking { preferences.update { it.copy(progressLineWidth = percent, showProgressClock = true) } }
+            waitFor("the clock is enabled at $percent% width") {
+                reader.prefs.value.let { it.showProgressClock && it.progressLineWidth == percent }
+            }
+            val track = trackBounds()
+            val clock = clockBounds()
+            val trackHalfWidth = (page.width - 2 * inset) * (percent / 200f)
+            assertEquals("the left edge stays put", page.center.x - trackHalfWidth, track.left, 1f)
+            assertEquals("the clock ends at the old right edge", page.center.x + trackHalfWidth, clock.right, 1f)
+            val gap = (6 * activity.resources.displayMetrics.density).roundToInt()
+            assertEquals("only the clock and its gap shorten the track", gap.toFloat(), clock.left - track.right, 1f)
+            val sync = iconBounds()
+            assertEquals("the icon follows the shorter track", track.right, sync.right, 1f)
+            assertTrue("the icon stays clear of the note ($sync and $noteBounds)", sync.top >= noteBounds.bottom)
+            assertTrue("the clock stays clear of the note ($clock and $noteBounds)", clock.top >= noteBounds.bottom)
+            assertTrue("showing the clock does not replace the page", firstPage === reader.state.value.page)
+        }
+        val trackLeft = trackBounds().left
+        val clockRight = clockBounds().right
         tapPage(0.9f, 0.5f)
         waitFor("the next spread is shown") { reader.state.value.page?.let { it.progress > firstPage.progress } == true }
-        assertEquals("advancing the fill does not move the icon", beforeTurn, iconBounds())
+        assertEquals("advancing the fill does not move the start of the track", trackLeft, trackBounds().left, 1f)
+        assertEquals("the icon still follows the track", trackBounds().right, iconBounds().right, 1f)
+        assertEquals("advancing the fill does not move the clock's right edge", clockRight, clockBounds().right, 1f)
     }
 
     // --- R1: the book opens, turns, and is found where it was left
@@ -812,6 +838,64 @@ class ReaderScreenTest {
         tapPage(0.5f, 0.5f)
         rule.waitUntil(TIMEOUT) { !barShown() && !clockShown() }
         assertEquals("the page is the same", before?.pageCount, model().state.value.page?.pageCount)
+    }
+
+    @Test
+    fun theStatusBarAndProgressClockCanBeEnabledIndependentlyAndStaySaved() {
+        show()
+        waitForBook()
+        fun insets() = ViewCompat.getRootWindowInsets(activity.window.decorView)
+        val status = WindowInsetsCompat.Type.statusBars()
+        val navigation = WindowInsetsCompat.Type.navigationBars()
+        val clock = rule.onNodeWithTag("reading-progress-clock")
+        fun expectBars(statusShown: Boolean, navigationShown: Boolean) {
+            rule.waitUntil(TIMEOUT) {
+                insets()?.let { it.isVisible(status) == statusShown && it.isVisible(navigation) == navigationShown } == true
+            }
+        }
+        expectBars(statusShown = false, navigationShown = false)
+        clock.assertDoesNotExist()
+
+        openMenu()
+        rule.onNodeWithContentDescription(string(R.string.action_settings)).performClick()
+        rule.onNodeWithTag("screen-controls-open").performScrollTo().performClick()
+        rule.onNodeWithTag("reading-status-bar-switch").performScrollTo().assertIsOff()
+        rule.onNodeWithTag("progress-clock-switch").performScrollTo().assertIsOff().performClick().assertIsOn()
+        rule.onNodeWithTag("settings-back").performClick()
+        waitForTag("settings")
+        rule.runOnUiThread { activity.onBackPressedDispatcher.onBackPressed() }
+        clock.assertIsDisplayed()
+        expectBars(statusShown = false, navigationShown = false)
+        val now = System.currentTimeMillis()
+        val format = DateFormat.getTimeFormat(activity)
+        val clockText = clock.fetchSemanticsNode().config[SemanticsProperties.Text].single().text
+        assertTrue(clockText in listOf(format.format(Date(now)), format.format(Date(now - 60_000))))
+
+        runBlocking { preferences.update { it.copy(showReadingStatusBar = true, showProgressClock = false) } }
+        expectBars(statusShown = true, navigationShown = false)
+        clock.assertDoesNotExist()
+        val statusBottom = checkNotNull(insets()).getInsets(status).top
+        assertTrue("the page starts below the status bar", rule.onNodeWithTag("page").fetchSemanticsNode().boundsInRoot.top >= statusBottom)
+        fun lightIcons() = WindowCompat.getInsetsController(activity.window, activity.window.decorView).isAppearanceLightStatusBars
+        assertTrue("the light reading page has dark status icons", lightIcons())
+        runBlocking { preferences.update { it.withScheme(ColorScheme.Night).copy(showProgressClock = true) } }
+        waitFor("the night page and its light status icons are shown") { !lightIcons() }
+        clock.assertIsDisplayed()
+        waitForBook()
+
+        val page = model().state.value.page
+        openMenu()
+        expectBars(statusShown = true, navigationShown = true)
+        assertTrue("the light menu has dark status icons", lightIcons())
+        tapPage(0.5f, 0.5f)
+        expectBars(statusShown = true, navigationShown = false)
+        assertTrue("opening the menu keeps the page layout", page === model().state.value.page)
+
+        rule.activityRule.scenario.recreate()
+        show()
+        waitForBook()
+        expectBars(statusShown = true, navigationShown = false)
+        clock.assertIsDisplayed()
     }
 
     @Test
