@@ -1,0 +1,2 @@
+• Mantenha a barra de status do Android visível durante a leitura.
+• Mostre a hora local à direita da barra de progresso. Ative qualquer uma das opções em Tela e controles.
