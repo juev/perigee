@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Intent
 import android.graphics.Point
 import android.graphics.Rect
+import android.text.format.DateFormat
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
@@ -26,6 +27,7 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -33,6 +35,7 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.systemGestures
@@ -40,9 +43,12 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -94,9 +100,11 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.core.net.toUri
 import androidx.core.view.WindowCompat
@@ -107,6 +115,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import java.io.File
+import java.util.Date
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.channels.BufferOverflow
@@ -202,7 +211,6 @@ fun ReaderScreen(
             else -> close()
         }
     }
-    HideSystemBars(menu = panel == Panel.Menu)
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.paused() }
     LifecycleEventEffect(Lifecycle.Event.ON_START) {
         viewModel.resumed()
@@ -231,17 +239,33 @@ fun ReaderScreen(
     }
     val tint = Warmth.tintAt(prefs, minute)
     val warmPaper = if (tint == null) paper else Color(paper.red * tint.red, paper.green * tint.green, paper.blue * tint.blue)
+    val background = lerp(warmPaper, Color.Black, dim)
+    ReaderSystemBars(
+        menu = panel == Panel.Menu,
+        readingStatusBar = prefs.showReadingStatusBar && panel == Panel.None,
+        pageBackground = background,
+    )
+    val configuration = LocalConfiguration.current
+    val clock = if (prefs.showProgressClock) {
+        remember(minute, context, configuration) { DateFormat.getTimeFormat(context).format(Date()) }
+    } else null
 
     // The page keeps clear of the camera cutout, and by the same amount on the
     // opposite side, so the text stays centred; the strips stay page-coloured.
     val cutout = WindowInsets.displayCutout.asPaddingValues()
+    // Keep the viewport steady when the menu or a sheet changes bar visibility.
+    @OptIn(ExperimentalLayoutApi::class)
+    val statusTop = if (prefs.showReadingStatusBar) {
+        WindowInsets.statusBarsIgnoringVisibility.asPaddingValues().calculateTopPadding()
+    } else 0.dp
+    val topInset = maxOf(cutout.calculateTopPadding(), statusTop)
     val direction = LocalLayoutDirection.current
     val sideInset = maxOf(cutout.calculateLeftPadding(direction), cutout.calculateRightPadding(direction))
     val bottomEdge = maxOf(WindowInsets.systemGestures.getBottom(density).toFloat(), with(density) { BOTTOM_EDGE.toPx() })
     Box(
         Modifier
             .fillMaxSize()
-            .background(lerp(warmPaper, Color.Black, dim))
+            .background(background)
             // Sees every touch before the page does, and takes none of them.
             .pointerInput(activity) {
                 awaitPointerEventScope {
@@ -254,8 +278,8 @@ fun ReaderScreen(
     ) {
         // The area the page gets; known once the screen is measured.
         var area by remember { mutableStateOf(IntSize.Zero) }
-        val densityDpi = LocalConfiguration.current.densityDpi
-        val clearAbove = with(density) { cutout.calculateTopPadding().roundToPx() }
+        val densityDpi = configuration.densityDpi
+        val clearAbove = with(density) { topInset.roundToPx() }
         LaunchedEffect(viewModel, area, density.density, clearAbove) {
             if (area != IntSize.Zero) {
                 val viewport = Viewport(area.width, area.height, density.density, densityDpi, clearAbove)
@@ -269,7 +293,7 @@ fun ReaderScreen(
         Box(
             Modifier
                 .fillMaxSize()
-                .padding(start = sideInset, end = sideInset, top = cutout.calculateTopPadding(), bottom = cutout.calculateBottomPadding())
+                .padding(start = sideInset, end = sideInset, top = topInset, bottom = cutout.calculateBottomPadding())
                 .clipToBounds()
                 .drawWithContent {
                     drawContent()
@@ -454,6 +478,7 @@ fun ReaderScreen(
                         chapters = state.toc.filter { it.depth == 1 }.map { it.page.toFloat() / shown.pageCount },
                         color = ink,
                         widthPercent = prefs.progressLineWidth,
+                        clock = clock,
                         syncStatus = state.syncStatus.takeIf { reading },
                         modifier = Modifier.align(Alignment.BottomCenter),
                     )
@@ -792,37 +817,54 @@ private fun ReadingFooter(
     chapters: List<Float>,
     color: Color,
     widthPercent: Int,
+    clock: String?,
     syncStatus: ReaderSyncStatus?,
     modifier: Modifier,
 ) {
-    Box(modifier.padding(horizontal = 8.dp).fillMaxWidth(widthPercent / 100f).fillMaxHeight()) {
-        Canvas(Modifier.matchParentSize()) {
-            val y = size.height - 3.dp.toPx()
-            val start = Offset(0f, y)
-            drawLine(color.copy(alpha = 0.3f), start, Offset(size.width, y), 1.dp.toPx())
-            drawLine(color.copy(alpha = 0.75f), start, Offset(size.width * progress, y), 2.5.dp.toPx())
-            for (chapter in chapters) {
-                drawCircle(color.copy(alpha = 0.6f), 1.5.dp.toPx(), Offset(size.width * chapter, y))
+    // Fit the clock and sync icon in the existing narrow bottom margin.
+    Row(
+        modifier.padding(horizontal = 8.dp).fillMaxWidth(widthPercent / 100f).height(20.dp),
+        verticalAlignment = Alignment.Bottom,
+    ) {
+        Box(Modifier.weight(1f).fillMaxHeight()) {
+            val lineBottom = if (clock == null) 3.dp else 7.dp
+            Canvas(Modifier.matchParentSize().testTag("reading-progress-track")) {
+                val y = size.height - lineBottom.toPx()
+                val start = Offset(0f, y)
+                drawLine(color.copy(alpha = 0.3f), start, Offset(size.width, y), 1.dp.toPx())
+                drawLine(color.copy(alpha = 0.75f), start, Offset(size.width * progress, y), 2.5.dp.toPx())
+                for (chapter in chapters) {
+                    drawCircle(color.copy(alpha = 0.6f), 1.5.dp.toPx(), Offset(size.width * chapter, y))
+                }
+            }
+            if (syncStatus != null) {
+                SyncStatusIcon(
+                    syncStatus,
+                    modifier = Modifier.align(Alignment.BottomEnd)
+                        .padding(bottom = if (clock == null) 5.dp else 8.dp)
+                        .size(if (clock == null) 14.dp else 10.dp),
+                    tint = color,
+                )
             }
         }
-        if (syncStatus != null) {
-            SyncStatusIcon(
-                syncStatus,
-                modifier = Modifier.align(Alignment.BottomEnd).padding(bottom = 5.dp).size(14.dp),
-                tint = color,
-            )
+        if (clock != null) {
+            Box(Modifier.padding(start = 6.dp).height(14.dp), contentAlignment = Alignment.Center) {
+                BasicText(
+                    clock,
+                    modifier = Modifier.testTag("reading-progress-clock"),
+                    style = TextStyle(color = color),
+                    maxLines = 1,
+                    softWrap = false,
+                    autoSize = TextAutoSize.StepBased(minFontSize = 5.sp, maxFontSize = 11.sp),
+                )
+            }
         }
     }
 }
 
-/**
- * Hides the status and navigation bars while a book is on screen; a swipe from the edge shows them briefly.
- * With [menu] both bars stay, the navigation bar on systems that have one, without the system's scrim:
- * the clock and the buttons lie on the menu, in its colour.
- */
 @Suppress("DEPRECATION")
 @Composable
-private fun HideSystemBars(menu: Boolean) {
+private fun ReaderSystemBars(menu: Boolean, readingStatusBar: Boolean, pageBackground: Color) {
     val window = LocalActivity.current?.window
     DisposableEffect(window) {
         val controller = window?.let { WindowCompat.getInsetsController(it, it.decorView) }
@@ -830,25 +872,35 @@ private fun HideSystemBars(menu: Boolean) {
         val scrim = window?.isNavigationBarContrastEnforced
         // Deprecated since Android 15, which draws no scrim under the status bar; older systems still do.
         val statusScrim = window?.isStatusBarContrastEnforced
+        val lightStatus = controller?.isAppearanceLightStatusBars
+        val lightNavigation = controller?.isAppearanceLightNavigationBars
         window?.isNavigationBarContrastEnforced = false
         window?.isStatusBarContrastEnforced = false
         onDispose {
             controller?.show(WindowInsetsCompat.Type.systemBars())
+            lightStatus?.let { controller.isAppearanceLightStatusBars = it }
+            lightNavigation?.let { controller.isAppearanceLightNavigationBars = it }
             scrim?.let { window.isNavigationBarContrastEnforced = it }
             statusScrim?.let { window.isStatusBarContrastEnforced = it }
         }
     }
-    DisposableEffect(window, menu) {
+    DisposableEffect(window, menu, readingStatusBar) {
         val controller = window?.let { WindowCompat.getInsetsController(it, it.decorView) }
-        if (menu) controller?.show(WindowInsetsCompat.Type.systemBars()) else controller?.hide(WindowInsetsCompat.Type.systemBars())
+        when {
+            menu -> controller?.show(WindowInsetsCompat.Type.systemBars())
+            readingStatusBar -> {
+                controller?.show(WindowInsetsCompat.Type.statusBars())
+                controller?.hide(WindowInsetsCompat.Type.navigationBars())
+            }
+            else -> controller?.hide(WindowInsetsCompat.Type.systemBars())
+        }
         onDispose { }
     }
-    // The menu is drawn in the app's theme, not in the page's colours: dark icons on a light menu, light on a dark one.
-    val light = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+    val lightMenu = MaterialTheme.colorScheme.surface.luminance() > 0.5f
     SideEffect {
         window?.let { WindowCompat.getInsetsController(it, it.decorView) }?.apply {
-            isAppearanceLightStatusBars = light
-            isAppearanceLightNavigationBars = light
+            isAppearanceLightStatusBars = if (readingStatusBar) pageBackground.luminance() > 0.5f else lightMenu
+            isAppearanceLightNavigationBars = lightMenu
         }
     }
 }

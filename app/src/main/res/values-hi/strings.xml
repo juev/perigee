@@ -59,6 +59,8 @@
     <string name="note_hint">आपका नोट</string>
     <string name="progress_line">किताब में स्थिति</string>
     <string name="setting_progress_line_width">प्रगति की रेखा की मोटाई</string>
+    <string name="setting_show_reading_status_bar">पढ़ते समय स्टेटस बार दिखाएँ</string>
+    <string name="setting_show_progress_clock">पढ़ने की प्रगति के बगल में समय दिखाएँ</string>
 
     <string name="settings_title">पढ़ने की सेटिंग</string>
     <string name="screen_controls_title">स्क्रीन और नियंत्रण</string>

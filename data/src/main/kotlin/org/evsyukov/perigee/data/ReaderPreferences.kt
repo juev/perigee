@@ -145,6 +145,8 @@ data class ReaderPrefs(
     val screenOnMinutes: Int = 10,
     /** Percent of the bottom progress line's usual width. */
     val progressLineWidth: Int = 100,
+    val showReadingStatusBar: Boolean = false,
+    val showProgressClock: Boolean = false,
     /** The page is tinted warm between [warmFromMinute] and [warmToMinute], minutes of the day. */
     val warmFilter: Boolean = false,
     val warmFromMinute: Int = 22 * 60,
@@ -484,6 +486,8 @@ class ReaderPreferences private constructor(private val store: DataStore<Prefere
             bookmarkByCorner = p[BOOKMARK_CORNER] ?: d.bookmarkByCorner,
             screenOnMinutes = p[SCREEN_ON] ?: d.screenOnMinutes,
             progressLineWidth = p[PROGRESS_LINE_WIDTH]?.takeIf { it in ReaderPrefs.PROGRESS_LINE_WIDTHS } ?: d.progressLineWidth,
+            showReadingStatusBar = p[SHOW_READING_STATUS_BAR] ?: d.showReadingStatusBar,
+            showProgressClock = p[SHOW_PROGRESS_CLOCK] ?: d.showProgressClock,
             warmFilter = p[WARM_FILTER] ?: d.warmFilter,
             warmFromMinute = p[WARM_FROM] ?: d.warmFromMinute,
             warmToMinute = p[WARM_TO] ?: d.warmToMinute,
@@ -539,6 +543,8 @@ class ReaderPreferences private constructor(private val store: DataStore<Prefere
         p[BOOKMARK_CORNER] = v.bookmarkByCorner
         p[SCREEN_ON] = v.screenOnMinutes
         p[PROGRESS_LINE_WIDTH] = v.progressLineWidth
+        p[SHOW_READING_STATUS_BAR] = v.showReadingStatusBar
+        p[SHOW_PROGRESS_CLOCK] = v.showProgressClock
         p[WARM_FILTER] = v.warmFilter
         p[WARM_FROM] = v.warmFromMinute
         p[WARM_TO] = v.warmToMinute
@@ -602,6 +608,8 @@ class ReaderPreferences private constructor(private val store: DataStore<Prefere
         private val BOOKMARK_CORNER = booleanPreferencesKey("bookmark_corner")
         private val SCREEN_ON = intPreferencesKey("screen_on_minutes")
         private val PROGRESS_LINE_WIDTH = intPreferencesKey("progress_line_width")
+        private val SHOW_READING_STATUS_BAR = booleanPreferencesKey("show_reading_status_bar")
+        private val SHOW_PROGRESS_CLOCK = booleanPreferencesKey("show_progress_clock")
         private val WARM_FILTER = booleanPreferencesKey("warm_filter")
         private val WARM_FROM = intPreferencesKey("warm_from_minute")
         private val WARM_TO = intPreferencesKey("warm_to_minute")

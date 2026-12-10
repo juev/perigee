@@ -60,6 +60,8 @@
     <string name="note_hint">Your note</string>
     <string name="progress_line">Position in the book</string>
     <string name="setting_progress_line_width">Progress line width</string>
+    <string name="setting_show_reading_status_bar">Show status bar while reading</string>
+    <string name="setting_show_progress_clock">Show clock beside reading progress</string>
 
     <string name="settings_title">Reading settings</string>
     <string name="screen_controls_title">Screen and controls</string>

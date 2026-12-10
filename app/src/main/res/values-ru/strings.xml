@@ -59,6 +59,8 @@
     <string name="note_hint">Ваша заметка</string>
     <string name="progress_line">Позиция в книге</string>
     <string name="setting_progress_line_width">Ширина полосы прогресса</string>
+    <string name="setting_show_reading_status_bar">Показывать строку состояния при чтении</string>
+    <string name="setting_show_progress_clock">Показывать часы рядом с полосой прогресса</string>
 
     <string name="settings_title">Настройки чтения</string>
     <string name="screen_controls_title">Экран и управление</string>
