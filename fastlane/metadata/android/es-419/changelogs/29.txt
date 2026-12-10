@@ -1,0 +1,2 @@
+• Mantén visible la barra de estado de Android mientras lees.
+• Muestra la hora local a la derecha de la barra de progreso. Activa cualquiera de las dos opciones en Pantalla y controles.
