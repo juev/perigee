@@ -1,0 +1,2 @@
+• Keep Android’s status bar visible while reading.
+• Show the local time to the right of the reading progress line. Turn on either option under Screen and controls.
