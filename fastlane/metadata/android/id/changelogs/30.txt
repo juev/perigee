@@ -1,0 +1,2 @@
+• Tampilkan bilah status Android saat membaca.
+• Tampilkan waktu setempat di sebelah kanan bilah progres baca. Kedua opsi ada di Layar dan pengaturan.
