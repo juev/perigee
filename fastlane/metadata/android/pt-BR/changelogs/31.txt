@@ -1,0 +1,4 @@
+• Experimente três novos temas: Papel, PSL e Noite quente.
+• O espaçamento compacto permite mais linhas por página em fontes com espaçamento amplo. O espaçamento salvo não muda.
+• Ao trocar de fonte, a altura das letras minúsculas varia menos.
+• O calendário de leitura voltou a funcionar com o bookOrbit 3.13.0.

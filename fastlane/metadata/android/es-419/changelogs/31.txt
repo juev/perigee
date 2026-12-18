@@ -1,0 +1,4 @@
+• Prueba tres temas nuevos: Papel, PSL y Noche cálida.
+• Con el interlineado compacto caben más líneas por página si la fuente deja mucho espacio entre ellas. Se conserva el interlineado guardado.
+• Al cambiar de fuente, varía menos la altura de las minúsculas.
+• El calendario de lectura vuelve a funcionar con bookOrbit 3.13.0.
