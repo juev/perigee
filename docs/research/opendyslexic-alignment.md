@@ -25,4 +25,31 @@ Desktop `gaps`, Perigee `5ba9ce8`, crengine `ab1981c`, [the same 77 Russian para
 
 A temporary desktop probe compared the 8-bit line buffer before and after each word draw. It counted newly dark pixels (gray below 128), then subtracted the previous word's rightmost column plus one from the next word's leftmost column where `LTEXT_WORD_CAN_ADD_SPACE_AFTER` was set. The p99 uses nearest rank. Breaks use the source offset just past the final fragment of each non-final line. All eight runs resolved the requested face and covered all 77 paragraphs with contiguous fragment offsets ending at the source lengths. These results describe one desktop corpus. The probe was temporary; the standard CSV alone cannot reproduce pixel distances.
 
-[#261](word-space-scaling.md) found that reducing nominal space width can change which words fit. It measured mean advances per line, so its maxima cannot be compared directly with individual ink gaps here. [#269](andika-justification.md) found no consistent benefit from starting repair earlier for Andika. OpenDyslexic's natural space already exceeds the 0.75 em trigger. Keep the current defaults. For a follow-up, inspect which alternative breaks the repair considered for paragraph 9 before changing the trigger.
+[#261](word-space-scaling.md) found that reducing nominal space width can change which words fit. It measured mean advances per line, so its maxima cannot be compared directly with individual ink gaps here. [#269](andika-justification.md) found no consistent benefit from starting repair earlier for Andika. OpenDyslexic's natural space already exceeds the 0.75 em trigger. Keep the current defaults.
+
+## Why the 181 px gap survives repair
+
+The search ran. In paragraph 9 (node 176), `perigeeRepairParagraph` estimated 124.67 px against a 32.25 px trigger. The estimate counts three spaces, but the formatter locks the space after the opening dash. Only two spaces share the extra 268 px.
+
+In “ему кость? — И когда…”, U+00A0 joins the question mark to the next dash. The search found no hyphenation point in “кость” and no break after the question mark. Replacing just U+00A0 with U+0020 in a control copy let the line end after “кость?” at 900 px, leaving 51 px to distribute over three gaps.
+
+With the original text, the next candidate ends after the second dash (offset 25, zero-based). The search requires 938 px including indentation, less 36 px of permitted compression. At 900 and 901 px the line ends after “ему”; at 902 and 903 px it includes the dash.
+
+The formatter can fit more than the search predicts here. In a temporary desktop build, forcing offset 25 for just this line at 900 px preserved U+00A0. Hanging punctuation moved the start from x=51 to 48 and reduced the measured width by another 2 px at the right. The formatter needed 33 px of compression, within the 36 px allowance. The four visible gaps after “Можно”, “дать”, “ему” and “кость?” measured 36, 39, 41 and 33 px. The last dark pixel was at x=891.
+
+## Testing punctuation allowances across the corpus
+
+The second experiment removed the forced break. A temporary desktop build used the formatter's left and right shifts for non-final alternative breaks that exceeded the compression limit. It used the current font bearings, language rules and available margins. The search kept its original trigger and costs. Before accepting a break beyond `lastFit`, the formatter checked the required compression again with those shifts. The control disabled both adjustments in the same binary and reproduced the justified measurements above.
+
+| Face | Width | p99 (px) | Maximum (px) | Breaks moved | Matched gaps: narrower / wider / total |
+|---|---:|---|---|---:|---|
+| OpenDyslexic | 900 | 90 → 88 | 181 → 120 | 13 | 30 / 17 / 4015 |
+| OpenDyslexic | 1300 | 70 → 70 | 88 → 88 | 1 | 7 / 0 / 4048 |
+| Literata | 900 | 38 → 38 | 70 → 70 | 4 | 14 / 11 / 4054 |
+| Literata | 1300 | 32 → 32 | 51 → 51 | 0 | 0 / 0 / 4044 |
+
+At 900 px, the search chose the same break after the dash in paragraph 9 on its own. The widest gap on that line fell to 41 px. The paragraph maximum fell to 76 px, but a gap on the next line grew from 43 to 71 px. Literata's largest increase was 16 to 31 px. No paragraph maximum grew. Medians, page counts, line counts and maximum right-edge shortfalls stayed the same in all four comparisons.
+
+All eight runs covered the source with contiguous fragment offsets. Every formatted line fit its column. Redrawing the first and last word of each line with 64 px of padding on each side found no new dark pixels outside the column. Literata already had one affected word at 900 px and two at 1300 px, each with two or three pixels outside. The same words lost the same counts in both runs. OpenDyslexic had none.
+
+The benefit concentrates in one paragraph at one width. Keep the current defaults pending a broader test. This desktop probe covered plain Russian text with zero page margins and the repair search enabled. It did not test Android, mixed styles, or paragraphs that never trigger repair.
