@@ -1,8 +1,8 @@
 # OpenDyslexic on one Android page ([#304](https://github.com/juev/perigee/issues/304))
 
-With the same font and line height, quarter-pixel placement brought crengine closer to WebView on three short Russian lines. The engines still broke paragraphs at different words. This measures similarity to WebView, not reading comfort.
+With the same font and line height, half-pixel placement brought crengine closer to WebView on three short Russian lines. The engines still broke paragraphs at different words. This measures similarity to WebView, not reading comfort.
 
-| WebView | crengine, Auto | crengine, Auto + full shaping + ¼ px |
+| WebView | crengine, Auto | crengine, Auto + full shaping + ½ px |
 |---|---|---|
 | [![WebView](web.png)](web.png) | [![Whole pixels](cr200.png)](cr200.png) | [![Quarter pixels](cr212.png)](cr212.png) |
 
@@ -10,7 +10,9 @@ With the same font and line height, quarter-pixel placement brought crengine clo
 
 ## What differed
 
-On the three isolated letters Н, х and Ж, crengine with Auto hinting differed by 2.09% from WebView. Across the next three lines, the difference rose to 24.01%. Full shaping alone produced a byte-identical page. With full shaping and quarter-pixel placement, the difference fell to 6.06% even though the total ink stayed 3.14% above WebView. The main improvement in this sample came from where the letters landed.
+On the three isolated letters Н, х and Ж, crengine with Auto hinting differed by 2.09% from WebView. Across the next three lines, the difference rose to 24.01%. Full shaping alone produced a byte-identical page. With full shaping and half-pixel placement, the difference fell to 6.06% even though the total ink stayed 3.14% above WebView. The main improvement in this sample came from where the letters landed.
+
+Correction: the last digit of each capture name records strength, not a fixed step. At 50 px, strengths 2 and 3 give ½ and ¼ px respectively. See the [phone comparison](phone/README.md) for the thresholds.
 
 The hinting labels link to the raw captures. Identical runs share one image. [Measurement](#measurement) gives the pixel calculation.
 
@@ -20,11 +22,11 @@ The hinting labels link to the raw captures. Identical runs share one image. [Me
 | [Native](cr100.png) | Light | 1 px | 27.32% | +4.84% |
 | [Off](cr000.png) | Light | 1 px | 26.92% | +4.85% |
 | [Auto](cr200.png) | Full | 1 px | 24.01% | +3.14% |
-| [Auto](cr212.png) | Full | ¼ px | 6.06% | +3.14% |
-| [Native](cr112.png) | Full | ¼ px | 10.16% | +4.83% |
+| [Auto](cr212.png) | Full | ½ px | 6.06% | +3.14% |
+| [Native](cr112.png) | Full | ½ px | 10.16% | +4.83% |
 | [Off](cr000.png) | Full | 1 px | 26.92% | +4.85% |
-| [Off](cr012.png) | Full | ¼ px | 9.53% | +4.84% |
-| [Off](cr013.png) | Full | ⅛ px | 9.46% | +4.84% |
+| [Off](cr012.png) | Full | ½ px | 9.53% | +4.84% |
+| [Off](cr013.png) | Full | ¼ px | 9.46% | +4.84% |
 
 The three prose paragraphs occupied 19 lines in WebView and 17 in every crengine run. The first different break came after «Рядом с ней на». crengine also fit «деревянной» on that line. WebView measured the longer string at 996.7 px for a 960 px column. The difference persisted with fractional placement. The captures alone cannot isolate space compression from other line-fitting rules.
 
