@@ -208,15 +208,6 @@ internal fun SettingsSheet(
                         onLess = { onChange { it.copy(fractionalPositioning = stepped(it.fractionalPositioning, -1, ReaderPrefs.FRACTIONAL_STEPS)) } },
                         onMore = { onChange { it.copy(fractionalPositioning = stepped(it.fractionalPositioning, 1, ReaderPrefs.FRACTIONAL_STEPS)) } },
                     )
-                    // The step does nothing while the book is shaped lightly; with ligatures on it does, so the note goes.
-                    if (!prefs.ligatures) {
-                        Text(
-                            stringResource(R.string.hint_fractional),
-                            Modifier.testTag("fractional-hint"),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
                 }
                 Stepper(
                     R.string.setting_line_spacing, stringResource(R.string.percent, prefs.lineSpacingPercent), "line-spacing",

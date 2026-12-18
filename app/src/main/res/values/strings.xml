@@ -152,7 +152,6 @@
     <string name="setting_ligatures">Ligatures</string>
     <string name="hint_ligatures">The book is laid out again, and a long one takes noticeably longer to lay out.</string>
     <string name="setting_fractional">Sub-pixel placement</string>
-    <string name="hint_fractional">Letters are placed between pixels only with ligatures on; until then this changes nothing.</string>
     <string name="setting_line_spacing">Line spacing</string>
     <string name="setting_alignment">Align text</string>
     <string name="align_justify">Justified</string>

@@ -104,7 +104,7 @@ data class ReaderPrefs(
     /** Full shaping with the face's ligatures for every book, not only for the scripts that need it. */
     val ligatures: Boolean = false,
     /** Letters placed between pixels, 0 (whole pixels) up to the last of [FRACTIONAL_STEPS]. */
-    val fractionalPositioning: Int = 0,
+    val fractionalPositioning: Int = 3,
     /** Code and preformatted text in percent of the size the engine gives it, one of [MONOSPACE_SIZES]. */
     val monospaceSizePercent: Int = 100,
     /** Place footnotes at the bottom of the citing page instead of opening them on tap. */

@@ -151,7 +151,6 @@
     <string name="setting_ligatures">Лигатуры</string>
     <string name="hint_ligatures">Книга будет свёрстана заново, а длинная верстается заметно дольше.</string>
     <string name="setting_fractional">Субпиксельная посадка</string>
-    <string name="hint_fractional">Буквы ставятся между пикселями только с лигатурами, без них этот шаг ничего не меняет.</string>
     <string name="setting_line_spacing">Междустрочный интервал</string>
     <string name="setting_alignment">Выравнивать текст по</string>
     <string name="align_justify">Ширине</string>

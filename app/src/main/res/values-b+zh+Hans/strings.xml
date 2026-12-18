@@ -151,7 +151,6 @@
     <string name="setting_ligatures">连字</string>
     <string name="hint_ligatures">开启后会重新排版，篇幅较长的书籍需要明显更长的时间。</string>
     <string name="setting_fractional">亚像素定位</string>
-    <string name="hint_fractional">仅在开启连字时，字符才能定位在像素之间；否则此设置无效。</string>
     <string name="setting_line_spacing">行距</string>
     <string name="setting_alignment">文本对齐</string>
     <string name="align_justify">两端对齐</string>
