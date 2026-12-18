@@ -4,12 +4,15 @@ import android.app.Application
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import java.io.File
+import java.io.IOException
+import java.time.LocalDate
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.evsyukov.perigee.FakeAndroidKeyStore
 import org.evsyukov.perigee.data.Accounts
@@ -32,6 +35,7 @@ import org.evsyukov.perigee.sync.OrbitArea
 import org.evsyukov.perigee.sync.ReadStatuses
 import org.evsyukov.perigee.sync.Related
 import org.evsyukov.perigee.sync.RemoteBook
+import org.evsyukov.perigee.sync.RemoteReadingDay
 import org.evsyukov.perigee.sync.ShelfKind
 import org.json.JSONArray
 import org.json.JSONObject
@@ -134,6 +138,31 @@ class ServerAreaViewModelTest {
     private fun saved(what: Personal, bookId: Long = 7) = until("$what of $bookId is saved, or refused") { what !in it.saving(bookId) }
 
     private fun bodies(path: String) = server.asked(path).map { JSONObject(it.body) }
+
+    private fun calendarDay(day: String, readingSeconds: Long, listeningSeconds: Long = 0, sessions: Int = 1) = JSONObject()
+        .put("day", day).put("readingSeconds", readingSeconds).put("listeningSeconds", listeningSeconds).put("sessionsCount", sessions)
+
+    private fun calendarAnswer(
+        endDay: String,
+        days: JSONArray = JSONArray(),
+        key: String = OrbitArea.CALENDAR_PERIOD,
+    ): Answer = Answer(
+        200,
+        JSONObject().put("period", JSONObject().put("key", key).put("endDay", endDay))
+            .put("days", days).put("parts", JSONArray()).toString(),
+    )
+
+    private fun expectedWindow(endDay: String): List<String> {
+        val end = LocalDate.parse(endDay)
+        return (0 until OrbitArea.HEATMAP_DAYS).map { end.minusDays((OrbitArea.HEATMAP_DAYS - 1 - it).toLong()).toString() }
+    }
+
+    private fun profileReading() = checkNotNull(
+        run {
+            model.show(Section.Profile)
+            until("the reader's page came") { it.profile.loaded }.profile.reading
+        },
+    )
 
     @Test
     fun homeComesFirstWithTheServersOwnShelves() {
@@ -1102,6 +1131,193 @@ class ServerAreaViewModelTest {
         val state = until("the page came") { it.profile.loaded }
         assertFalse("a picture on another host is not fetched here", checkNotNull(state.profile.profile).hasPicture)
         assertTrue("and nothing of it was asked", server.asked("/users/1/avatar").isEmpty())
+    }
+
+    @Test
+    fun readingCalendarComesFromTheNewRouteWithTheServersOwnEndDay() {
+        val end = "2026-11-13"
+        val start = LocalDate.parse(end).minusDays((OrbitArea.HEATMAP_DAYS - 1).toLong()).toString()
+        val before = LocalDate.parse(start).minusDays(1).toString()
+        val after = LocalDate.parse(end).plusDays(1).toString()
+        val gap = LocalDate.parse(end).minusDays(10).toString()
+        val listeningOnly = LocalDate.parse(end).minusDays(5).toString()
+        val both = LocalDate.parse(end).minusDays(2).toString()
+        val days = JSONArray()
+            .put(calendarDay(before, 900))
+            .put(calendarDay(start, 111))
+            .put(calendarDay(listeningOnly, 0, listeningSeconds = 900))
+            .put(calendarDay(both, 45, listeningSeconds = 999))
+            .put(calendarDay(end, 222))
+            .put(calendarDay(after, 888))
+        server.calendarAnswer = calendarAnswer(end, days)
+        signIn()
+
+        val reading = profileReading()
+        assertTrue(reading.daysKnown)
+        assertEquals(expectedWindow(end), reading.days.map { it.day })
+        assertEquals("the first day of the window is kept", 111L, reading.days.first().seconds)
+        assertEquals("the last day is the server's endDay", 222L, reading.days.last().seconds)
+        assertEquals("a day the server omitted is zero", 0L, reading.days.single { it.day == gap }.seconds)
+        assertEquals("listening time is not reading time", 0L, reading.days.single { it.day == listeningOnly }.seconds)
+        assertEquals("only readingSeconds is used", 45L, reading.days.single { it.day == both }.seconds)
+        assertTrue("days outside the half year are left out", reading.days.none { it.day == before || it.day == after })
+        val calendar = server.asked("/user-statistics/reading-calendar?period=${OrbitArea.CALENDAR_PERIOD}").single()
+        assertEquals("GET", calendar.method)
+        assertTrue("the old route is not asked when the new one answers", server.asked("/user-statistics/reading-heatmap?days=${OrbitArea.HEATMAP_DAYS}").isEmpty())
+    }
+
+    @Test
+    fun readingCalendarWindowCrossesNewYear() {
+        val end = "2026-01-03"
+        server.calendarAnswer = Answer(
+            200,
+            """{"period":{"key":"last-12-months","endDay":"$end"},"days":[{"day":"2025-12-31","readingSeconds":60},{"day":"2026-01-01","readingSeconds":90}]}""",
+        )
+        signIn()
+
+        val reading = profileReading()
+        assertEquals(expectedWindow(end), reading.days.map { it.day })
+        assertEquals("2025-12-31", 60L, reading.days.single { it.day == "2025-12-31" }.seconds)
+        assertEquals("2026-01-01", 90L, reading.days.single { it.day == "2026-01-01" }.seconds)
+        assertEquals(OrbitArea.HEATMAP_DAYS, reading.days.size)
+        assertTrue("the window runs from the year before", reading.days.first().day.startsWith("2025-"))
+        assertEquals(end, reading.days.last().day)
+    }
+
+    @Test
+    fun readingCalendarWindowKeepsLeapDay() {
+        val end = "2024-03-01"
+        server.calendarAnswer = calendarAnswer(end, JSONArray().put(calendarDay("2024-02-29", 3600)))
+        signIn()
+
+        val reading = profileReading()
+        assertEquals(expectedWindow(end), reading.days.map { it.day })
+        assertEquals(OrbitArea.HEATMAP_DAYS, reading.days.size)
+        assertEquals("the leap day carries its reading", 3600L, reading.days.single { it.day == "2024-02-29" }.seconds)
+    }
+
+    @Test
+    fun aCalendarThatStopsShortIsZeroFilledToTheServersEndDay() {
+        val end = "2026-11-13"
+        val start = LocalDate.parse(end).minusDays((OrbitArea.HEATMAP_DAYS - 1).toLong()).toString()
+        server.calendarAnswer = calendarAnswer(end, JSONArray().put(calendarDay(start, 77)))
+        signIn()
+
+        val reading = profileReading()
+        assertEquals(expectedWindow(end), reading.days.map { it.day })
+        assertEquals(77L, reading.days.first().seconds)
+        assertEquals("the last day is the server's endDay, not the device's", end, reading.days.last().day)
+        assertEquals("days after the last one named are zero", 0L, reading.days.last().seconds)
+        assertTrue(reading.days.drop(1).all { it.seconds == 0L })
+    }
+
+    @Test
+    fun aReadingCalendarWithNoActivityIsStillAKnownHalfYear() {
+        val end = "2026-11-13"
+        server.calendarAnswer = Answer(200, """{"period":{"key":"last-12-months","endDay":"$end"},"days":[]}""")
+        signIn()
+
+        val reading = profileReading()
+        assertTrue(reading.daysKnown)
+        assertEquals(expectedWindow(end), reading.days.map { it.day })
+        assertTrue("every day of an empty calendar is zero", reading.days.all { it.seconds == 0L })
+        assertTrue(server.asked("/user-statistics/reading-heatmap?days=${OrbitArea.HEATMAP_DAYS}").isEmpty())
+    }
+
+    @Test
+    fun anOlderServerCalendarKeepsItsDatesAndSeconds() {
+        signIn()
+        val reading = profileReading()
+
+        assertTrue(reading.daysKnown)
+        assertEquals(
+            listOf(
+                RemoteReadingDay("2026-11-10", 600),
+                RemoteReadingDay("2026-11-11", 3600),
+                RemoteReadingDay("2026-11-12", 120),
+            ),
+            reading.days,
+        )
+        assertEquals(1, server.asked("/user-statistics/reading-calendar?period=${OrbitArea.CALENDAR_PERIOD}").size)
+        assertEquals(1, server.asked("/user-statistics/reading-heatmap?days=${OrbitArea.HEATMAP_DAYS}").size)
+    }
+
+    @Test
+    fun bothCalendarRoutesMissingLeaveTheRestOfTheProfile() {
+        server.heatmapAnswer = Answer(404, """{"message":"Cannot GET /api/v1/user-statistics/reading-heatmap","error":"Not Found","statusCode":404}""")
+        signIn()
+        model.show(Section.Profile)
+        val state = until("the page came without a calendar") { it.profile.loaded }
+
+        assertNull(state.profile.failure)
+        assertFalse(state.profile.loading)
+        val reading = checkNotNull(state.profile.reading)
+        assertFalse("the server has no calendar", reading.daysKnown)
+        assertTrue(reading.days.isEmpty())
+        assertEquals("the rest of the page is still there", 12, reading.summary?.tracked)
+        assertEquals(30, reading.goal?.books)
+        assertEquals(4, reading.streak?.current)
+        assertEquals("reader", checkNotNull(state.profile.profile).username)
+        assertEquals(2, checkNotNull(state.profile.achievements).earned)
+        assertEquals(1, server.asked("/user-statistics/reading-calendar?period=${OrbitArea.CALENDAR_PERIOD}").size)
+        assertEquals(1, server.asked("/user-statistics/reading-heatmap?days=${OrbitArea.HEATMAP_DAYS}").size)
+    }
+
+    @Test
+    fun aFailingNewCalendarDoesNotFallBackAndFailsThePage() {
+        server.calendarAnswer = Answer(500, """{"statusCode":500,"message":"Internal server error"}""")
+        signIn()
+        model.show(Section.Profile)
+        val failed = until("the calendar failure is told") { it.profile.failure != null && !it.profile.loading }
+
+        assertEquals(ServerFailure.Unreachable, failed.profile.failure)
+        assertEquals(1, server.asked("/user-statistics/reading-calendar?period=${OrbitArea.CALENDAR_PERIOD}").size)
+        assertTrue("only a 404 falls back", server.asked("/user-statistics/reading-heatmap?days=${OrbitArea.HEATMAP_DAYS}").isEmpty())
+    }
+
+    @Test
+    fun aFailingOlderCalendarIsNotTakenAsAnEmptyOne() {
+        server.heatmapAnswer = Answer(500, """{"statusCode":500,"message":"Internal server error"}""")
+        signIn()
+        model.show(Section.Profile)
+        val failed = until("the old calendar failure is told") { it.profile.failure != null && !it.profile.loading }
+
+        assertEquals(ServerFailure.Unreachable, failed.profile.failure)
+        assertEquals(1, server.asked("/user-statistics/reading-calendar?period=${OrbitArea.CALENDAR_PERIOD}").size)
+        assertEquals(1, server.asked("/user-statistics/reading-heatmap?days=${OrbitArea.HEATMAP_DAYS}").size)
+    }
+
+    @Test
+    fun aMalformedCalendarOrBadBoundaryIsAnErrorNotAnEmptyCalendar() {
+        signIn()
+        val end = "2026-11-13"
+        val responses = listOf(
+            "no period" to """{"days":[]}""",
+            "no period key" to """{"period":{"endDay":"$end"},"days":[]}""",
+            "wrong period key" to """{"period":{"key":"2026","endDay":"$end"},"days":[]}""",
+            "no endDay" to """{"period":{"key":"last-12-months"},"days":[]}""",
+            "invalid endDay" to """{"period":{"key":"last-12-months","endDay":"2026-02-30"},"days":[]}""",
+            "unparseable endDay" to """{"period":{"key":"last-12-months","endDay":"not-a-day"},"days":[]}""",
+            "no days" to """{"period":{"key":"last-12-months","endDay":"$end"}}""",
+            "day without a day" to """{"period":{"key":"last-12-months","endDay":"$end"},"days":[{"readingSeconds":10}]}""",
+            "invalid day" to """{"period":{"key":"last-12-months","endDay":"$end"},"days":[{"day":"2026-02-30","readingSeconds":10}]}""",
+            "day without reading seconds" to """{"period":{"key":"last-12-months","endDay":"$end"},"days":[{"day":"$end"}]}""",
+            "non-numeric reading seconds" to """{"period":{"key":"last-12-months","endDay":"$end"},"days":[{"day":"$end","readingSeconds":"ten"}]}""",
+            "not an object" to "[]",
+            "no calendar at all" to "",
+        )
+        val calendar = "/user-statistics/reading-calendar?period=${OrbitArea.CALENDAR_PERIOD}"
+        responses.forEachIndexed { index, (what, body) ->
+            server.calendarAnswer = Answer(200, body)
+            var failure: Throwable? = null
+            val request = storeScope.launch {
+                failure = runCatching { orbit.area.reading() }.exceptionOrNull()
+            }
+            until("reading finished for $what") { request.isCompleted }
+            assertEquals(what, index + 1, server.asked(calendar).size)
+            assertTrue("$what: expected IOException, got $failure", failure is IOException)
+        }
+        assertTrue("a malformed calendar does not fall back", server.asked("/user-statistics/reading-heatmap?days=${OrbitArea.HEATMAP_DAYS}").isEmpty())
     }
 
     private companion object {

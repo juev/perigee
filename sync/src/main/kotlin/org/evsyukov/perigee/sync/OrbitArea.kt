@@ -2,6 +2,8 @@ package org.evsyukov.perigee.sync
 
 import java.io.IOException
 import java.net.URLEncoder
+import java.time.LocalDate
+import java.time.format.DateTimeParseException
 import org.evsyukov.perigee.data.Accounts
 import org.evsyukov.perigee.data.Book
 import org.evsyukov.perigee.data.Library
@@ -421,13 +423,65 @@ class OrbitArea internal constructor(private val orbit: BookOrbit, private val a
                 meanProgressPercent = numbers.optDouble("meanProgressPercent", 0.0),
             )
         }
-        val heatmap = answered("GET", "/user-statistics/reading-heatmap?days=$HEATMAP_DAYS", null, who)
-        val days = heatmap?.let { listIn(it) }.orEmpty()
-            .mapNotNull { day ->
-                val text = day.textOf("day")
-                if (text.isEmpty()) null else RemoteReadingDay(text, day.optLong("readingSeconds"))
+        val calendar = answered("GET", "/user-statistics/reading-calendar?period=$CALENDAR_PERIOD", null, who)
+        val days: List<RemoteReadingDay>
+        val daysKnown: Boolean
+        if (calendar != null) {
+            days = calendarDays(calendar)
+            daysKnown = true
+        } else {
+            val heatmap = answered("GET", "/user-statistics/reading-heatmap?days=$HEATMAP_DAYS", null, who)
+            days = heatmap?.let { listIn(it) }.orEmpty()
+                .mapNotNull { day ->
+                    val text = day.textOf("day")
+                    if (text.isEmpty()) null else RemoteReadingDay(text, day.optLong("readingSeconds"))
+                }
+            daysKnown = heatmap != null
+        }
+        return RemoteReading(summary = summary, goal = goal, streak = streak, days = days, daysKnown = daysKnown)
+    }
+
+    /**
+     * The last [HEATMAP_DAYS] days of the server's calendar, ending at the period's own `endDay`; a day
+     * without reading is zero. Only `days[].readingSeconds` is read: listening time and the parts behind it
+     * are not shown here. A malformed answer or an unreadable boundary is an error, not an empty calendar.
+     */
+    private fun calendarDays(reply: Reply): List<RemoteReadingDay> {
+        val json = reply.json() ?: throw ServerResponseException(reply.code, "no reading calendar")
+        val period = json.optJSONObject("period") ?: throw ServerResponseException(reply.code, "no calendar period")
+        if (period.textOf("key") != CALENDAR_PERIOD) {
+            throw ServerResponseException(reply.code, "unexpected calendar period ${period.textOf("key")}")
+        }
+        val endText = period.textOf("endDay")
+        val endDay = try {
+            LocalDate.parse(endText)
+        } catch (e: DateTimeParseException) {
+            throw ServerResponseException(reply.code, "invalid calendar end day: $endText")
+        }
+        val source = json.optJSONArray("days") ?: throw ServerResponseException(reply.code, "no calendar days")
+        val startDay = endDay.minusDays((HEATMAP_DAYS - 1).toLong())
+        val byDay = HashMap<LocalDate, Long>()
+        for (i in 0 until source.length()) {
+            val item = source.optJSONObject(i) ?: throw ServerResponseException(reply.code, "malformed calendar day")
+            val dayText = item.textOf("day")
+            val day = try {
+                LocalDate.parse(dayText)
+            } catch (e: DateTimeParseException) {
+                throw ServerResponseException(reply.code, "invalid calendar day: $dayText")
             }
-        return RemoteReading(summary = summary, goal = goal, streak = streak, days = days, daysKnown = heatmap != null)
+            if (!item.has("readingSeconds") || item.isNull("readingSeconds")) {
+                throw ServerResponseException(reply.code, "no reading time for $dayText")
+            }
+            val seconds = item.opt("readingSeconds") as? Number
+                ?: throw ServerResponseException(reply.code, "invalid reading time for $dayText")
+            // The server's last twelve months reach further back than the half year drawn here.
+            if (day < startDay || day > endDay) continue
+            byDay[day] = seconds.toLong()
+        }
+        return (0 until HEATMAP_DAYS).map { offset ->
+            val day = startDay.plusDays(offset.toLong())
+            RemoteReadingDay(day.toString(), byDay[day] ?: 0L)
+        }
     }
 
     /** The dashboard's widgets asked for together, by their type; a widget that failed, or the batch missing, is absent. */
@@ -498,8 +552,11 @@ class OrbitArea internal constructor(private val orbit: BookOrbit, private val a
         /** Books asked for on each shelf of the home page. */
         const val SHELF_PREVIEW = 12
 
-        /** Days of reading the reader's own page asks for: half a year, which its calendar draws. */
+        /** Days of reading the reader's own page shows: half a year, which its calendar draws. */
         const val HEATMAP_DAYS = 182
+
+        /** The rolling period asked of the reading calendar route; its answer is cut to [HEATMAP_DAYS]. */
+        const val CALENDAR_PERIOD = "last-12-months"
 
         /** What a new collection is shown with on the server: its icon must not be empty. */
         const val COLLECTION_ICON = "book"

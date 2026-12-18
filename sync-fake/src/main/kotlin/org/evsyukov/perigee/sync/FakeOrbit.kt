@@ -871,6 +871,7 @@ class FakeOrbit : AutoCloseable {
     var profileAnswer: Answer? = null
     var achievementsAnswer: Answer? = null
     var summaryAnswer: Answer? = null
+    var calendarAnswer: Answer? = null
     var heatmapAnswer: Answer? = null
     var widgetsAnswer: Answer? = null
     var avatarAnswer: Answer? = null
@@ -1137,6 +1138,8 @@ class FakeOrbit : AutoCloseable {
             route == "/auth/me" && request.method == "GET" -> profileAnswer ?: Answer(200, me().toString())
             route == "/achievements" && request.method == "GET" -> achievementsAnswer ?: Answer(200, achievements().toString())
             route == "/user-statistics/summary" && request.method == "GET" -> summaryAnswer ?: Answer(200, summary().toString())
+            route == "/user-statistics/reading-calendar" && request.method == "GET" ->
+                calendarAnswer ?: error(404, "Cannot GET /api/v1/user-statistics/reading-calendar")
             route == "/user-statistics/reading-heatmap" && request.method == "GET" -> heatmapAnswer ?: Answer(200, heatmap().toString())
             route == "/dashboard/widgets/batch" && request.method == "POST" -> widgetsBatch(body)
             Regex("/users/\\d+/avatar").matches(route) && request.method == "GET" ->

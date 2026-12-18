@@ -3,9 +3,15 @@ package org.evsyukov.perigee.contract
 import android.content.Context
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneOffset
+import java.time.temporal.ChronoUnit
+import java.util.UUID
 import kotlinx.coroutines.runBlocking
 import org.evsyukov.perigee.sync.OrbitArea
+import org.evsyukov.perigee.sync.RemoteReadingDay
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -73,7 +79,21 @@ class ProfileContractTest {
     @Test
     fun theReadingIsTheServersOwnNumbersAndCalendar() = runBlocking<Unit> {
         val rawSummary = server.jwt("GET", "/user-statistics/summary").json()
-        val rawDays = server.jwt("GET", "/user-statistics/reading-heatmap?days=${OrbitArea.HEATMAP_DAYS}").array()
+        val plain = server.bookByTitle("Contract Plain")
+        fun totalSeconds() = server.jwt("GET", "/books/${plain.bookId}/sessions").json().getJSONObject("stats").optInt("totalSeconds")
+        val before = totalSeconds()
+        // A short read session of its own, so the calendar has non-zero reading to compare.
+        val endedAt = Instant.now().truncatedTo(ChronoUnit.SECONDS)
+        val startedAt = endedAt.minusSeconds(30)
+        val recorded = server.jwt(
+            "POST", "/books/files/${plain.fileId}/sessions",
+            JSONObject().put("sessionId", "perigee-profile-${UUID.randomUUID()}")
+                .put("startedAt", startedAt.toString()).put("endedAt", endedAt.toString())
+                .put("durationSeconds", 30).put("sessionType", "read"),
+        )
+        assertEquals("the read session is taken: ${recorded.body}", 204, recorded.code)
+        assertEquals("the server recorded the session", before + 30, totalSeconds())
+
         val reading = area.reading()
 
         val summary = reading.summary
@@ -84,11 +104,50 @@ class ProfileContractTest {
         assertEquals(rawSummary.getDouble("meanProgressPercent"), summary?.meanProgressPercent ?: 0.0, 0.01)
 
         assertTrue("the calendar is there: $reading", reading.daysKnown)
-        assertEquals("a day apiece for the days it names", rawDays.length(), reading.days.size)
         assertTrue(
             "every day is the server's own: $reading",
             reading.days.all { runCatching { LocalDate.parse(it.day) }.isSuccess && it.seconds >= 0 },
         )
+
+        val calendar = server.jwt("GET", "/user-statistics/reading-calendar?period=${OrbitArea.CALENDAR_PERIOD}")
+        when (calendar.code) {
+            200 -> {
+                val raw = calendar.json()
+                val period = raw.getJSONObject("period")
+                assertEquals(OrbitArea.CALENDAR_PERIOD, period.getString("key"))
+                val endDay = period.getString("endDay")
+                assertTrue("endDay is a date: $endDay", runCatching { LocalDate.parse(endDay) }.isSuccess)
+                assertEquals("the rolling period ends today", LocalDate.now(ZoneOffset.UTC).toString(), endDay)
+                val end = LocalDate.parse(endDay)
+                val window = (0 until OrbitArea.HEATMAP_DAYS).map {
+                    end.minusDays((OrbitArea.HEATMAP_DAYS - 1 - it).toLong()).toString()
+                }
+                assertEquals("the calendar covers 182 consecutive days ending at endDay", window, reading.days.map { it.day })
+                assertEquals("no day is repeated", OrbitArea.HEATMAP_DAYS, reading.days.map { it.day }.toSet().size)
+                val direct = HashMap<String, Long>()
+                val rawDays = raw.getJSONArray("days")
+                for (i in 0 until rawDays.length()) {
+                    val day = rawDays.getJSONObject(i)
+                    direct[day.getString("day")] = day.getLong("readingSeconds")
+                }
+                for (day in reading.days) {
+                    assertEquals("the reading of ${day.day}", direct[day.day] ?: 0L, day.seconds)
+                }
+            }
+            404 -> {
+                val older = server.jwt("GET", "/user-statistics/reading-heatmap?days=${OrbitArea.HEATMAP_DAYS}")
+                assertEquals("the older calendar is answered: ${older.body}", 200, older.code)
+                val rawDays = older.array()
+                assertEquals(OrbitArea.HEATMAP_DAYS, rawDays.length())
+                val direct = (0 until rawDays.length()).map { i ->
+                    val day = rawDays.getJSONObject(i)
+                    RemoteReadingDay(day.getString("day"), day.getLong("readingSeconds"))
+                }
+                assertEquals("the app shows every day the older server gives, as it gives it", direct, reading.days)
+            }
+            else -> throw AssertionError("reading-calendar answered ${calendar.code}: ${calendar.body}")
+        }
+        assertTrue("the recorded reading is in the calendar", reading.days.sumOf { it.seconds } > 0)
 
         // The goal and the streak are the dashboard's widgets; a server with none of them may leave either out,
         // but one it gives is the shape the app draws.
