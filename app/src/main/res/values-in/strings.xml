@@ -152,6 +152,7 @@
     <string name="hint_ligatures">Tata letak buku disusun ulang. Buku yang panjang perlu waktu lebih lama.</string>
     <string name="setting_fractional">Penempatan subpiksel</string>
     <string name="setting_line_spacing">Jarak antarbaris</string>
+    <string name="line_spacing_compact">Rapat</string>
     <string name="setting_alignment">Ratakan teks</string>
     <string name="align_justify">Rata kiri-kanan</string>
     <string name="align_left">Kiri</string>

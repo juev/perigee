@@ -109,7 +109,8 @@ data class ReaderPrefs(
     val monospaceSizePercent: Int = 100,
     /** Place footnotes at the bottom of the citing page instead of opening them on tap. */
     val pageFootnotes: Boolean = true,
-    val lineSpacingPercent: Int = 100,
+    /** [COMPACT_LINE_SPACING] caps natural spacing instead of multiplying the line height. */
+    val lineSpacingPercent: Int = COMPACT_LINE_SPACING,
     val alignment: Alignment = Alignment.Justify,
     val hyphenation: Boolean = true,
     val paragraphSpacingPercent: Int = 20,
@@ -173,7 +174,8 @@ data class ReaderPrefs(
          * 640 dpi against the engine's 256 px cap. Not a clinical or arbitrary-book-font limit.
          */
         val FONT_SIZES = 10..48
-        val LINE_SPACINGS = 80..200 step 10
+        const val COMPACT_LINE_SPACING = 0
+        val LINE_SPACINGS = listOf(COMPACT_LINE_SPACING) + (80..200 step 10)
         val PARAGRAPH_SPACINGS = 0..100 step 10
         val FRACTIONAL_STEPS = 0..3
         val MONOSPACE_SIZES = 60..140 step 10

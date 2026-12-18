@@ -45,7 +45,7 @@ data class EngineSettings(
     val fontSize: Int = 28,
     /** Zero uses the face's own normal weight and preserves the book's numeric weights. */
     val fontWeight: Int = 0,
-    /** Of the face's natural line height at [fontSize], or of the line height the book sets. */
+    /** Zero caps normal line height at 1.3 em. A percentage scales natural or explicit line height. */
     val lineSpacingPercent: Int = 100,
     val marginHorizontal: Int = 24,
     val marginTop: Int = 24,

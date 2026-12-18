@@ -20,21 +20,24 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class AppearanceProfileTest {
     @Test
-    fun absentLineSpacingDefaultsTo100AndSaved120SurvivesReopeningAndProfileApply() = runBlocking<Unit> {
+    fun onlyAbsentSpacingDefaultsToCompactAndProfilesKeepTheChoice() = runBlocking<Unit> {
         val dir = kotlin.io.path.createTempDirectory().toFile()
         val file = dir.resolve("reader.preferences_pb")
         val firstJob = Job()
         val reopenedJob = Job()
         try {
             val first = ReaderPreferences.inFile(file, CoroutineScope(Dispatchers.IO + firstJob))
-            assertEquals("unset line spacing", 100, first.prefs.first().lineSpacingPercent)
+            assertEquals("unset line spacing", ReaderPrefs.COMPACT_LINE_SPACING, first.prefs.first().lineSpacingPercent)
+            first.saveAppearanceProfile("Compact")
             first.update { it.copy(lineSpacingPercent = 120) }
             first.saveAppearanceProfile("Roomier lines")
+            first.update { it.copy(lineSpacingPercent = 100) }
             firstJob.cancelAndJoin()
 
             val reopened = ReaderPreferences.inFile(file, CoroutineScope(Dispatchers.IO + reopenedJob))
-            assertEquals("stored line spacing", 120, reopened.prefs.first().lineSpacingPercent)
-            reopened.update { it.copy(lineSpacingPercent = 100) }
+            assertEquals("explicit natural spacing", 100, reopened.prefs.first().lineSpacingPercent)
+            reopened.applyAppearanceProfile("Compact", setOf(ReaderPrefs().fontFace))
+            assertEquals(ReaderPrefs.COMPACT_LINE_SPACING, reopened.prefs.first().lineSpacingPercent)
             reopened.applyAppearanceProfile("Roomier lines", setOf(ReaderPrefs().fontFace))
             assertEquals("profile line spacing", 120, reopened.prefs.first().lineSpacingPercent)
         } finally {
