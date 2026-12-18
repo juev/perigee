@@ -105,7 +105,7 @@ A character the chosen font lacks is looked up first in Android's Noto Serif if 
 
 | Setting | Field | Notes |
 |---|---|---|
-| Colour scheme | `colors` | Light schemes: Day, Sepia, Paper and PSL 🍂. Dark schemes: Night, OLED and Warm night. Paper uses `#33312D` on `#FAF9F5`, PSL uses `#4A2413` on `#F8E3CB`, and Warm night uses `#D8C3A0` on black. See the [page samples and contrast results](../research/reading-themes/README.md). Night uses `#C8C8C8` on `#1E1E1E`. OLED uses white on black, matching ReadEra's Night contrast measured on 2026-10-29. Sepia uses `#644D32` on `#F0DEC7`, measured from ReadEra. |
+| Colour scheme | `colors` | Light schemes: Day, Sepia, Paper and PSL 🍂. Dark schemes: Night, OLED and Warm night. Paper uses `#33312D` on `#FAF9F5`, PSL uses `#4A2413` on `#F8E3CB`, and Warm night uses `#D8C3A0` on black. See the [page samples and contrast results](../research/reading-themes/README.md). Night uses `#C8C8C8` on `#1E1E1E`. OLED uses white on black, matching ReadEra's Night contrast measured on 2026-10-29. Sepia uses `#211C17` on `#FFF4DC`. |
 | Font | `fontFace` | A face from `Engine.fontFaces`. |
 | Override the book's face | `overrideBookFont` | On by default: the chosen face is drawn over a `font-family` the book sets, see Fonts. Off, the book's own face is kept. |
 | Font size | `fontSize` | One reading size across faces. See [Fonts](#fonts) for the x-height calculation. |

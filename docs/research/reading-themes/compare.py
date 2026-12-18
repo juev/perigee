@@ -7,7 +7,7 @@ OUT = Path(__file__).resolve().parent
 FONTS = OUT.parents[2] / "engine/src/main/assets/crengine/fonts"
 SCHEMES = {
     "Day": ("000000", "FFFFFF"),
-    "Sepia": ("644D32", "F0DEC7"),
+    "Sepia": ("211C17", "FFF4DC"),
     "Night": ("C8C8C8", "1E1E1E"),
     "OLED": ("FFFFFF", "000000"),
     "Paper": ("33312D", "FAF9F5"),
