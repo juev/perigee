@@ -1,0 +1,67 @@
+--- a/crengine/src/lvdocview.cpp
++++ b/crengine/src/lvdocview.cpp
+@@ -62,2 +62,14 @@
++// Document flags participate in layout cache validation. Bits 8..14
++// belong to the book style overrides; compact spacing is independent.
++static constexpr char PERIGEE_COMPACT_SPACING[] = "perigee.compact.spacing";
++static constexpr lUInt32 PERIGEE_COMPACT_FLAG = 1u << 15;
++
++int perigeeNormalLineHeight(ldomDocument * doc, LVFontRef font)
++{
++    const int natural = font->getHeight();
++    const int cap = font->getSize() * 13 / 10;
++    return doc->getDocFlag(PERIGEE_COMPACT_FLAG) && natural > cap ? cap : natural;
++}
++
+ static constexpr char PERIGEE_BOOK_STYLE_OVERRIDES[] = "perigee.book.style.overrides";
+ // Keep the overrides in the layout cache's document flags.
+@@ -4977,3 +4989,4 @@
+     perigeeSetBookStyleOverrides(m_doc,
+             m_props->getIntDef(PERIGEE_BOOK_STYLE_OVERRIDES, 0));
++    m_doc->setDocFlag(PERIGEE_COMPACT_FLAG, m_props->getBoolDef(PERIGEE_COMPACT_SPACING, false));
+     m_doc->setDocFlag(DOC_FLAG_ENABLE_DOC_FONTS, m_props->getBoolDef(
+@@ -7153,2 +7166,6 @@
+             REQUEST_RENDER("propsApply book style overrides")
++        } else if (name == PERIGEE_COMPACT_SPACING) {
++            if (m_doc)
++                m_doc->setDocFlag(PERIGEE_COMPACT_FLAG, props->getBoolDef(PERIGEE_COMPACT_SPACING, false));
++            REQUEST_RENDER("propsApply compact spacing")
+         } else if (name == PROP_EMBEDDED_STYLES) {
+--- a/crengine/src/lvrend.cpp
++++ b/crengine/src/lvrend.cpp
+@@ -2592,2 +2592,4 @@
++int perigeeNormalLineHeight(ldomDocument * doc, LVFontRef font);
++
+ // Returns the used line-height in screen px for a node style.
+ // All related values (%, em, ex, unitless) apply their factor to font->getSize().
+@@ -2605,3 +2607,3 @@
+     if ( style->line_height.type == css_val_unspecified && style->line_height.value == css_generic_normal ) {
+-        line_h = font->getHeight();
++        line_h = perigeeNormalLineHeight(doc, font);
+     }
+@@ -2634,3 +2636,3 @@
+-    int line_h = doc->getDefaultFont()->getHeight();
++    int line_h = perigeeNormalLineHeight(doc, doc->getDefaultFont());
+     int interline_scale_factor = doc->getInterlineScaleFactor();
+     if ( interline_scale_factor != INTERLINE_SCALE_FACTOR_NO_SCALE )
+@@ -3598,3 +3600,3 @@
+                         style->line_height.value == css_generic_normal ) {
+-                line_h = enode->getFont()->getHeight(); // line-height: normal
++                line_h = perigeeNormalLineHeight(enode->getDocument(), enode->getFont());
+             }
+--- a/crengine/src/lvtinydom.cpp
++++ b/crengine/src/lvtinydom.cpp
+@@ -22641,3 +22641,4 @@
+                                     style->line_height.value == css_generic_normal ) {
+-                            line_h = fh; // line-height: normal
++                            extern int perigeeNormalLineHeight(ldomDocument *, LVFontRef);
++                            line_h = perigeeNormalLineHeight(getDocument(), n->getFont());
+                         }
+--- a/crengine/src/renderutil.cpp
++++ b/crengine/src/renderutil.cpp
+@@ -167,3 +167,4 @@
+             style->line_height.value == css_generic_normal ) {
+-        line_h = font->getHeight();
++        extern int perigeeNormalLineHeight(ldomDocument *, LVFontRef);
++        line_h = is_initial_letter ? font->getHeight() : perigeeNormalLineHeight(doc, font);
+     }

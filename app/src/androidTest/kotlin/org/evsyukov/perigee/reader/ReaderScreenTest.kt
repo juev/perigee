@@ -32,6 +32,10 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasTestTag
@@ -1429,14 +1433,15 @@ class ReaderScreenTest {
             press("next")
             press("skip")
             press("back")
-            rule.onNodeWithTag("reading-setup-line-spacing").performScrollTo().assertTextEquals(string(R.string.percent, initial.lineSpacingPercent))
-            press("line-spacing-more")
+            rule.onNodeWithTag("reading-setup-line-spacing").performScrollTo()
+                .assertTextContains(string(R.string.line_spacing_compact)).performClick()
+            rule.onNode(hasAnyAncestor(isPopup()) and hasText(string(R.string.percent, 110))).performClick()
             press("next")
             press("theme-night")
             press("next")
 
             val chosen = initial.copy(fontSize = initial.fontSize + 1, pageMargins = true, twoPagesInLandscape = false,
-                lineSpacingPercent = initial.lineSpacingPercent + 10).withScheme(ColorScheme.Night)
+                lineSpacingPercent = 110).withScheme(ColorScheme.Night)
             waitFor("the open book previews all chosen settings") { model().prefs.value == chosen }
             assertEquals(initial, runBlocking { preferences.prefs.first() })
             rule.onNodeWithTag("reading-setup-name").performScrollTo().performTextInput(name)
@@ -1559,6 +1564,25 @@ class ReaderScreenTest {
         rule.waitUntil(TIMEOUT) { model().state.value.page!!.pageCount > pagesBefore && model().state.value.charsPerLine!! < charsBefore }
         rule.onNodeWithTag("chars-per-line").performScrollTo().assertTextEquals(string(R.string.chars_per_line, model().state.value.charsPerLine!!))
         assertEquals("the setting is stored", ReaderPrefs().fontSize + 4, runBlocking { preferences.prefs.first() }.fontSize)
+    }
+
+    @Test
+    fun lineSpacingCanSwitchBetweenCompactAndNatural() {
+        runBlocking { preferences.update { ReaderPrefs(lineSpacingPercent = 100) } }
+        show()
+        waitForBook()
+        openMenu()
+        rule.onNodeWithContentDescription(string(R.string.action_settings)).performClick()
+        fun choose(from: String, to: String, value: Int) {
+            rule.onNodeWithTag("line-spacing").performScrollTo().assertTextContains(from).performClick()
+            rule.onNode(hasAnyAncestor(isPopup()) and hasText(to)).performClick()
+            waitFor("spacing changes to $to") { model().prefs.value.lineSpacingPercent == value }
+            assertEquals(value, runBlocking { preferences.prefs.first().lineSpacingPercent })
+        }
+        val compact = string(R.string.line_spacing_compact)
+        val natural = string(R.string.percent, 100)
+        choose(natural, compact, ReaderPrefs.COMPACT_LINE_SPACING)
+        choose(compact, natural, 100)
     }
 
     @Test

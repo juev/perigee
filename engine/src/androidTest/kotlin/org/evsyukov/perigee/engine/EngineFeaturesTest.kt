@@ -812,6 +812,28 @@ class EngineFeaturesTest {
     }
 
     @Test
+    fun compactSpacingSwitchesOnTheOpenPageAndAfterReopening() {
+        val book = TestBooks.russianFb2(dir)
+        val natural = base.copy(fontFace = "Literata", fontSize = 40, lineSpacingPercent = 100)
+        val compact = natural.copy(lineSpacingPercent = 0)
+        val expected = fresh(book, compact) { it.render() }
+        open(book, natural).use { doc ->
+            val original = doc.render()
+            assertFalse(original.sameAs(expected))
+            doc.apply(compact)
+            assertTrue(expected.sameAs(doc.render()))
+            doc.apply(natural)
+            assertTrue(original.sameAs(doc.render()))
+            doc.saveCache()
+        }
+        open(book, compact).use { assertTrue(expected.sameAs(it.render())) }
+        val css = "p { line-height: 2; }"
+        val styled = fresh(book, natural.copy(userCss = css)) { it.render() }
+        assertFalse(styled.sameAs(expected))
+        fresh(book, compact.copy(userCss = css)) { assertTrue(styled.sameAs(it.render())) }
+    }
+
+    @Test
     fun reopeningWithAnotherFaceMatchesFreshLayoutAtTheSavedPlace() {
         val file = TestBooks.notesFb2(dir, stamp = System.nanoTime().toString())
         val serif = base.copy(fontFace = "PT Serif", fontSize = 63)

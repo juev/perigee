@@ -209,11 +209,9 @@ internal fun SettingsSheet(
                         onMore = { onChange { it.copy(fractionalPositioning = stepped(it.fractionalPositioning, 1, ReaderPrefs.FRACTIONAL_STEPS)) } },
                     )
                 }
-                Stepper(
-                    R.string.setting_line_spacing, stringResource(R.string.percent, prefs.lineSpacingPercent), "line-spacing",
-                    onLess = { onChange { it.copy(lineSpacingPercent = stepped(it.lineSpacingPercent, -1, ReaderPrefs.LINE_SPACINGS)) } },
-                    onMore = { onChange { it.copy(lineSpacingPercent = stepped(it.lineSpacingPercent, 1, ReaderPrefs.LINE_SPACINGS)) } },
-                )
+                LineSpacingChoice(prefs.lineSpacingPercent, "line-spacing") { chosen ->
+                    onChange { it.copy(lineSpacingPercent = chosen) }
+                }
                 Choice(
                     R.string.setting_alignment, prefs.alignment, TextAlignment.entries,
                     label = {
@@ -655,6 +653,16 @@ private fun SettingLabel(label: Int) {
         style = MaterialTheme.typography.labelSmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
+}
+
+@Composable
+internal fun lineSpacingLabel(value: Int): String =
+    if (value == ReaderPrefs.COMPACT_LINE_SPACING) stringResource(R.string.line_spacing_compact)
+    else stringResource(R.string.percent, value)
+
+@Composable
+internal fun LineSpacingChoice(value: Int, tag: String, onChoose: (Int) -> Unit) {
+    Choice(R.string.setting_line_spacing, value, ReaderPrefs.LINE_SPACINGS, { lineSpacingLabel(it) }, tag, onChoose)
 }
 
 /** A labelled value that opens a list of the other values. */

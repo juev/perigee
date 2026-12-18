@@ -152,6 +152,7 @@
     <string name="hint_ligatures">Книга будет свёрстана заново, а длинная верстается заметно дольше.</string>
     <string name="setting_fractional">Субпиксельная посадка</string>
     <string name="setting_line_spacing">Междустрочный интервал</string>
+    <string name="line_spacing_compact">Компактный</string>
     <string name="setting_alignment">Выравнивать текст по</string>
     <string name="align_justify">Ширине</string>
     <string name="align_left">Левому краю</string>

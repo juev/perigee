@@ -152,6 +152,7 @@
     <string name="hint_ligatures">O livro é diagramado novamente. Se for longo, o processo leva bem mais tempo.</string>
     <string name="setting_fractional">Posicionamento de subpixels</string>
     <string name="setting_line_spacing">Espaçamento entre linhas</string>
+    <string name="line_spacing_compact">Compacto</string>
     <string name="setting_alignment">Alinhar texto</string>
     <string name="align_justify">Justificado</string>
     <string name="align_left">Esquerda</string>

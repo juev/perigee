@@ -51,6 +51,21 @@ class FaceMetricsTest {
     }
 
     @Test
+    fun compactCapsOnlyNormalLineHeightAndKeepsLetterSize() {
+        val plain = book()
+        val styled = book("body { line-height: 2; }")
+        for (face in SHIPPED) {
+            val em = EngineDocument.open(context, plain, WIDTH, HEIGHT, EngineSettings(fontFace = face, fontSize = SIZE), DENSITY_DPI)
+                .use { it.engineFontSize }
+            val natural = measure(plain, face, lineSpacingPercent = 100)
+            val compact = measure(plain, face, lineSpacingPercent = 0)
+            assertEquals(face, natural.letters, compact.letters)
+            assertEquals(face, minOf(natural.lines, em * 13 / 10), compact.lines)
+            assertEquals(face, measure(styled, face, lineSpacingPercent = 100).lines, measure(styled, face, lineSpacingPercent = 0).lines)
+        }
+    }
+
+    @Test
     fun aBookThatSetsItsLineHeightKeepsIt() {
         val styled = book("body { line-height: 2; }")
         for (face in SHIPPED) {

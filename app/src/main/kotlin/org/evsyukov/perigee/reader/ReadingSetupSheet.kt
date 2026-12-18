@@ -135,10 +135,9 @@ internal fun ReadingSetupSheet(
                 }
                 ReadingSetupStep.Spacing -> {
                     Text(stringResource(R.string.reading_setup_spacing_hint))
-                    Stepper(R.string.setting_line_spacing, stringResource(R.string.percent, prefs.lineSpacingPercent), "reading-setup-line-spacing",
-                        { onChange { it.copy(lineSpacingPercent = stepped(it.lineSpacingPercent, -1, ReaderPrefs.LINE_SPACINGS)) } },
-                        { onChange { it.copy(lineSpacingPercent = stepped(it.lineSpacingPercent, 1, ReaderPrefs.LINE_SPACINGS)) } },
-                    )
+                    LineSpacingChoice(prefs.lineSpacingPercent, "reading-setup-line-spacing") { chosen ->
+                        onChange { it.copy(lineSpacingPercent = chosen) }
+                    }
                 }
                 ReadingSetupStep.Theme -> {
                     Text(stringResource(R.string.reading_setup_theme_hint))
@@ -151,7 +150,7 @@ internal fun ReadingSetupSheet(
                 ReadingSetupStep.Review -> {
                     Text(stringResource(R.string.reading_setup_review_hint))
                     Text(stringResource(R.string.reading_setup_value, stringResource(R.string.setting_font_size), prefs.fontSize.toString()))
-                    Text(stringResource(R.string.reading_setup_value, stringResource(R.string.setting_line_spacing), stringResource(R.string.percent, prefs.lineSpacingPercent)))
+                    Text(stringResource(R.string.reading_setup_value, stringResource(R.string.setting_line_spacing), lineSpacingLabel(prefs.lineSpacingPercent)))
                     Text(stringResource(if (prefs.pageMargins) R.string.reading_setup_wide_margins else R.string.reading_setup_narrow_margins))
                     Text(stringResource(if (prefs.twoPagesInLandscape) R.string.setting_two_pages else R.string.reading_setup_one_page))
                     Text(stringResource(R.string.reading_setup_value, stringResource(R.string.setting_color_scheme), stringResource(prefs.colorScheme.setupLabel())))

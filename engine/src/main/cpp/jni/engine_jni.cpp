@@ -541,7 +541,9 @@ Java_org_evsyukov_perigee_engine_NativeEngine_applySettings(
     const lString8 face(toStd(env, fontFace).c_str());
     props->setString(PROP_FONT_FACE, face.c_str());
     props->setInt(PROP_FONT_BASE_WEIGHT, fontWeight);
-    props->setInt(PROP_INTERLINE_SPACE, lineSpacingPercent);
+    const bool compact = lineSpacingPercent == 0;
+    props->setBool("perigee.compact.spacing", compact);
+    props->setInt(PROP_INTERLINE_SPACE, compact ? 100 : lineSpacingPercent);
     props->setInt(PROP_FOOTNOTES, footnotes ? 1 : 0);
     props->setInt(PROP_TEXTLANG_HYPHENATION_ENABLED, hyphenation ? 1 : 0);
     props->setInt(PROP_FLOATING_PUNCTUATION, 1);

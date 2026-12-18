@@ -153,6 +153,7 @@
     <string name="hint_ligatures">The book is laid out again, and a long one takes noticeably longer to lay out.</string>
     <string name="setting_fractional">Sub-pixel placement</string>
     <string name="setting_line_spacing">Line spacing</string>
+    <string name="line_spacing_compact">Compact</string>
     <string name="setting_alignment">Align text</string>
     <string name="align_justify">Justified</string>
     <string name="align_left">Left</string>
