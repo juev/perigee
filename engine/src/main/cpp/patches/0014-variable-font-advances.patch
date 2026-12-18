@@ -1,0 +1,24 @@
+--- a/crengine/src/lvfntman.cpp
++++ b/crengine/src/lvfntman.cpp
+@@ -2242,5 +2242,10 @@
+                 }
+                 FT_Set_Var_Design_Coordinates(_face, mm_var->num_axis, coords);
+                 delete[] coords;
++                // FreeType discovers HVAR on the first glyph load. Until then
++                // FT_Get_Advance can return a whole-pixel advance that HarfBuzz
++                // caches for the first character. Prime the face without hinting.
++                if (FT_IS_VARIATION(_face) || FT_IS_NAMED_INSTANCE(_face))
++                    FT_Load_Glyph(_face, 0, FT_LOAD_NO_SCALE | FT_LOAD_NO_RECURSE);
+                 #ifdef DEBUG_VAR_FONT
+                 {
+--- a/crengine/src/lvtinydom.cpp
++++ b/crengine/src/lvtinydom.cpp
+@@ -407,5 +407,5 @@
+     hash = hash * 31 + (int)fontMan->GetKerningMode();
+-    // The phase count depends on both strength and ppem. Separate the
+-    // new layouts from the old boolean keys (Light used whole pixels).
+-    hash = hash * 31 + 2 + fontMan->GetFractionalGlyphPositioning();
++    // Keys 2..5 can contain a rounded first advance for a variable font.
++    // Keep the four positioning strengths distinct after the HVAR fix.
++    hash = hash * 31 + 6 + fontMan->GetFractionalGlyphPositioning();
+     hash = hash * 31 + fontMan->GetMonospaceSizeScale();
