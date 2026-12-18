@@ -1,0 +1,95 @@
+--- a/crengine/src/lvfntman.cpp
++++ b/crengine/src/lvfntman.cpp
+@@ -1537,4 +1537,7 @@
+     lInt16 offset;
+     lInt16 width;
++    lInt32 advance64;
++    lInt32 offset64;
++    FT_UInt index;
+ };
+
+@@ -2432,4 +2435,7 @@
+                 FT_UInt ch_glyph_index = FT_Get_Char_Index( _face, triplet.Char );
+                 if ( glyph_info[cluster].codepoint == ch_glyph_index ) {
++                    posInfo->index = ch_glyph_index;
++                    posInfo->advance64 = glyph_pos[cluster].x_advance;
++                    posInfo->offset64 = glyph_pos[cluster].x_offset;
+                     posInfo->offset = (lInt16)FONT_METRIC_TO_PX(glyph_pos[cluster].x_offset);
+                     posInfo->width = (lInt16)FONT_METRIC_TO_PX(glyph_pos[cluster].x_advance);
+@@ -2438,4 +2444,5 @@
+                         if ( glyph_pos[cluster].x_advance > 0 ) {
+                             posInfo->width = FONT_METRIC_TO_PX(glyph_pos[cluster].x_advance + _synth_weight_strength );
++                            posInfo->advance64 += _synth_weight_strength;
+                         }
+                         else { // probable diacritic
+@@ -2443,4 +2450,5 @@
+                             // by making the negative originX more negative
+                             posInfo->offset = FONT_METRIC_TO_PX(glyph_pos[cluster].x_offset - _synth_weight_strength);
++                            posInfo->offset64 -= _synth_weight_strength;
+                         }
+                     }
+@@ -2455,4 +2463,7 @@
+             posInfo->offset = 0;
+             posInfo->width = glyph.width;
++            posInfo->index = 0;
++            posInfo->advance64 = glyph.width * 64;
++            posInfo->offset64 = 0;
+             return true;
+         }
+@@ -3336,4 +3347,6 @@
+             struct LVCharPosInfo posInfo;
+             triplet.Char = 0;
++            const bool fractional = getFractionalGlyphPositioningGranularity() > 1;
++            lInt32 measured64 = prev_width * 64;
+             for ( i=0; i<len; i++) {
+                 lChar32 ch = text[i];
+@@ -3363,5 +3376,10 @@
+                     }
+                 }
+-                widths[i] = prev_width + posInfo.width;
++                if (fractional) {
++                    measured64 += posInfo.advance64;
++                    widths[i] = FONT_METRIC_TO_PX(measured64);
++                } else {
++                    widths[i] = prev_width + posInfo.width;
++                }
+                 if ( posInfo.width == 0 ) {
+                     // Assume zero advance means it's a diacritic, and we should not apply
+@@ -3371,4 +3389,5 @@
+                 else {
+                     widths[i] += letter_spacing;
++                    if (fractional) measured64 += letter_spacing * 64;
+                 }
+                 prev_width = widths[i];
+@@ -4773,4 +4792,6 @@
+             struct LVCharPosInfo posInfo;
+             triplet.Char = 0;
++            const int phases = getFractionalGlyphPositioningGranularity();
++            lInt32 pen64 = x * 64;
+             bool is_rtl = (flags & LFNT_HINT_DIRECTION_KNOWN) && (flags & LFNT_HINT_DIRECTION_IS_RTL);
+             for ( i=0; i<=len; i++) {
+@@ -4820,4 +4841,7 @@
+                             posInfo.offset = 0;
+                             posInfo.width = item->advance;
++                            posInfo.index = 0;
++                            posInfo.advance64 = posInfo.width * 64;
++                            posInfo.offset64 = 0;
+                         }
+                         _width_cache2.set(triplet, posInfo);
+@@ -4870,4 +4894,16 @@
+                             x += (posInfo.width * cjk_width_scale_percent / 100 - posInfo.width) / 2;
+                             cjk_dx = x0 + width - x - posInfo.width;
++                        }
++                        if (phases > 1 && !(flags & (LFNT_HINT_CJK_ALTERED_WIDTH | LFNT_HINT_CJK_SCALED_WIDTH))) {
++                            int drawX;
++                            int phase = FONT_METRIC_SUBPIXEL_PHASE_STEP(pen64 + posInfo.offset64, phases, drawX);
++                            if (phase && posInfo.index && !_drawMonochrome) {
++                                item = getGlyphByIndexSubpixel(posInfo.index, phase, phases);
++                                if (!item) item = getGlyph(ch, def_char);
++                            }
++                            if (item) drawGlyphItem(buf, drawX + item->origin_x, y + _baseline - item->origin_y, item, palette);
++                            pen64 += posInfo.advance64 + (posInfo.width != 0 ? letter_spacing * 64 : 0);
++                            x = FONT_METRIC_TO_PX(pen64);
++                            continue;
+                         }
+                         drawGlyphItem(buf, x + item->origin_x + posInfo.offset,
