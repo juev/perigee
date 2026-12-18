@@ -19,17 +19,22 @@ class ReaderFontsTest {
         val catalog = File("src/main/assets/font-catalog.tsv").bufferedReader().useLines(::readFontCatalog)
         assertEquals(
             setOf(
-                "Andika", "Charis SIL", "Comfortaa", "Droid Serif", "Lora", "Merriweather", "Noto Sans JP",
-                "Noto Sans KR", "Noto Sans Mongolian", "Noto Sans SC", "Noto Sans TC", "Piaro Serif",
-                "PT Sans", "Roboto Condensed", "Roboto Mono", "Roboto Slab", "Source Serif 4",
+                "Alegreya", "Andika", "Charis SIL", "Comfortaa", "Droid Serif", "Inter", "Lora", "Merriweather",
+                "Noto Sans JP", "Noto Sans KR", "Noto Sans Mongolian", "Noto Sans SC", "Noto Sans TC",
+                "OpenDyslexic", "Piaro Serif", "Piazzolla", "PT Sans", "Roboto Condensed", "Roboto Mono",
+                "Roboto Slab", "Source Sans 3", "Source Serif 4", "Tinos",
             ),
             catalog.keys,
         )
-        assertEquals(35, catalog.values.sumOf { it.size })
+        assertEquals(55, catalog.values.sumOf { it.size })
         val andika = catalog.getValue("Andika")
         assertEquals(4, andika.size)
         assertEquals("Andika-Regular.ttf", andika.first().url.path.substringAfterLast('/'))
-        for ((family, count) in mapOf("Charis SIL" to 4, "Lora" to 2, "Piaro Serif" to 2, "Source Serif 4" to 2)) {
+        val styles = mapOf(
+            "Alegreya" to 2, "Charis SIL" to 4, "Inter" to 2, "Lora" to 2, "OpenDyslexic" to 4,
+            "Piaro Serif" to 2, "Piazzolla" to 4, "Source Sans 3" to 4, "Source Serif 4" to 2, "Tinos" to 4,
+        )
+        for ((family, count) in styles) {
             val files = catalog.getValue(family)
             assertEquals(count, files.size)
             assertTrue("$family regular needs to be first", files.first().url.path.substringAfterLast('/').let {

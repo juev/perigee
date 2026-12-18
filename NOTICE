@@ -69,11 +69,17 @@ The BSD 3-Clause license.
 
 READING FONTS
 
-Literata and PT Serif are bundled. The picker offers Andika, Charis SIL, Comfortaa,
-Droid Serif, Lora, Merriweather, Noto Sans JP, KR, Mongolian, SC and TC,
-Piaro Serif, PT Sans and Source Serif 4 as downloads. Earlier downloads of
+Literata and PT Serif are bundled. The picker offers Alegreya, Andika, Charis SIL,
+Comfortaa, Droid Serif, Inter, Lora, Merriweather, Noto Sans JP, KR, Mongolian,
+SC and TC, OpenDyslexic, Piaro Serif, Piazzolla, PT Sans, Source Sans 3,
+Source Serif 4 and Tinos as downloads. Earlier downloads of
 Roboto Condensed, Roboto Mono and Roboto Slab are still supported.
 Font files retain the bytes published by their authors.
+
+Alegreya 2.009
+https://github.com/google/fonts/tree/ea38d571f5afd617cab890d5e86377c75ced3e99/ofl/alegreya
+Copyright 2011 The Alegreya Project Authors (https://github.com/huertatipografica/Alegreya)
+SIL Open Font License 1.1.
 
 Andika 6.200
 https://github.com/silnrsi/font-andika, references/v6200, commit 6944336
@@ -94,6 +100,11 @@ Droid Serif 1.03
 https://android.googlesource.com/platform/frameworks/base, tag android-4.4.4_r1, data/fonts
 Copyright (C) 2005-2008 The Android Open Source Project
 The Apache License, version 2.0.
+
+Inter 4.001
+https://github.com/google/fonts/tree/ea38d571f5afd617cab890d5e86377c75ced3e99/ofl/inter
+Copyright 2020 The Inter Project Authors (https://github.com/rsms/inter)
+SIL Open Font License 1.1.
 
 Literata 3.103
 https://github.com/google/fonts, ofl/literata, commit 1d0e46c
@@ -120,9 +131,19 @@ https://github.com/google/fonts/tree/ea38d571f5afd617cab890d5e86377c75ced3e99/of
 Copyright 2022 The Noto Project Authors (https://github.com/notofonts/mongolian).
 SIL Open Font License 1.1.
 
+OpenDyslexic 0.990 (Regular and Bold), 0.940 (Italic), 0.950 (Bold Italic)
+https://github.com/antijingoist/opendyslexic, compiled, commits 1824da5 and f5313dd (Italic)
+Copyright (c) 2019 Abbie Gonzalez, with Reserved Font Name OpenDyslexic.
+SIL Open Font License 1.1.
+
 Piaro Serif 0.230
 https://github.com/nikolaikushner/piaro-serif/tree/df07a8975f02ea0f841ce32b1798571ea6927771/fonts/variable
 Copyright 2026 The Piaro Serif Project Authors (https://github.com/nikolaikushner/piaro-serif)
+SIL Open Font License 1.1.
+
+Piazzolla 2.005
+https://github.com/huertatipografica/piazzolla/tree/2c84615f45b98b75238401c53ef993e558082a63/fonts/static/ttf
+Copyright 2018 The Piazzolla Project Authors (https://github.com/huertatipografica/piazzolla)
 SIL Open Font License 1.1.
 
 PT Sans 2.003W
@@ -155,9 +176,19 @@ https://github.com/google/fonts, ofl/roboto, commit 1d0e46c
 Copyright 2011 The Roboto Project Authors
 SIL Open Font License 1.1.
 
+Source Sans 3 3.052
+https://github.com/adobe-fonts/source-sans/tree/6ff242b93a9b863cbe55a27630e0d2d26bcc11de/TTF
+Copyright 2010-2024 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'. All Rights Reserved. Source is a trademark of Adobe in the United States and/or other countries.
+SIL Open Font License 1.1.
+
 Source Serif 4 4.004
 https://github.com/google/fonts/tree/ea38d571f5afd617cab890d5e86377c75ced3e99/ofl/sourceserif4
 Copyright 2014 The Source Serif 4 Project Authors (https://github.com/adobe-fonts/source-serif)
+SIL Open Font License 1.1.
+
+Tinos 1.340
+https://github.com/googlefonts/tinos/tree/4106aab86ddefe26d58a69745e04ae9479d22993/fonts/ttf
+Copyright 2026 The Tinos Project Authors (https://github.com/googlefonts/tinos)
 SIL Open Font License 1.1.
 
 zlib and the C++ runtime

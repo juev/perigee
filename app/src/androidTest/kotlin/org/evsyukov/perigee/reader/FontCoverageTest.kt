@@ -53,11 +53,14 @@ class FontCoverageTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val fonts = ReaderFonts(context)
         val choices = fonts.load()
-        val expected = setOf("Andika", "Charis SIL", "Lora", "Piaro Serif", "Source Serif 4")
-        assertFalse(choices.allNames.any { it == "Alice" || it == "OpenDyslexic" })
+        val expected = setOf(
+            "Alegreya", "Andika", "Charis SIL", "Inter", "Lora", "OpenDyslexic", "Piaro Serif",
+            "Piazzolla", "Source Sans 3", "Source Serif 4", "Tinos",
+        )
+        assertFalse("Alice" in choices.allNames)
         assertTrue(choices.downloadable.containsAll(expected))
         val russian = fonts.matchingFonts(choices, Locale.forLanguageTag("ru-RU"))
-        assertTrue(russian.names.containsAll(expected))
+        for (family in expected) assertEquals(family, 1, russian.names.count { it == family })
         assertFalse(russian.noneCompatible)
     }
 
