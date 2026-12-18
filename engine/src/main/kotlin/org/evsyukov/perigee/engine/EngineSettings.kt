@@ -1,7 +1,7 @@
 package org.evsyukov.perigee.engine
 
 /** Text and page colours as 0xRRGGBB. */
-data class PageColors(val text: Int, val background: Int) {
+data class PageColors(val text: Int, val background: Int, val coverage: Int = 0) {
     /** Dark pages get highlights painted over them instead of multiplied in. */
     val isDark: Boolean
         get() {

@@ -25,6 +25,12 @@ With NumPy and Pillow, run `python replay.py` here using [pairs.csv](pairs.csv).
 
 To regenerate the CSV, `python measure.py 1.jpg 2.jpg 3.jpg 4.jpg 5.jpg 6.jpg 7.jpg 8.jpg 9.jpg` requires the original private 1272 × 2772 JPEGs. Exclude UI and check occupied rows before comparing aligned pixels. Normalize Pillow L between the paper and median solid 5×5 interiors. IoU uses coverage above 50%; area sums values above 5%. Midpoint is median target minus reference over 45–55% reference coverage. Fit median differences within ±1.8 pp of each decile on regular text only, interpolate linearly with fixed endpoints, then measure mean absolute error on italic and bold edges (10–90%). This is a style holdout, not an independent device or font validation.
 
+## Diagnostic branch: size sweep
+
+From the repository root run `python docs/research/glyph-coverage/sizes.py` with NumPy and Pillow. [Raw results](sizes.csv) use the default axes of the seven checked-in font files including styles. This is a Pillow mask probe, not crengine or a phone test. At 24 px the area gains range from 3.47–5.70% (B) and 6.32–11.00% (C); at 98 px they drop to 0.81–1.40% and 1.60–2.72%. A single curve need not feel equally strong at every size.
+
+The isolated diagnostic build compares A (identity), B (sample 4) and C (sample 7). Use the same page, size, face and brightness, compare A → B → C → A in Sepia and Night separately, and check fine strokes, counters, colored links and illustrations. The profiles are not presets for shipping.
+
 ## Next experiment
 
 [Skia's mask gamma implementation](https://skia.googlesource.com/skia/+/c6e63919c318/src/core/SkMaskGamma.cpp) builds a correction table using source intensity and an estimated destination. This does not identify the renderer in any capture. In pinned crengine `ab1981c`, `lvfntman.cpp:1210–1212` separates color glyphs from ordinary masks. Test a per-draw-buffer mapping for the ordinary path (`lvdrawbuf.cpp:2047`) before the [page palette pass](../../../engine/src/main/cpp/jni/engine_jni.cpp#L1089), not a filter on the finished bitmap or a mutation of cached glyphs.

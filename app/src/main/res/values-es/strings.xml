@@ -433,6 +433,8 @@
     <string name="diagnostics_saved">Guardado. Envía el archivo al desarrollador.</string>
     <string name="diagnostics_save_failed">No se pudo escribir el archivo en ese lugar. Inténtalo de nuevo o elige otro lugar.</string>
     <string name="diagnostics_trace_stopped">El registro de diagnóstico dejó de escribirse en este teléfono (%1$s). El archivo lo indica y conserva lo registrado hasta ese momento.</string>
+    <string name="diagnostics_glyph_profile">Perfil de glifos</string>
+    <string name="diagnostics_glyph_profile_choice">Perfil de glifos %1$s</string>
     <string name="licenses_title">Licencias</string>
     <string name="licenses_gpl">Licencia Pública General de GNU, versión 3</string>
     <string name="action_view_grid">Mostrar cuadrícula de portadas</string>

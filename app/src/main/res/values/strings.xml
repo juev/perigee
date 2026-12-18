@@ -430,6 +430,8 @@
     <string name="diagnostics_saved">Saved. Send the file to the developer.</string>
     <string name="diagnostics_save_failed">The file could not be written there. Try again, or pick another place.</string>
     <string name="diagnostics_trace_stopped">The trace stopped being written on this phone (%1$s). The file says so and holds what was written before.</string>
+    <string name="diagnostics_glyph_profile">Glyph profile</string>
+    <string name="diagnostics_glyph_profile_choice">Glyph profile %1$s</string>
     <string name="licenses_title">Licenses</string>
     <string name="licenses_gpl">GNU General Public License, version 3</string>
     <string name="action_view_grid">Show as a grid of covers</string>

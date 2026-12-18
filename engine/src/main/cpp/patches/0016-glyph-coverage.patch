@@ -1,0 +1,42 @@
+--- a/crengine/src/lvfntman.cpp
++++ b/crengine/src/lvfntman.cpp
+@@ -1204,4 +1204,8 @@
+ #endif
+
++#ifdef __ANDROID__
++extern "C" const lUInt8* perigeeGlyphMask(LVDrawBuf*, const lUInt8*, int, int);
++#endif
++
+ static inline void drawGlyphItem(LVDrawBuf * buf, int x, int y,
+         LVFontGlyphCacheItem * item, const lUInt32 * palette)
+@@ -1209,6 +1213,12 @@
+     if (item->bmp_pixelformat == 4)
+         buf->DrawColorGlyph(x, y, item->bmp, item->bmp_width, item->bmp_height, item->bmp_pitch, palette);
+-    else
+-        buf->Draw(x, y, item->bmp, item->bmp_width, item->bmp_height, palette);
++    else {
++        const lUInt8 * mask = item->bmp;
++#ifdef __ANDROID__
++        if (!palette && item->bmp_pixelformat == 1)
++            mask = perigeeGlyphMask(buf, mask, item->bmp_width, item->bmp_height);
++#endif
++        buf->Draw(x, y, mask, item->bmp_width, item->bmp_height, palette);
++    }
+ }
+
+@@ -5168,7 +5178,12 @@
+             buf->DrawColorGlyph( x + pad_x, y + pad_y,
+                 bitmap->buffer, bitmap->width, bitmap->rows, bitmap->pitch, palette);
+-        else
+-            buf->Draw( x + pad_x, y + pad_y,
+-                bitmap->buffer, bitmap->width, bitmap->rows, palette);
++        else {
++            const lUInt8 * mask = bitmap->buffer;
++#ifdef __ANDROID__
++            if (!palette && bitmap->pixel_mode == FT_PIXEL_MODE_GRAY && bitmap->pitch == (int)bitmap->width)
++                mask = perigeeGlyphMask(buf, mask, bitmap->width, bitmap->rows);
++#endif
++            buf->Draw(x + pad_x, y + pad_y, mask, bitmap->width, bitmap->rows, palette);
++        }
+
+         // Restore original pixel size

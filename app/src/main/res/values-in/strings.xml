@@ -419,6 +419,8 @@
     <string name="diagnostics_saved">Tersimpan. Kirim berkas ke pengembang.</string>
     <string name="diagnostics_save_failed">Berkas tidak dapat ditulis di sana. Coba lagi atau pilih lokasi lain.</string>
     <string name="diagnostics_trace_stopped">Pencatatan diagnostik berhenti di ponsel ini (%1$s). Berkas menandainya dan berisi catatan yang sudah ditulis.</string>
+    <string name="diagnostics_glyph_profile">Profil glif</string>
+    <string name="diagnostics_glyph_profile_choice">Profil glif %1$s</string>
     <string name="licenses_title">Lisensi</string>
     <string name="licenses_gpl">Lisensi Publik Umum GNU, versi 3</string>
     <string name="action_view_grid">Tampilkan kisi sampul</string>

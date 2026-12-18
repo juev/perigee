@@ -33,6 +33,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -95,6 +96,7 @@ import org.evsyukov.perigee.data.ReadAloudEngine
 import org.evsyukov.perigee.data.ReaderPrefs
 import org.evsyukov.perigee.data.ReaderPreferences
 import org.evsyukov.perigee.data.TapScheme
+import org.evsyukov.perigee.diagnostics.Diagnostics
 import org.evsyukov.perigee.engine.EngineSettings
 import org.evsyukov.perigee.isPlainHttp
 import kotlinx.coroutines.Dispatchers
@@ -116,6 +118,7 @@ internal fun SettingsSheet(
     fontFace: String,
     charsPerLine: Int?,
     scroll: ScrollState,
+    glyphCoverage: Int,
     onFonts: () -> Unit,
     onFontTrial: () -> Unit,
     onBookStyles: () -> Unit,
@@ -124,6 +127,7 @@ internal fun SettingsSheet(
     onReadingSetup: () -> Unit,
     onReadAloud: () -> Unit,
     onChange: ((ReaderPrefs) -> ReaderPrefs) -> Unit,
+    onGlyphCoverage: (Int) -> Unit,
     onDismiss: () -> Unit,
 ) {
     ModalBottomSheet(
@@ -159,6 +163,9 @@ internal fun SettingsSheet(
                     R.string.setting_color_scheme, prefs.colorScheme, ColorScheme.entries,
                     label = { stringResource(it.schemeLabel()) },
                 ) { chosen -> onChange { it.withScheme(chosen) } }
+                if (Diagnostics.enabled) {
+                    GlyphCoverageChoice(glyphCoverage, onGlyphCoverage)
+                }
                 Column(Modifier.fillMaxWidth().clickable(onClick = onFonts).padding(vertical = 6.dp).testTag("fonts-open")) {
                     SettingLabel(R.string.setting_font)
                     Text(fontFace, style = MaterialTheme.typography.bodyLarge)
@@ -644,6 +651,29 @@ private fun SettingLabel(label: Int) {
         style = MaterialTheme.typography.labelSmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
+}
+
+/** The diagnostic build's glyph edge profiles, A identity, B sample-4, C sample-7; painted in place. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun GlyphCoverageChoice(value: Int, onChoose: (Int) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+        SettingLabel(R.string.diagnostics_glyph_profile)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            for (coverage in 0 until ReaderViewModel.DIAGNOSTIC_GLYPH_PROFILES) {
+                val label = ('A' + coverage).toString()
+                val description = stringResource(R.string.diagnostics_glyph_profile_choice, label)
+                FilterChip(
+                    selected = value == coverage,
+                    onClick = { onChoose(coverage) },
+                    label = { Text(label) },
+                    modifier = Modifier
+                        .testTag("glyph-coverage-$coverage")
+                        .semantics { contentDescription = description },
+                )
+            }
+        }
+    }
 }
 
 @Composable

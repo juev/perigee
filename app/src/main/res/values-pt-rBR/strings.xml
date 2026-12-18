@@ -433,6 +433,8 @@
     <string name="diagnostics_saved">Salvo. Envie o arquivo ao desenvolvedor.</string>
     <string name="diagnostics_save_failed">Não foi possível gravar o arquivo nesse local. Tente novamente ou escolha outro local.</string>
     <string name="diagnostics_trace_stopped">O registro de diagnóstico deixou de ser gravado neste celular (%1$s). O arquivo informa isso e mantém o que já foi gravado.</string>
+    <string name="diagnostics_glyph_profile">Perfil de glifos</string>
+    <string name="diagnostics_glyph_profile_choice">Perfil de glifos %1$s</string>
     <string name="licenses_title">Licenças</string>
     <string name="licenses_gpl">Licença Pública Geral GNU, versão 3</string>
     <string name="action_view_grid">Mostrar grade de capas</string>

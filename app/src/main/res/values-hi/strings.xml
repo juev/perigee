@@ -426,6 +426,8 @@
     <string name="diagnostics_saved">सहेज लिया गया। फ़ाइल डेवलपर को भेजें।</string>
     <string name="diagnostics_save_failed">उस जगह फ़ाइल नहीं लिखी जा सकी। फिर कोशिश करें या दूसरी जगह चुनें।</string>
     <string name="diagnostics_trace_stopped">इस फ़ोन पर जाँच का लॉग लिखना बंद हो गया (%1$s)। फ़ाइल में इसकी सूचना और पहले दर्ज जानकारी है।</string>
+    <string name="diagnostics_glyph_profile">ग्लिफ़ प्रोफ़ाइल</string>
+    <string name="diagnostics_glyph_profile_choice">ग्लिफ़ प्रोफ़ाइल %1$s</string>
     <string name="licenses_title">लाइसेंस</string>
     <string name="licenses_gpl">GNU जनरल पब्लिक लाइसेंस, संस्करण 3</string>
     <string name="action_view_grid">कवर ग्रिड में दिखाएँ</string>

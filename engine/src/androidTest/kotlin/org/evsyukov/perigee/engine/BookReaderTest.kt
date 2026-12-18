@@ -177,6 +177,27 @@ class BookReaderTest {
     }
 
     @Test
+    fun coverageRepaintsCachedPagesWithoutMovingText() = reading { reader ->
+        val sepia = EngineSettings(colors = PageColors.Sepia)
+        reader.apply(sepia)
+        val neighbor = reader.goToPage(6)
+        val initial = reader.goToPage(5)
+        var previous = initial
+        for (profile in listOf(1, 2, 0)) {
+            val page = reader.apply(sepia.copy(colors = PageColors.Sepia.copy(coverage = profile)))
+            assertEquals(initial.index, page.index)
+            assertEquals(initial.pageCount, page.pageCount)
+            assertEquals(initial.xpointer, page.xpointer)
+            assertEquals(initial.readingBlocks, page.readingBlocks)
+            assertFalse(previous.bitmap.sameAs(page.bitmap))
+            assertEquals(profile == 0, initial.bitmap.sameAs(page.bitmap))
+            assertEquals(profile == 0, neighbor.bitmap.sameAs(reader.goToPage(6).bitmap))
+            previous = reader.goToPage(5)
+            assertTrue(page.bitmap.sameAs(previous.bitmap))
+        }
+    }
+
+    @Test
     fun newColoursPaintTheSamePage() = reading { reader ->
         val before = reader.goToPage(5)
         val night = EngineSettings(colors = PageColors.Night)
@@ -224,7 +245,7 @@ class BookReaderTest {
 </FictionBook>""",
             )
         }
-        for (colors in listOf(PageColors.Night, PageColors.Sepia)) {
+        for (colors in listOf(PageColors.Night, PageColors.Sepia, PageColors.Sepia.copy(coverage = 2))) {
             val reader = BookReader.open(context, file, WIDTH, HEIGHT, EngineSettings(colors = colors), densityDpi = DENSITY)
             try {
                 val page = reader.current()
@@ -254,6 +275,12 @@ class BookReaderTest {
             // Blue as light as a grey the night lightens: still blue, lighter on the dark page.
             val blues = pixels.filter { Color.blue(it) > Color.red(it) + 100 && Color.blue(it) > Color.green(it) + 100 }
             assertTrue("the words are still blue", blues.isNotEmpty())
+            val changed = reader.apply(EngineSettings(colors = PageColors.Night.copy(coverage = 2)))
+            val adjusted = IntArray(WIDTH * HEIGHT).also {
+                changed.bitmap.getPixels(it, 0, WIDTH, 0, 0, WIDTH, HEIGHT)
+            }
+            assertFalse(pixels.contentEquals(adjusted))
+            assertTrue(pixels.indices.all { Color.blue(pixels[it]) == Color.red(pixels[it]) || pixels[it] == adjusted[it] })
             assertTrue("and no longer the blue they were drawn in", blues.none { it and 0xFFFFFF == 0x0000FF })
             assertTrue("the black words are in the night's ink", pixels.any { it and 0xFFFFFF == PageColors.Night.text })
         } finally {

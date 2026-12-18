@@ -196,7 +196,7 @@ class EngineDocument private constructor(
     /** Draws the current page with the highlights that fall on it; the bitmap size becomes the page size. */
     fun renderPage(bitmap: Bitmap, highlights: List<Highlight> = emptyList()) {
         EngineTrace.sink?.event("doc.render", "doc=$traceId bitmap=${EngineTrace.idOf(bitmap)} w=${bitmap.width} h=${bitmap.height}")
-        NativeEngine.renderPage(checked(), bitmap)
+        NativeEngine.renderPage(checked(), bitmap, coverage = colors.coverage)
         EngineTrace.sink?.event("doc.rendered", "doc=$traceId bitmap=${EngineTrace.idOf(bitmap)} highlights=${highlights.size}")
         if (highlights.isEmpty()) return
         val canvas = Canvas(bitmap)

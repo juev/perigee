@@ -127,5 +127,5 @@ internal object NativeEngine {
     /** Flat rows: anchor, text, heading flag, and four physical bitmap coordinates. */
     external fun pageReadingBlocks(handle: Long): Array<String>
 
-    external fun renderPage(handle: Long, bitmap: Bitmap)
+    external fun renderPage(handle: Long, bitmap: Bitmap, coverage: Int)
 }

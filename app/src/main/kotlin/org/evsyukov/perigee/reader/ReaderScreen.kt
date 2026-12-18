@@ -178,6 +178,7 @@ fun ReaderScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val prefs by viewModel.prefs.collectAsStateWithLifecycle()
+    val glyphCoverage by viewModel.glyphCoverage.collectAsStateWithLifecycle()
     val fonts by viewModel.fonts.collectAsStateWithLifecycle()
     val readingSetup by viewModel.readingSetup.collectAsStateWithLifecycle()
     val bookEnd by viewModel.bookEnd.collectAsStateWithLifecycle()
@@ -544,6 +545,7 @@ fun ReaderScreen(
     when (panel) {
         Panel.Settings -> SettingsSheet(
             prefs, availableFont(prefs.fontFace, state.fontFaces), state.charsPerLine, settingsScroll,
+            glyphCoverage = glyphCoverage,
             onFonts = { panel = Panel.Fonts },
             onFontTrial = {
                 panel = Panel.None
@@ -558,6 +560,7 @@ fun ReaderScreen(
             },
             onReadAloud = { panel = Panel.ReadAloud },
             onChange = viewModel::updatePrefs,
+            onGlyphCoverage = viewModel::setGlyphCoverage,
         ) { panel = Panel.None }
         Panel.BookStyles -> BookStylesSheet(
             prefs,

@@ -12,21 +12,32 @@ import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.ComposeTimeoutException
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
 import androidx.core.app.ActivityOptionsCompat
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.io.File
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.evsyukov.perigee.R
+import org.evsyukov.perigee.data.ColorScheme
 import org.evsyukov.perigee.data.ReaderPreferences
 import org.evsyukov.perigee.data.ReaderPrefs
 import org.evsyukov.perigee.engine.EngineTrace
+import org.evsyukov.perigee.engine.Page
+import org.evsyukov.perigee.engine.PageColors
 import org.evsyukov.perigee.legal.AboutScreen
+import org.evsyukov.perigee.library.ImmersiveNoticeSeen
 import org.evsyukov.perigee.reader.ReaderScreen
 import org.evsyukov.perigee.reader.ReaderViewModel
 import org.evsyukov.perigee.reader.TestBook
@@ -50,7 +61,10 @@ import org.junit.runner.RunWith
  */
 @RunWith(AndroidJUnit4::class)
 class DiagnosticBuildTest {
-    @get:Rule
+    @get:Rule(order = 0)
+    val noticeSeen = ImmersiveNoticeSeen()
+
+    @get:Rule(order = 1)
     val rule = createAndroidComposeRule<ComponentActivity>()
 
     private val activity get() = rule.activity
@@ -182,6 +196,68 @@ class DiagnosticBuildTest {
         } catch (e: ComposeTimeoutException) {
             throw AssertionError("the trace has every step in order; first missing: $missing")
         }
+    }
+
+    @Test
+    fun glyphProfilesSwitchLiveOnSepiaKeepThePageAndReturnExactly() {
+        assumeTrue(diagnostic)
+        val stored = ReaderPreferences.get(activity)
+        val sepia = ReaderPrefs().withScheme(ColorScheme.Sepia)
+        runBlocking { stored.update { sepia } }
+        val book = TestBook.write(File(activity.cacheDir, "diagnostic-glyph-test.fb2"), title = "Glyphs ${System.nanoTime()}")
+        rule.setContent { MaterialTheme { ReaderScreen(book, onClose = {}) } }
+        val model = ViewModelProvider(activity)[ReaderViewModel::class.java]
+        fun page(): Page? = model.state.value.let { if (it.busy) null else it.page }
+
+        rule.waitUntil(TIMEOUT) { page() != null }
+        val first = page()!!
+        // Not the first page: the place read is then something the profiles could lose.
+        rule.runOnUiThread { model.turn(1) }
+        rule.waitUntil(TIMEOUT) { page()?.let { it.index > first.index } == true }
+        rule.waitForIdle()
+        val baseline = page()!!
+        assertEquals("the page starts on Sepia", PageColors.Sepia, baseline.colors)
+        assertEquals(0, model.glyphCoverage.value)
+        val blocks = baseline.readingBlocks
+
+        // Open the menu and reading settings, where the diagnostic build offers the profile choice.
+        rule.onNodeWithTag("page").performTouchInput { click(Offset(width * 0.5f, height * 0.5f)) }
+        rule.waitUntil(TIMEOUT) { rule.onAllNodesWithTag("position").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithContentDescription(string(R.string.action_settings)).performClick()
+        rule.waitUntil(TIMEOUT) { rule.onAllNodesWithTag("glyph-coverage-0").fetchSemanticsNodes().isNotEmpty() }
+        rule.waitForIdle()
+
+        fun choose(profile: String): Page {
+            rule.onNodeWithTag("glyph-coverage-$profile").performScrollTo().performClick()
+            val expected = profile.toInt()
+            rule.waitUntil(TIMEOUT) { page()?.colors?.coverage == expected }
+            val shown = page()!!
+            assertEquals("profile $profile is set for the page", expected, shown.colors.coverage)
+            assertEquals("profile $profile keeps the page number", baseline.index, shown.index)
+            assertEquals("profile $profile keeps the place", baseline.xpointer, shown.xpointer)
+            assertEquals("profile $profile keeps the page count", baseline.pageCount, shown.pageCount)
+            assertEquals("profile $profile keeps the line breaks and bounds", blocks, shown.readingBlocks)
+            assertEquals("profile $profile keeps the page size", baseline.bitmap.width, shown.bitmap.width)
+            assertEquals("profile $profile keeps the page height", baseline.bitmap.height, shown.bitmap.height)
+            assertEquals("profile $profile keeps Sepia ink", PageColors.Sepia.text, shown.colors.text)
+            assertEquals("profile $profile keeps the Sepia paper", PageColors.Sepia.background, shown.colors.background)
+            return shown
+        }
+
+        val sample4 = choose("1")
+        assertFalse("sample-4 changes the drawn pixels", sample4.bitmap.sameAs(baseline.bitmap))
+
+        val sample7 = choose("2")
+        assertFalse("sample-7 changes the drawn pixels", sample7.bitmap.sameAs(baseline.bitmap))
+        assertFalse("sample-7 differs from sample-4", sample7.bitmap.sameAs(sample4.bitmap))
+
+        val identity = choose("0")
+        assertTrue("identity returns the very same pixels", identity.bitmap.sameAs(baseline.bitmap))
+        assertEquals("identity is the original Sepia page", PageColors.Sepia, identity.colors)
+
+        // The diagnostic choice belongs to this reader session, not to the stored preferences.
+        assertEquals(sepia, runBlocking { stored.prefs.first() })
+        assertEquals(sepia, model.prefs.value)
     }
 
     /** The distinct colours of a page. */

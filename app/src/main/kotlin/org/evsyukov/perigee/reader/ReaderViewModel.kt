@@ -201,6 +201,11 @@ class ReaderViewModel internal constructor(
     val prefs: StateFlow<ReaderPrefs> = _prefs.asStateFlow()
     private var storedPrefs = ReaderPrefs()
 
+    /** The diagnostic build's glyph edge profile for this reader session: 0 identity, 1 sample-4, 2 sample-7. */
+    private val _glyphCoverage = MutableStateFlow(0)
+    internal val glyphCoverage: StateFlow<Int> = _glyphCoverage.asStateFlow()
+    private val shownGlyphCoverage: Int get() = if (Diagnostics.enabled) _glyphCoverage.value else 0
+
     private val _readingSetup = MutableStateFlow<ReadingSetupDraft?>(null)
     internal val readingSetup = _readingSetup.asStateFlow()
 
@@ -353,7 +358,7 @@ class ReaderViewModel internal constructor(
 
     private fun bookLayout(prefs: ReaderPrefs, viewport: Viewport): Triple<Int, Int, EngineSettings> {
         val face = availableFont(prefs.fontFace, _state.value.fontFaces)
-        val (width, height, settings) = laidOut(prefs.copy(fontFace = face), viewport)
+        val (width, height, settings) = laidOut(prefs.copy(fontFace = face), viewport, coverage = shownGlyphCoverage)
         return Triple(width, height, settings.copy(fontFilesRevision = Engine.fontFilesRevision))
     }
 
@@ -362,6 +367,7 @@ class ReaderViewModel internal constructor(
         if (this.file == file) return
         _bookEnd.value = null
         _readingSetup.value = null
+        _glyphCoverage.value = 0
         stopSpeech()
         this.file = file
         viewModelScope.launch {
@@ -374,6 +380,7 @@ class ReaderViewModel internal constructor(
     fun close() {
         _bookEnd.value = null
         _readingSetup.value = null
+        _glyphCoverage.value = 0
         stopSpeech()
         file = null
         viewModelScope.launch {
@@ -486,6 +493,16 @@ class ReaderViewModel internal constructor(
     }
 
     fun updatePrefs(change: (ReaderPrefs) -> ReaderPrefs) = updatePrefs(change, restartSpeech = false)
+
+    /** The diagnostic build's glyph edge profile, painted through the ordinary colour-only path. */
+    internal fun setGlyphCoverage(coverage: Int) {
+        if (!Diagnostics.enabled) return
+        val chosen = coverage.coerceIn(0, DIAGNOSTIC_GLYPH_PROFILES - 1)
+        if (chosen == _glyphCoverage.value) return
+        spareJob?.cancel()
+        _glyphCoverage.value = chosen
+        viewModelScope.launch { sync() }
+    }
 
     internal fun restartSpeechWithCurrentSettings(change: (ReaderPrefs) -> ReaderPrefs) = updatePrefs(change, restartSpeech = true)
 
@@ -1200,6 +1217,9 @@ class ReaderViewModel internal constructor(
         /** [GLYPH_DRAWING_CHOSEN], or the diagnostic build, which must switch smoothing to trace #147. */
         val glyphDrawingChosen: Boolean get() = GLYPH_DRAWING_CHOSEN || Diagnostics.enabled
 
+        /** Glyph edge profiles in the diagnostic build: 0 identity, 1 sample-4, 2 sample-7. */
+        internal const val DIAGNOSTIC_GLYPH_PROFILES = 3
+
         /** The time pages are timed by; the tests set their own. */
         internal var clock: () -> Long = System::currentTimeMillis
 
@@ -1252,6 +1272,7 @@ class ReaderViewModel internal constructor(
             prefs: ReaderPrefs,
             viewport: Viewport,
             glyphDrawingChosen: Boolean = this.glyphDrawingChosen,
+            coverage: Int = 0,
         ): Triple<Int, Int, EngineSettings> {
             fun px(dp: Int) = (dp * viewport.density).toInt()
             val drawing = if (glyphDrawingChosen) prefs else ReaderPrefs()
@@ -1259,6 +1280,8 @@ class ReaderViewModel internal constructor(
             val side = px(if (prefs.pageMargins) SIDE_WIDE else SIDE_NARROW)
             val top = px(if (prefs.pageMargins) TOP_WIDE else TOP_NARROW)
             val overdraw = if (twoPages) side else 0
+            val profile = coverage.coerceIn(0, DIAGNOSTIC_GLYPH_PROFILES - 1)
+            val colors = colorsOf(prefs.colorScheme).let { if (profile == 0) it else it.copy(coverage = profile) }
             val settings = EngineSettings(
                 fontFace = prefs.fontFace,
                 overrideBookFont = prefs.overrideBookFont,
@@ -1291,7 +1314,7 @@ class ReaderViewModel internal constructor(
                 hyphenation = prefs.hyphenation,
                 paragraphSpacingPercent = prefs.paragraphSpacingPercent,
                 paragraphIndent = prefs.paragraphIndent,
-                colors = colorsOf(prefs.colorScheme),
+                colors = colors,
                 twoPages = twoPages,
                 userCss = prefs.userCss,
                 // The screen shows only `side` of the doubled margin: what hangs past it would be cut off.

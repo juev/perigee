@@ -31,6 +31,7 @@
 #include "lvtinydom.h"
 
 #include "font_metrics.h"
+#include "glyph_coverage.h"
 #include "owner_css.h"
 #include "page_reading_blocks.h"
 #include "read_aloud_span.h"
@@ -476,7 +477,11 @@ static std::unordered_map<LVDocView*, Palette> gPalettes;
 /// is for the text and the page, and a picture keeps the colours it was drawn in.
 class PageDrawBuf : public LVColorDrawBuf {
 public:
-    PageDrawBuf(int dx, int dy, lUInt8* pixels) : LVColorDrawBuf(dx, dy, pixels, 32) {}
+    PageDrawBuf(int dx, int dy, lUInt8* pixels, int coverage)
+        : LVColorDrawBuf(dx, dy, pixels, 32), coverage(coverage) {}
+
+    const int coverage;
+    std::vector<lUInt8> glyph;
 
     std::vector<lvRect> pictures;
 
@@ -490,6 +495,16 @@ public:
         if (drawn.intersect(clip) && drawn.intersect(lvRect(0, 0, GetWidth(), GetHeight()))) pictures.push_back(drawn);
     }
 };
+
+// Called only for monochrome text masks, never images, borders or color glyphs.
+const lUInt8* perigeeGlyphMask(LVDrawBuf* buf, const lUInt8* mask, int width, int height) {
+    auto* page = dynamic_cast<PageDrawBuf*>(buf);
+    if (!page || !page->coverage || !mask || width <= 0 || height <= 0 || buf->GetTextColor() != 0) return mask;
+    const auto& lut = page->coverage == 1 ? sample4 : sample7;
+    page->glyph.resize(static_cast<size_t>(width) * height);
+    for (size_t i = 0; i < page->glyph.size(); ++i) page->glyph[i] = lut[mask[i]];
+    return page->glyph.data();
+}
 
 JNIEXPORT jlong JNICALL
 Java_org_evsyukov_perigee_engine_NativeEngine_create(JNIEnv*, jobject, jint width, jint height, jboolean cacheable) {
@@ -1049,7 +1064,8 @@ Java_org_evsyukov_perigee_engine_NativeEngine_pageReadingBlocks(JNIEnv* env, job
 }
 
 JNIEXPORT void JNICALL
-Java_org_evsyukov_perigee_engine_NativeEngine_renderPage(JNIEnv* env, jobject, jlong handle, jobject bitmap) {
+Java_org_evsyukov_perigee_engine_NativeEngine_renderPage(
+        JNIEnv* env, jobject, jlong handle, jobject bitmap, jint coverage) {
     AndroidBitmapInfo info;
     if (AndroidBitmap_getInfo(env, bitmap, &info) != ANDROID_BITMAP_RESULT_SUCCESS ||
         info.format != ANDROID_BITMAP_FORMAT_RGBA_8888 || info.stride != info.width * 4) {
@@ -1070,10 +1086,11 @@ Java_org_evsyukov_perigee_engine_NativeEngine_renderPage(JNIEnv* env, jobject, j
     traceStage(env, Stage::RenderLaidOut);
     const Palette palette = gPalettes[view];
     const bool plain = palette.plain();
+    const int glyphCoverage = (coverage == 1 || coverage == 2) ? static_cast<int>(coverage) : 0;
     // The pixels of the page that belong to a picture: they are only converted, never mapped.
     std::vector<bool> picture;
     {
-        PageDrawBuf buf(w, h, static_cast<lUInt8*>(pixels));
+        PageDrawBuf buf(w, h, static_cast<lUInt8*>(pixels), glyphCoverage);
         view->Draw(buf, false);
         if (!plain && !buf.pictures.empty()) {
             picture.assign(static_cast<size_t>(w) * h, false);

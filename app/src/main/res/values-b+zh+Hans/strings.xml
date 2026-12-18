@@ -419,6 +419,8 @@
     <string name="diagnostics_saved">已保存。请将文件发送给开发者。</string>
     <string name="diagnostics_save_failed">无法将文件写入此位置。请重试或选择其他位置。</string>
     <string name="diagnostics_trace_stopped">此设备已停止记录诊断信息（%1$s）。文件会注明这一点，并保留此前的记录。</string>
+    <string name="diagnostics_glyph_profile">字形配置</string>
+    <string name="diagnostics_glyph_profile_choice">字形配置 %1$s</string>
     <string name="licenses_title">许可证</string>
     <string name="licenses_gpl">GNU 通用公共许可证第 3 版</string>
     <string name="action_view_grid">以封面网格显示</string>

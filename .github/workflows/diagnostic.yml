@@ -89,7 +89,7 @@ jobs:
             sleep 15
           done
           exit 1
-      # The diagnostic tests only, once: a failure is not run again.
+      # Exercise the engine and the diagnostic UI once each.
       - uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           api-level: 36
@@ -98,7 +98,9 @@ jobs:
           profile: pixel_6
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader -no-snapshot -noaudio -no-boot-anim
-          script: ./gradlew :app:connectedFdroidDebugAndroidTest $GRADLE_PROPERTIES -Pandroid.testInstrumentationRunnerArguments.class=org.evsyukov.perigee.diagnostics.DiagnosticBuildTest
+          script: |
+            ./gradlew :engine:connectedDebugAndroidTest $GRADLE_PROPERTIES -Pandroid.testInstrumentationRunnerArguments.class=org.evsyukov.perigee.engine.BookReaderTest
+            ./gradlew :app:connectedFdroidDebugAndroidTest $GRADLE_PROPERTIES -Pandroid.testInstrumentationRunnerArguments.class=org.evsyukov.perigee.diagnostics.DiagnosticBuildTest
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: diagnostic-apk
@@ -134,6 +136,7 @@ jobs:
           path: |
             app/build/test-results/testFdroidDebugUnitTest
             app/build/outputs/androidTest-results
+            engine/build/outputs/androidTest-results
             app/build/reports/androidTests
           if-no-files-found: ignore
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
