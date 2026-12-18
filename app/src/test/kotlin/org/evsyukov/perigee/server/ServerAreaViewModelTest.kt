@@ -12,6 +12,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.evsyukov.perigee.FakeAndroidKeyStore
 import org.evsyukov.perigee.data.Accounts
@@ -42,7 +43,6 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -1306,9 +1306,16 @@ class ServerAreaViewModelTest {
             "not an object" to "[]",
             "no calendar at all" to "",
         )
-        for ((what, body) in responses) {
+        val calendar = "/user-statistics/reading-calendar?period=${OrbitArea.CALENDAR_PERIOD}"
+        responses.forEachIndexed { index, (what, body) ->
             server.calendarAnswer = Answer(200, body)
-            assertThrows(what, IOException::class.java) { runBlocking { orbit.area.reading() } }
+            var failure: Throwable? = null
+            val request = storeScope.launch {
+                failure = runCatching { orbit.area.reading() }.exceptionOrNull()
+            }
+            until("reading finished for $what") { request.isCompleted }
+            assertEquals(what, index + 1, server.asked(calendar).size)
+            assertTrue("$what: expected IOException, got $failure", failure is IOException)
         }
         assertTrue("a malformed calendar does not fall back", server.asked("/user-statistics/reading-heatmap?days=${OrbitArea.HEATMAP_DAYS}").isEmpty())
     }
