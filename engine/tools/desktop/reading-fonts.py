@@ -18,7 +18,7 @@ ALTERNATIVES = {
     "Lexend": "https://raw.githubusercontent.com/google/fonts/e2332cf862ac3145c0ee5f24f04f4c1819b2410b/ofl/lexend/Lexend%5Bwght%5D.ttf",
 }
 RUSSIAN = set(range(0x410, 0x450)) | {0x401, 0x451}
-ADDITIONS = ("Andika", "OpenDyslexic")
+ADDITIONS = ("Alegreya", "Andika", "Inter", "OpenDyslexic", "Piazzolla", "Source Sans 3", "Tinos")
 
 
 def fetch(url, limit):
@@ -48,7 +48,8 @@ def main():
     args.out.mkdir()
     book = args.out / "styles.html"
     book.write_text('''<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>Шрифты</title></head><body>
-<p>Эй, жлоб! Где туз? Прячь юных съёмщиц в шкаф.</p>
+<p>АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ</p>
+<p>абвгдеёжзийклмнопрстуфхцчшщъыьэюя</p>
 <p><em>Ёж у ежа — съёмка.</em></p>
 <p><strong>Ёж у ежа — съёмка.</strong></p>
 <p><strong><em>Ёж у ежа — съёмка.</em></strong></p>
@@ -71,7 +72,7 @@ def main():
         path.write_bytes(data)
         catalog[family].append(path)
     for family, files in catalog.items():
-        assert len(files) == 4
+        assert len(files) == (2 if family in ("Alegreya", "Inter") else 4), family
         pages = {}
         for weight in (0, 400, 700):
             output = args.out / f"{family}-{weight}"

@@ -87,10 +87,11 @@ class LicensesScreenTest {
         val licenses = componentLicenses(activity)
         assertEquals(
             listOf(
-                "Andika", "antiword", "Apache-2.0", "Charis SIL", "chmlib", "CLDR", "Comfortaa", "FreeType", "FriBidi",
-                "HarfBuzz", "libjpeg-turbo", "libpng", "libunibreak", "libwebp", "Literata", "Lora", "Merriweather",
-                "Noto Sans CJK", "Noto Sans Mongolian", "Noto Serif", "Piaro Serif", "PT Sans", "PT Serif",
-                "Roboto Condensed", "Roboto Mono", "Roboto Slab", "Roboto", "Source Serif 4", "utf8proc", "xxHash", "Zstandard",
+                "Alegreya", "Andika", "antiword", "Apache-2.0", "Charis SIL", "chmlib", "CLDR", "Comfortaa", "FreeType", "FriBidi",
+                "HarfBuzz", "Inter", "libjpeg-turbo", "libpng", "libunibreak", "libwebp", "Literata", "Lora", "Merriweather",
+                "Noto Sans CJK", "Noto Sans Mongolian", "Noto Serif", "OpenDyslexic", "Piaro Serif", "Piazzolla", "PT Sans", "PT Serif",
+                "Roboto Condensed", "Roboto Mono", "Roboto Slab", "Roboto", "Source Sans 3", "Source Serif 4",
+                "Tinos", "utf8proc", "xxHash", "Zstandard",
             ),
             licenses.map { it.name },
         )
