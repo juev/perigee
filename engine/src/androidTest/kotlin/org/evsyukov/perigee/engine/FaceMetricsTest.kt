@@ -13,8 +13,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * The reading size is the nominal em of the chosen face. Each face keeps its own x-height, widths and
- * natural line height; the line-spacing percentage scales whatever height the face or the book gives.
+ * The reading size targets a common x-height. Each face keeps its own natural line height.
  */
 @RunWith(AndroidJUnit4::class)
 class FaceMetricsTest {
@@ -22,20 +21,25 @@ class FaceMetricsTest {
     private val dir: File = File(context.cacheDir, "books").apply { mkdirs() }
 
     @Test
-    fun theRequestedSizeReachesTheEngineUnchanged() {
-        for (face in SHIPPED) {
-            EngineDocument.open(context, book(), WIDTH, HEIGHT, EngineSettings(fontFace = face, fontSize = SIZE), RENDER_DPI)
-                .use { doc -> assertEquals("$face keeps the requested em", SIZE, doc.engineFontSize) }
+    fun ptSerifScalesFromTheRequestEveryTime() {
+        // PT Serif's x-height is half its em. At 63 px the target is 33.264 px, hence a 67 px em.
+        val settings = EngineSettings(fontFace = "PT Serif", fontSize = SIZE)
+        EngineDocument.open(context, book(), WIDTH, HEIGHT, settings, DENSITY_DPI).use { doc ->
+            assertEquals(67, doc.engineFontSize)
+            for ((requested, expected) in listOf(40 to 42, 192 to 203, 63 to 67, 63 to 67)) {
+                doc.apply(settings.copy(fontSize = requested))
+                assertEquals(expected, doc.engineFontSize)
+            }
         }
     }
 
     @Test
-    fun facesKeepTheirOwnLetterAndLineMetrics() {
+    fun facesMatchLetterHeightAndKeepNaturalLineMetrics() {
         val sizes = SHIPPED.associateWith { measure(book(), it) }
-        assertTrue(
-            "a face is no longer resized to Roboto's x-height and line height: $sizes",
-            sizes.values.map { it.letters to it.lines }.distinct().size > 1,
-        )
+        for ((face, ink) in sizes) {
+            assertTrue("$face: ${ink.letters}px", kotlin.math.abs(ink.letters - SIZE * 0.528) <= 1.5)
+        }
+        assertTrue("natural line heights differ", sizes.values.map { it.lines }.distinct().size > 1)
     }
 
     @Test
@@ -49,10 +53,12 @@ class FaceMetricsTest {
     @Test
     fun aBookThatSetsItsLineHeightKeepsIt() {
         val styled = book("body { line-height: 2; }")
-        val roboto = measure(styled, "Roboto").lines
-        val serif = measure(styled, "PT Serif").lines
-        assertTrue("$roboto px in Roboto against ${measure(book(), "Roboto").lines} unset", roboto > measure(book(), "Roboto").lines)
-        assertTrue("one em means the same line height in both faces: $roboto, $serif", kotlin.math.abs(roboto - serif) <= 1)
+        for (face in SHIPPED) {
+            val em = EngineDocument.open(context, styled, WIDTH, HEIGHT, EngineSettings(fontFace = face, fontSize = SIZE), DENSITY_DPI)
+                .use { it.engineFontSize }
+            val pitch = measure(styled, face, lineSpacingPercent = 100).lines
+            assertTrue("$face: expected twice $em, got $pitch", kotlin.math.abs(pitch - 2 * em) <= 1)
+        }
     }
 
     @Test
@@ -64,7 +70,7 @@ class FaceMetricsTest {
 
     @Test
     fun anotherFaceKeepsThePlaceRead() = EngineDocument.open(
-        context, TestBooks.epub(dir), WIDTH, HEIGHT, EngineSettings(fontFace = "Roboto", fontSize = SIZE), RENDER_DPI,
+        context, TestBooks.epub(dir), WIDTH, HEIGHT, EngineSettings(fontFace = "Roboto", fontSize = SIZE), DENSITY_DPI,
     ).use { doc ->
         doc.goToPage(doc.pageCount / 2)
         val position = doc.xpointer()
@@ -101,7 +107,7 @@ class FaceMetricsTest {
             textAlign = TextAlign.Left,
             hyphenation = false,
         )
-        val page = EngineDocument.open(context, book, WIDTH, HEIGHT, settings, RENDER_DPI).use { doc ->
+        val page = EngineDocument.open(context, book, WIDTH, HEIGHT, settings, DENSITY_DPI).use { doc ->
             Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888).also(doc::renderPage)
         }
         val pixels = IntArray(WIDTH * HEIGHT).also { page.getPixels(it, 0, WIDTH, 0, 0, WIDTH, HEIGHT) }
@@ -122,7 +128,7 @@ class FaceMetricsTest {
     private companion object {
         // 18 dp on the owner's 560 dpi phone, whose render DPI is 336.
         const val SIZE = 63
-        const val RENDER_DPI = 336
+        const val DENSITY_DPI = 560
         const val WIDTH = 1080
         const val HEIGHT = 2000
     }

@@ -5,6 +5,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
 import java.nio.ByteBuffer
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -79,6 +80,13 @@ class UserFontFilesTest {
             val installed = reader.apply(settings.copy(fontFilesRevision = Engine.fontFilesRevision))
             assertNotEquals("the new font is drawn on the existing view", fingerprint(before), fingerprint(installed))
             assertEquals(position, reader.position)
+            withContext(Engine.thread) {
+                EngineDocument.open(context, book, 600, 800, settings.copy(fontSize = 63), 320, cacheable = false).use { doc ->
+                    // Comfortaa's x-height is 0.547 em. A fresh open must use the installed file too.
+                    assertEquals("Comfortaa", doc.drawnFace)
+                    assertEquals(61, doc.engineFontSize)
+                }
+            }
             assertFalse("Comfortaa" in Engine.useUserFontFiles(context, emptyList()))
             val removed = reader.apply(settings.copy(fontFilesRevision = Engine.fontFilesRevision))
             assertEquals("the old fallback is drawn again", fingerprint(before), fingerprint(removed))

@@ -812,6 +812,33 @@ class EngineFeaturesTest {
     }
 
     @Test
+    fun reopeningWithAnotherFaceMatchesFreshLayoutAtTheSavedPlace() {
+        val file = TestBooks.notesFb2(dir, stamp = System.nanoTime().toString())
+        val serif = base.copy(fontFace = "PT Serif", fontSize = 63)
+        val other = serif.copy(fontFace = "Literata")
+        val place = open(file, serif).use { doc ->
+            val saved = checkNotNull(doc.xpointerOfPage(doc.pageCount / 2))
+            doc.saveCache()
+            saved
+        }
+        val cache = File(context.cacheDir, "crengine")
+        assertTrue(cache.list().orEmpty().any { it.startsWith("${file.name}.") && it.endsWith(".cr3") })
+        fun shown(doc: EngineDocument): Pair<Int, Bitmap> {
+            assertTrue(doc.goToXPointer(place))
+            return doc.engineFontSize to doc.render()
+        }
+        for (settings in listOf(other, serif)) {
+            val expected = fresh(file, settings, ::shown)
+            open(file, settings).use { doc ->
+                val actual = shown(doc)
+                assertEquals(expected.first, actual.first)
+                assertTrue("reopened in ${settings.fontFace}", expected.second.sameAs(actual.second))
+                doc.saveCache()
+            }
+        }
+    }
+
+    @Test
     fun aCachedLayoutFollowsTheOwnersCss() {
         // Large enough for the engine to cache its layout.
         val file = TestBooks.russianFb2(dir)

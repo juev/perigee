@@ -1,12 +1,9 @@
 // Facts about the faces the engine draws. Shared by engine_jni.cpp and the desktop tools.
-//
-// A reading size is a nominal em: how much of it a face spends on its letters and between its lines is the
-// face's own business. The app therefore passes the reader's size through and leaves the face's metrics and
-// line height alone.
 #ifndef PERIGEE_FONT_METRICS_H
 #define PERIGEE_FONT_METRICS_H
 
 #include <algorithm>
+#include <cstdint>
 #include <utility>
 #include <vector>
 
@@ -37,10 +34,30 @@ inline LVFontRef regularFont(const lString8& face, int px, int weight, int drawn
 
 /// The face the book's own text is drawn in, with what the font manager needs to reach it again.
 struct DrawnFace {
-    lString8 face;          // empty when the document has no block of text yet
+    lString8 face{};        // empty when the document has no block of text yet
     int documentId = -1;
     int docFragmentIdx = -1;
 };
+
+// Target x-height is 52.8% (66/125) of the reader's size, independent of the device's system fonts.
+// Measure at a large em to reduce hinting error, keeping the optical axis at the size used on the page.
+inline int readingEm(const DrawnFace& face, int size, int weight) {
+    if (face.face.empty()) return size;
+    constexpr int probe = 1024;
+    int em = size;
+    for (int pass = 0; pass < 2; ++pass) {
+        LVFontRef font = regularFont(face.face, probe, weight, em, face.documentId, face.docFragmentIdx);
+        if (font.isNull() || font->getTypeFace() != face.face) return size;
+        const int height = font->getExtraMetric(font_metric_x_height, false); // 26.6 fixed point
+        if (height <= 0) return size;
+        const int64_t numerator = int64_t(size) * 66 * probe * 64;
+        const int64_t denominator = int64_t(height) * 125;
+        const int next = std::clamp<int64_t>((numerator + denominator / 2) / denominator, 6, MAX_FONT_PX);
+        if (next == em) break;
+        em = next; // A variable face's x-height may change with opsz.
+    }
+    return em;
+}
 
 /// The commonest face among the first blocks of text in [doc]'s bodies, so that a title page or an
 /// epigraph in another face does not decide it. Read from the styles the elements have: the ones

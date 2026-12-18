@@ -51,14 +51,31 @@ body { font-family: "$CARRIED_FAMILY", serif; }""",
         val literata = page(carried, "Literata")
         assertEquals("the page with Roboto picked is the page with Literata picked", literata, page(carried, "Roboto"))
         // The engine names a font a book carries by the family its @font-face gives, not by the one in the file.
-        val drawn = EngineDocument.open(context, carried, WIDTH, HEIGHT, ownFace("Literata"), RENDER_DPI).use { it.drawnFace }
+        val drawn = EngineDocument.open(context, carried, WIDTH, HEIGHT, ownFace("Literata"), DENSITY_DPI).use { it.drawnFace }
         assertEquals("and it is the book's face that is drawn", CARRIED_FAMILY, drawn)
+    }
+
+    @Test
+    fun bookAndReaderSizesFollowTheFaceActuallyDrawn() {
+        for (book in listOf(named, carried)) {
+            val settings = ownFace("Roboto")
+            val override = settings.copy(overrideBookFont = true)
+            val readerEm = EngineDocument.open(context, book, WIDTH, HEIGHT, override, DENSITY_DPI).use { it.engineFontSize }
+            EngineDocument.open(context, book, WIDTH, HEIGHT, settings, DENSITY_DPI).use { doc ->
+                assertEquals(67, doc.engineFontSize)
+                doc.apply(override)
+                assertEquals("Roboto", doc.drawnFace)
+                assertEquals(readerEm, doc.engineFontSize)
+                doc.apply(settings)
+                assertEquals(67, doc.engineFontSize)
+            }
+        }
     }
 
     @Test
     fun aFaceChangedOnTheOpenBookChangesNoPixel() = EngineDocument.open(
         context, named, WIDTH, HEIGHT,
-        EngineSettings(fontFace = "Literata", fontSize = SIZE, overrideBookFont = false), RENDER_DPI,
+        EngineSettings(fontFace = "Literata", fontSize = SIZE, overrideBookFont = false), DENSITY_DPI,
     ).use { doc ->
         val before = hash(doc)
         doc.apply(EngineSettings(fontFace = "Roboto", fontSize = SIZE, overrideBookFont = false))
@@ -70,7 +87,7 @@ body { font-family: "$CARRIED_FAMILY", serif; }""",
 
     /** The first page, with the override off, as the book draws it. */
     private fun page(book: File, face: String): Int =
-        EngineDocument.open(context, book, WIDTH, HEIGHT, ownFace(face), RENDER_DPI).use(::hash)
+        EngineDocument.open(context, book, WIDTH, HEIGHT, ownFace(face), DENSITY_DPI).use(::hash)
 
     private fun hash(doc: EngineDocument): Int {
         val page = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888)
@@ -149,7 +166,7 @@ $font
 
         // As in FaceMetricsTest: 18 dp on the owner's 560 dpi phone, whose render DPI is 336.
         const val SIZE = 63
-        const val RENDER_DPI = 336
+        const val DENSITY_DPI = 560
         const val WIDTH = 1080
         const val HEIGHT = 2000
     }

@@ -1,6 +1,8 @@
 # Switching typefaces at 18 dp (#301)
 
-Keep the nominal size from [#246](https://github.com/juev/perigee/issues/246). A reader who likes the size of Literata at 18 dp can try **Alegreya at 21 dp** or **OpenDyslexic at 17 dp**. On this 560 dpi layout all three settings gave a median Russian lowercase height of 34 px. They still fit different amounts of text on a line.
+The [#246](https://github.com/juev/perigee/issues/246) baseline gave a median Russian lowercase height of 34 px for **Literata at 18 dp**, **Alegreya at 21 dp** and **OpenDyslexic at 17 dp** in this desktop experiment. They still fit different amounts of text on a line.
+
+The [reader now targets 52.8%](../specs/reader.md#fonts) of the requested size and keeps natural line spacing. The middle strips below illustrate the approach using Roboto as a reference. They used 560 render dpi. On a 560 dpi screen `EngineDocument.open` passes 336 render dpi to crengine, which affects the optical axis of fonts such as Literata.
 
 ## What changes on the page
 
