@@ -104,8 +104,9 @@ def write(path, uid, chapters):
             z.writestr(f"OEBPS/c{i}.xhtml", chapter(f"Chapter {i + 1}", body), compress_type=zipfile.ZIP_STORED)
 
 
-def fb2(path):
-    paragraphs = "".join(f'<p id="f_{n}">{FILLER.format(n=n, c=1)}</p>\n' for n in range(1, 241))
+def fb2(path, paragraphs=None):
+    if paragraphs is None:
+        paragraphs = "".join(f'<p id="f_{n}">{FILLER.format(n=n, c=1)}</p>\n' for n in range(1, 241))
     text = f"""<?xml version="1.0" encoding="utf-8"?>
 <FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0">
 <stylesheet type="text/css">@font-face {{ font-family: "Book Alias"; src: local("Literata"); }}</stylesheet>
@@ -122,6 +123,10 @@ def fb2(path):
 def main():
     out = sys.argv[1]
     os.makedirs(out, exist_ok=True)
+    # Enough elements for crengine to evict layout rectangles and read them back on reflow (#298).
+    paragraph = "<p>" + "<span>word </span>" * 25 + "</p>\n"
+    write(os.path.join(out, "rotation.epub"), "perigee-rotation", [paragraph * 60] * 66)
+    fb2(os.path.join(out, "rotation.fb2"), paragraph.replace("span", "emphasis") * 4000)
     filler = ["".join(f"<p>{FILLER.format(n=n, c=c)}</p>\n" for n in range(1, 61)) for c in range(2, 8)]
     for prefix in ("", "reference-"):
         write(os.path.join(out, prefix + "matrix.epub"), "perigee-owner-css-matrix", [MATRIX])

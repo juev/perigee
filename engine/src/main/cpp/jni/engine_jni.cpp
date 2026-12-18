@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <atomic>
 #include <climits>
+#include <cstring>
 #include <string>
 #include <vector>
 
@@ -23,6 +24,7 @@
 #include "lvdocviewprops.h"
 #include "lvdrawbuf.h"
 #include "lvfntman.h"
+#include "lvmemman.h"
 #include "lvrend.h"
 #include "lvstring.h"
 #include "lvstsheet.h"
@@ -35,6 +37,7 @@
 
 void perigeeChangeFontFiles(const lString8Collection&, const lString8Collection&,
                            const lString8Collection&, lString32Collection&);
+void lvDefFatalErrorHandler(int, const char*);
 
 namespace {
 
@@ -221,6 +224,7 @@ void seriesOf(LVDocView* view, lString32& name, lString32& number) {
 enum class Stage : jint {
     ApplyBegin, ApplyProps, ApplyLaidOut, ApplyEnd,
     RenderLocked, RenderLaidOut, RenderDrawn, RenderUnlocked,
+    Fatal, FatalTextNode, FatalCacheWrite, FatalCacheRead,
 };
 
 jclass gTraceClass = nullptr;
@@ -233,6 +237,23 @@ void traceStage(JNIEnv* env, Stage stage, jint a = 0, jint b = 0) {
     env->CallStaticVoidMethod(gTraceClass, method, static_cast<jint>(stage), a, b);
     // One raised by the trace is its own, and must not reach the call being traced.
     if (env->ExceptionCheck()) env->ExceptionClear();
+}
+
+JavaVM* gTraceVm = nullptr;
+
+// crengine exits rather than throwing. Record only known categories, never arbitrary error text.
+void traceFatal(int code, const char* text) {
+    JNIEnv* env = nullptr;
+    if (gTraceVm->GetEnv(reinterpret_cast<void**>(&env), JNI_VERSION_1_6) == JNI_OK) {
+        Stage stage = Stage::Fatal;
+        if (code == 111 && text) {
+            if (std::strcmp(text, "Attempting to render Text node") == 0) stage = Stage::FatalTextNode;
+            else if (std::strcmp(text, "Swap file writing error!") == 0) stage = Stage::FatalCacheWrite;
+            else if (std::strcmp(text, "restoreFromCache() failed for chunk") == 0) stage = Stage::FatalCacheRead;
+        }
+        traceStage(env, stage, code);
+    }
+    lvDefFatalErrorHandler(code, text);
 }
 
 }  // namespace
@@ -278,6 +299,9 @@ Java_org_evsyukov_perigee_engine_NativeEngine_domVersion(JNIEnv*, jobject) {
 JNIEXPORT void JNICALL
 Java_org_evsyukov_perigee_engine_NativeEngine_init(
         JNIEnv* env, jobject, jstring hyphDir, jstring cacheDir, jlong cacheBytes) {
+    if (gTraceStage.load(std::memory_order_acquire) && env->GetJavaVM(&gTraceVm) == JNI_OK) {
+        crSetFatalErrorHandler(traceFatal);
+    }
     InitFontManager(lString8());
     HyphMan::initDictionaries(Utf8ToUnicode(toStd(env, hyphDir).c_str()));
     ldomDocCache::init(Utf8ToUnicode(toStd(env, cacheDir).c_str()), static_cast<lvsize_t>(cacheBytes));
@@ -500,7 +524,7 @@ Java_org_evsyukov_perigee_engine_NativeEngine_create(JNIEnv*, jobject, jint widt
     props->setInt(PROP_FORMAT_MIN_SPACE_CONDENSING_PERCENT, 75);
     // Books from 30 KB up are worth caching: parsing and laying out a novel
     // takes seconds, reading it back from the cache does not.
-    // A second copy of a book open beside the first must neither read nor write the cache the first one keeps.
+    // The rotation copy skips automatic saves. Patch 0012 isolates reads, swaps and explicit saves.
     props->setInt(PROP_MIN_FILE_SIZE_TO_CACHE, cacheable ? 30000 : INT_MAX);
     view->propsApply(props);
     return reinterpret_cast<jlong>(view);
