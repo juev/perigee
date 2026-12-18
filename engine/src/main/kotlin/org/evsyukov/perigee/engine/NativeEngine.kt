@@ -34,7 +34,7 @@ internal object NativeEngine {
     external fun fallbackFontFaces(): String
 
     /** Creates an empty view; load a book into it after applySettings. */
-    /** [cacheable] false keeps the view off the engine's cache, for a second copy of a book that is open already. */
+    /** [cacheable] false skips automatic caching, but the view can still restore or explicitly save its layout. */
     external fun create(width: Int, height: Int, cacheable: Boolean): Long
 
     /** Text and page colours of the pages drawn from now on; the book is not laid out again. */

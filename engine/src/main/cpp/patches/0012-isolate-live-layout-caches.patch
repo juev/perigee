@@ -1,0 +1,54 @@
+diff --git a/crengine/src/lvtinydom.cpp b/crengine/src/lvtinydom.cpp
+--- a/crengine/src/lvtinydom.cpp
++++ b/crengine/src/lvtinydom.cpp
+@@ -228,5 +228,7 @@
+ #include <stdlib.h>
+ #include <string.h>
++#include <set>
++#include <string>
+ #include "../include/lvstring.h"
+ #include "../include/lvtinydom.h"
+ #include "../include/fb2def.h"
+@@ -680,8 +682,15 @@
+     void setAutoSyncSize(int sz) {
+         _stream->setAutoSyncSize(sz);
+     }
++    // Perigee serializes engine calls. Each attached file has its own in-memory
++    // block index, so even a second reader of the file can invalidate the first.
++    static std::set<std::string>& activePaths() {
++        static std::set<std::string> paths;
++        return paths;
++    }
+     void setCachePath(const lString32 cachePath) {
+         _cachePath = cachePath;
++        activePaths().insert(LCSTR(cachePath));
+     }
+     const lString32 getCachePath() {
+         return _cachePath;
+@@ -701,6 +710,8 @@
+ // free resources
+ CacheFile::~CacheFile()
+ {
++    if (!_cachePath.empty())
++        activePaths().erase(LCSTR(_cachePath));
+     if ( !_stream.isNull() ) {
+         // don't flush -- leave file dirty
+         //CRTimerUtil infinite;
+@@ -19333,6 +19344,14 @@
+         if (fn.length() > 25)
+             fn = fn.substr(0, 12) + "-" + fn.substr(fn.length()-12, 12);
+-        char s[16];
+-        sprintf(s, ".%08x.%d.cr3", (unsigned)crc, (int)docFlags);
+-        return fn + lString32( s ); //_cacheDir +
++        // Both openExisting and createNew must skip live files (#298). Keep
++        // the original name when free. Bit 0 is the preformatted text flag.
++        const auto& active = CacheFile::activePaths();
++        for (unsigned slot = docFlags; ; slot += 2) {
++            char suffix[32];
++            snprintf(suffix, sizeof(suffix), ".%08x.%u.cr3", (unsigned)crc, slot);
++            lString32 candidate = fn + lString32(suffix);
++            lString32 path = _cacheDir + candidate;
++            if (!active.count(LCSTR(path)) && !active.count(LCSTR(path + ".keep")))
++                return candidate;
++        }
+     }

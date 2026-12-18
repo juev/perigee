@@ -33,7 +33,7 @@ object EngineTrace {
     }
 
     /**
-     * The stages of `applySettings` and `renderPage` in the native library, in the order of its `Stage`,
+     * Layout, drawing and fatal errors in the native library, in the order of its `Stage`,
      * each with the names of the two numbers it comes with; null for a number that means nothing there.
      */
     private val stages = arrayOf(
@@ -45,6 +45,10 @@ object EngineTrace {
         Triple("native.render.laid_out", null, null),
         Triple("native.render.drawn", null, null),
         Triple("native.render.unlocked", null, null),
+        Triple("native.fatal", "code", null),
+        Triple("native.fatal.text_node", "code", null),
+        Triple("native.fatal.cache_write", "code", null),
+        Triple("native.fatal.cache_read", "code", null),
     )
 
     internal fun stage(stage: Int, a: Int, b: Int) {

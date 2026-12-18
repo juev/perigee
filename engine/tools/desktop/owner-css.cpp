@@ -272,13 +272,13 @@ public:
     std::string lastStylesheet;
 
     // NativeEngine.applySettings with [owner] as EngineSettings.ownerCss.
-    void apply(const std::string& owner) {
+    void apply(const std::string& owner, int spacing = 100) {
         const bool loaded = view->getDocument() != nullptr;
         ldomXPointer position = loaded ? view->getBookmark() : ldomXPointer();
         CRPropRef props = LVCreatePropsContainer();
         props->setString(PROP_FONT_FACE, FACE);
         props->setInt(PROP_FONT_BASE_WEIGHT, WEIGHT);
-        props->setInt(PROP_INTERLINE_SPACE, 100);
+        props->setInt(PROP_INTERLINE_SPACE, spacing);
         props->setInt(PROP_FOOTNOTES, 1);
         props->setInt(PROP_TEXTLANG_HYPHENATION_ENABLED, 0);
         props->setInt(PROP_FLOATING_PUNCTUATION, 1);
@@ -348,6 +348,53 @@ std::vector<lUInt8> drawn(LVDocView* view, int page) {
     std::vector<lUInt8> pixels;
     for (int y = 0; y < buf.GetHeight(); y++) pixels.insert(pixels.end(), buf.GetScanLine(y), buf.GetScanLine(y) + buf.GetWidth());
     return pixels;
+}
+
+// The rotation copy can save a layout on pause and again on close (#298).
+void rotationCache(const char* name) {
+    const std::string path = book(name);
+    auto open = [&](Engine& e, bool wide) {
+        e.apply("");
+        if (wide) e.view->Resize(Engine::HEIGHT, Engine::WIDTH);
+        gLog->lines.clear();
+        if (!e.load(path)) {
+            check(false, "load " + path);
+            return false;
+        }
+        return true;
+    };
+    lString32 primary;
+    {
+        Engine seed;
+        if (!open(seed, false)) return;
+        seed.view->updateCache();
+        primary = seed.view->getDocument()->getCacheFilePath();
+        check(!primary.empty(), "saved portrait cache for " + path);
+    }
+    {
+        Engine portrait;
+        if (!open(portrait, false)) return;
+        check(gLog->saw("pages read from cache file"), "portrait read the saved pages for " + path);
+        int pages = portrait.view->getPageCount();
+        drawn(portrait.view, pages - 2);
+        portrait.view->updateCache();
+        Engine spare(false);
+        if (!open(spare, true)) return;
+        spare.view->updateCache();
+        auto other = spare.view->getDocument()->getCacheFilePath();
+        check(!other.empty() && other != primary, "rotation saved a separate cache for " + path);
+        portrait.apply("", 90);
+        int page = portrait.view->getCurPage();
+        int count = portrait.view->getPageCount();
+        check(count < pages && page >= count - 4 && page < count, "reflow stayed near the end of " + path);
+        auto pixels = drawn(portrait.view, page);
+        check(*std::min_element(pixels.begin(), pixels.end()) != *std::max_element(pixels.begin(), pixels.end()),
+              "drew text after reflow in " + path);
+    }
+    Engine reopened;
+    if (!open(reopened, false)) return;
+    check(gLog->saw("pages read from cache file") && reopened.view->getDocument()->getCacheFilePath() == primary,
+          "reused the original cache after both views closed for " + path);
 }
 
 // The page that holds the matrix's pseudo-elements.
@@ -1016,6 +1063,11 @@ int main(int argc, char** argv) {
     sameSource();
     appSource();
     legacyCache(legacy);
+    rotationCache("rotation.epub");
+    if (LVLoadStylesheetFile(Utf8ToUnicode((data + "/fb2.css").c_str()), Engine::formatCss))
+        rotationCache("rotation.fb2");
+    else
+        check(false, "load fb2.css");
     check(gReferences > 10 && gReferencesRead.empty(),
           "no reference opening read a cache: " + std::to_string(gReferences) + " openings" +
               (gReferencesRead.empty() ? "" : ", read by " + gReferencesRead.front()));

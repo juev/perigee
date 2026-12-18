@@ -95,7 +95,8 @@ class EngineDocument private constructor(
     /** Applies [settings], keeping the reading position; with a [width] and [height] the book is laid out at that page size, once. */
     fun apply(settings: EngineSettings, width: Int = 0, height: Int = 0) {
         EngineTrace.sink?.event(
-            "doc.apply", "doc=$traceId aa=${settings.antialiasing} hint=${settings.hinting.engine} w=$width h=$height",
+            "doc.apply", "doc=$traceId aa=${settings.antialiasing} hint=${settings.hinting.engine} w=$width h=$height " +
+                "line_spacing=${settings.lineSpacingPercent}",
         )
         NativeEngine.applySettings(
             checked(), stylesheet.path, settings.extraCss, settings.ownerCss, settings.fontFace, settings.fontSize,
@@ -253,7 +254,7 @@ class EngineDocument private constructor(
             height: Int,
             settings: EngineSettings = EngineSettings(),
             densityDpi: Int = context.resources.displayMetrics.densityDpi,
-            /** False for a second copy of a book that is open already: the engine's cache is the first one's. */
+            /** False skips automatic caching for the rotation copy. Each live copy has its own cache file. */
             cacheable: Boolean = true,
         ): EngineDocument {
             Engine.init(context)
