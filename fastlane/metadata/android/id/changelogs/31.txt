@@ -1,0 +1,4 @@
+• Coba tiga tema baru: Kertas, PSL, dan Malam hangat.
+• Opsi Rapat memuat lebih banyak baris per halaman untuk font dengan jarak antarbaris yang lebar. Jarak yang tersimpan tetap sama.
+• Saat berganti font, tinggi huruf kecil kini lebih konsisten.
+• Kalender membaca kembali berfungsi dengan bookOrbit 3.13.0.

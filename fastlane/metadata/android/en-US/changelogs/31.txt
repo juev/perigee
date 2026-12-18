@@ -1,0 +1,4 @@
+• Try three new reading themes: Paper, PSL and Warm night.
+• Compact line spacing fits more lines on the page with tall fonts. Saved spacing stays the same.
+• Lowercase letters now stay closer in size when you switch fonts.
+• The reading calendar works again with bookOrbit 3.13.0.
