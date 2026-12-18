@@ -114,6 +114,9 @@
     <string name="scheme_day">Day</string>
     <string name="scheme_night">Night</string>
     <string name="scheme_oled">OLED</string>
+    <string name="scheme_paper">Paper</string>
+    <string name="scheme_psl" translatable="false">PSL 🍂</string>
+    <string name="scheme_warm_night">Warm night</string>
     <string name="setting_scheme_mode">Day and night</string>
     <string name="scheme_mode_manual">Manual</string>
     <string name="scheme_mode_light">By ambient light</string>

@@ -17,8 +17,23 @@ class OledSchemeTest {
     }
 
     @Test
-    fun theSchemesAreListedDayNightOledSepia() {
-        assertEquals(listOf(ColorScheme.Day, ColorScheme.Night, ColorScheme.Oled, ColorScheme.Sepia), ColorScheme.entries)
+    fun newSchemesFollowTheOriginalFour() {
+        assertEquals(listOf(ColorScheme.Day, ColorScheme.Night, ColorScheme.Oled, ColorScheme.Sepia,
+            ColorScheme.Paper, ColorScheme.Psl, ColorScheme.WarmNight), ColorScheme.entries)
+    }
+
+    @Test
+    fun readingColorsAndDayNightClassificationAgree() {
+        for ((scheme, ink, paper) in listOf(
+            Triple(ColorScheme.Paper, 0x33312D, 0xFAF9F5),
+            Triple(ColorScheme.Psl, 0x4A2413, 0xF8E3CB),
+            Triple(ColorScheme.WarmNight, 0xD8C3A0, 0x000000),
+        )) {
+            val colors = ReaderViewModel.colorsOf(scheme)
+            assertEquals(ink, colors.text)
+            assertEquals(paper, colors.background)
+            assertEquals(colors.isDark, scheme.dark)
+        }
     }
 
     @Test

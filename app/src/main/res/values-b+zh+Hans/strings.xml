@@ -113,6 +113,8 @@
     <string name="scheme_day">日间</string>
     <string name="scheme_night">夜间</string>
     <string name="scheme_oled">OLED 纯黑</string>
+    <string name="scheme_paper">纸张</string>
+    <string name="scheme_warm_night">暖色夜间</string>
     <string name="setting_scheme_mode">日夜切换</string>
     <string name="scheme_mode_manual">手动</string>
     <string name="scheme_mode_light">随环境光切换</string>

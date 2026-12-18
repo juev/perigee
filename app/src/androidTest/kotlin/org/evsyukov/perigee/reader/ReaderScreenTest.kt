@@ -1055,6 +1055,31 @@ class ReaderScreenTest {
     }
 
     @Test
+    fun choosingReadingColorsSetsThePairForAutomaticSwitching() {
+        runBlocking { preferences.update { ReaderPrefs() } }
+        show()
+        waitForBook()
+        openMenu()
+        rule.onNodeWithContentDescription(string(R.string.action_settings)).performClick()
+        fun choose(from: ColorScheme, to: ColorScheme) {
+            rule.onNodeWithText(string(from.schemeLabel())).performClick()
+            rule.onNodeWithText(string(to.schemeLabel())).performScrollTo().performClick()
+            waitFor("chose $to") { model().prefs.value.colorScheme == to }
+        }
+        choose(ColorScheme.Day, ColorScheme.Paper)
+        choose(ColorScheme.Paper, ColorScheme.WarmNight)
+        choose(ColorScheme.WarmNight, ColorScheme.Psl)
+        model().updatePrefs { it.copy(schemeMode = SchemeMode.Light) }
+        rule.waitUntil(TIMEOUT) { model().prefs.value.schemeMode == SchemeMode.Light }
+        model().onLight(2f)
+        waitFor("the dark room selects warm text on black") {
+            model().prefs.value.colorScheme == ColorScheme.WarmNight &&
+                model().state.value.page?.bitmap?.getPixel(2, 2) == 0xFF000000.toInt()
+        }
+        assertEquals(ColorScheme.Psl, model().prefs.value.dayScheme)
+    }
+
+    @Test
     fun aDarkRoomTurnsThePageDarkUntilTheReaderChoosesByHand() {
         show()
         waitForBook()

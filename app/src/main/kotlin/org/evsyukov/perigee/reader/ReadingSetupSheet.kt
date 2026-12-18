@@ -70,11 +70,14 @@ internal data class ReadingSetupDraft(
     }
 }
 
-private fun ColorScheme.setupLabel(): Int = when (this) {
+internal fun ColorScheme.schemeLabel(): Int = when (this) {
     ColorScheme.Day -> R.string.scheme_day
     ColorScheme.Night -> R.string.scheme_night
     ColorScheme.Oled -> R.string.scheme_oled
     ColorScheme.Sepia -> R.string.scheme_sepia
+    ColorScheme.Paper -> R.string.scheme_paper
+    ColorScheme.Psl -> R.string.scheme_psl
+    ColorScheme.WarmNight -> R.string.scheme_warm_night
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -143,7 +146,7 @@ internal fun ReadingSetupSheet(
                     Text(stringResource(R.string.reading_setup_theme_hint))
                     for (scheme in ColorScheme.entries) {
                         FilterChip(selected = prefs.colorScheme == scheme, onClick = { onChange { it.withScheme(scheme) } },
-                            label = { Text(stringResource(scheme.setupLabel())) },
+                            label = { Text(stringResource(scheme.schemeLabel())) },
                             modifier = Modifier.testTag("reading-setup-theme-${scheme.name.lowercase()}"))
                     }
                 }
@@ -153,7 +156,7 @@ internal fun ReadingSetupSheet(
                     Text(stringResource(R.string.reading_setup_value, stringResource(R.string.setting_line_spacing), lineSpacingLabel(prefs.lineSpacingPercent)))
                     Text(stringResource(if (prefs.pageMargins) R.string.reading_setup_wide_margins else R.string.reading_setup_narrow_margins))
                     Text(stringResource(if (prefs.twoPagesInLandscape) R.string.setting_two_pages else R.string.reading_setup_one_page))
-                    Text(stringResource(R.string.reading_setup_value, stringResource(R.string.setting_color_scheme), stringResource(prefs.colorScheme.setupLabel())))
+                    Text(stringResource(R.string.reading_setup_value, stringResource(R.string.setting_color_scheme), stringResource(prefs.colorScheme.schemeLabel())))
                     OutlinedTextField(draft.name, onName, modifier = Modifier.fillMaxWidth().testTag("reading-setup-name"),
                         enabled = !draft.saving, singleLine = true, label = { Text(stringResource(R.string.appearance_profile_name)) })
                 }

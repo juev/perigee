@@ -157,16 +157,7 @@ internal fun SettingsSheet(
                 Text(stringResource(R.string.settings_title), style = MaterialTheme.typography.titleMedium)
                 Choice(
                     R.string.setting_color_scheme, prefs.colorScheme, ColorScheme.entries,
-                    label = {
-                        stringResource(
-                            when (it) {
-                                ColorScheme.Day -> R.string.scheme_day
-                                ColorScheme.Night -> R.string.scheme_night
-                                ColorScheme.Oled -> R.string.scheme_oled
-                                ColorScheme.Sepia -> R.string.scheme_sepia
-                            },
-                        )
-                    },
+                    label = { stringResource(it.schemeLabel()) },
                 ) { chosen -> onChange { it.withScheme(chosen) } }
                 Column(Modifier.fillMaxWidth().clickable(onClick = onFonts).padding(vertical = 6.dp).testTag("fonts-open")) {
                     SettingLabel(R.string.setting_font)

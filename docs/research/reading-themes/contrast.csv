@@ -1,0 +1,85 @@
+scheme,sample,ink,background,text_contrast,background_vs_page
+Day,text,000000,ffffff,21.00,1.00
+Day,css link,0000ee,ffffff,9.40,1.00
+Day,yellow,000000,ffe066,16.11,1.30
+Day,green,000000,9be38a,13.75,1.53
+Day,blue,000000,8fc8ff,11.87,1.77
+Day,pink,000000,ffa8c5,11.66,1.80
+Day,selection,142e54,bed8fe,9.33,1.45
+Paper,text,33312d,faf9f5,12.32,1.00
+Paper,css link,211fff,faf9f5,7.37,1.00
+Paper,yellow,332b12,fadb62,10.28,1.30
+Paper,green,1f2c18,98de85,9.17,1.52
+Paper,blue,1d262d,8cc3f5,8.22,1.77
+Paper,pink,332023,faa4bd,8.10,1.79
+Paper,selection,364f72,bbd4f8,5.51,1.44
+Soft,text,4a4a4a,ebebeb,7.43,1.00
+Soft,css link,2c2cff,ebebeb,6.05,1.00
+Soft,yellow,4a411e,ebce5e,6.55,1.30
+Soft,green,2d4228,8fd17f,6.03,1.52
+Soft,blue,293a4a,84b8eb,5.58,1.76
+Soft,pink,4a3139,eb9bb6,5.53,1.78
+Soft,selection,466086,b1cbf1,3.87,1.39
+Slate,text,2c3440,eef1f4,11.08,1.00
+Slate,css link,191fff,eef1f4,6.91,1.00
+Slate,yellow,2c2e1a,eed462,9.41,1.30
+Slate,green,1b2e23,91d784,8.39,1.51
+Slate,blue,192940,85bdf4,7.39,1.75
+Slate,pink,2c2231,ee9fbd,7.48,1.79
+Slate,selection,32517f,b3cff7,5.03,1.40
+RW Sepia,text,3a332a,f8f2e3,11.15,1.00
+RW Sepia,css link,251fff,f8f2e3,6.92,1.00
+RW Sepia,yellow,3a2d11,f8d55b,9.38,1.28
+RW Sepia,green,232d17,97d77b,8.44,1.53
+RW Sepia,blue,21282a,8bbee3,7.54,1.78
+RW Sepia,pink,3a2220,f89faf,7.39,1.78
+RW Sepia,selection,3b5070,bad0ec,5.19,1.41
+Sepia,text,644d32,f0dec7,6.03,1.00
+Sepia,css link,402aff,f0dec7,5.34,1.00
+Sepia,yellow,644414,f0c350,5.31,1.27
+Sepia,green,3d451b,92c66c,5.09,1.52
+Sepia,blue,383c32,87aec7,4.79,1.79
+Sepia,pink,643327,f0929a,4.54,1.72
+Sepia,selection,576276,b4c2d9,3.42,1.37
+PSL page,text,4a2413,f8e3cb,10.84,1.00
+PSL page,css link,3010eb,f8e3cb,7.02,1.00
+PSL page,yellow,4a2008,f8c751,8.85,1.27
+PSL page,green,2d200a,97ca6e,8.31,1.53
+PSL page,blue,291c13,8bb2cb,7.35,1.81
+PSL page,pink,4a180f,f8969d,6.89,1.71
+PSL page,selection,464661,bac6dc,5.28,1.38
+PSL swatch,text,8a3b0f,f8e3cb,6.21,1.00
+PSL swatch,css link,5d20e8,f8e3cb,5.94,1.00
+PSL swatch,yellow,8a3406,f8c751,5.16,1.27
+PSL swatch,green,543508,97ca6e,5.82,1.53
+PSL swatch,blue,4d2e0f,8bb2cb,5.44,1.81
+PSL swatch,pink,8a270c,f8969d,4.14,1.71
+PSL swatch,selection,70565e,bac6dc,3.83,1.38
+Night,text,c8c8c8,1e1e1e,9.96,1.00
+Night,css link,4545ff,1e1e1e,2.82,1.00
+Night,yellow,ded2a1,786c3b,3.45,3.18
+Night,green,b6d3af,506d49,3.57,2.88
+Night,blue,b1c8de,4b6278,3.67,2.63
+Night,pink,debbc7,785561,3.68,2.60
+Night,selection,9ab4da,284268,4.79,1.64
+RW Night,text,d8c3a0,000000,12.23,1.00
+RW Night,css link,4738ff,000000,3.28,1.00
+RW Night,yellow,e8cf89,665a29,4.48,3.06
+RW Night,green,c0d097,3e5b37,4.61,2.76
+RW Night,blue,bbc5c6,395066,4.74,2.51
+RW Night,pink,e8b8af,66434f,4.80,2.48
+RW Night,selection,a4b0bf,142e54,6.16,1.55
+OLED,text,ffffff,000000,21.00,1.00
+OLED,css link,6161ff,000000,4.66,1.00
+OLED,yellow,fff3c2,665a29,6.16,3.06
+OLED,green,d7f4d0,3e5b37,6.44,2.76
+OLED,blue,d2e9ff,395066,6.70,2.51
+OLED,pink,ffdce8,66434f,6.71,2.48
+OLED,selection,bed8fe,142e54,9.33,1.55
+RW Ink,text,000000,ffffff,21.00,1.00
+RW Ink,css link,0000ee,ffffff,9.40,1.00
+RW Ink,yellow,000000,ffe066,16.11,1.30
+RW Ink,green,000000,9be38a,13.75,1.53
+RW Ink,blue,000000,8fc8ff,11.87,1.77
+RW Ink,pink,000000,ffa8c5,11.66,1.80
+RW Ink,selection,142e54,bed8fe,9.33,1.45
