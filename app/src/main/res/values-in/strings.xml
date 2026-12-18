@@ -113,6 +113,8 @@
     <string name="scheme_day">Siang</string>
     <string name="scheme_night">Malam</string>
     <string name="scheme_oled">OLED</string>
+    <string name="scheme_paper">Kertas</string>
+    <string name="scheme_warm_night">Malam hangat</string>
     <string name="setting_scheme_mode">Siang dan malam</string>
     <string name="scheme_mode_manual">Manual</string>
     <string name="scheme_mode_light">Mengikuti cahaya sekitar</string>

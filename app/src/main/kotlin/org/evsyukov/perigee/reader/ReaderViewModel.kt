@@ -1305,6 +1305,9 @@ class ReaderViewModel internal constructor(
             ColorScheme.Night -> PageColors.Night
             ColorScheme.Oled -> PageColors.Oled
             ColorScheme.Sepia -> PageColors.Sepia
+            ColorScheme.Paper -> PageColors.Paper
+            ColorScheme.Psl -> PageColors.Psl
+            ColorScheme.WarmNight -> PageColors.WarmNight
         }
     }
 }

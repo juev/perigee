@@ -113,6 +113,8 @@
     <string name="scheme_day">Dia</string>
     <string name="scheme_night">Noite</string>
     <string name="scheme_oled">OLED</string>
+    <string name="scheme_paper">Papel</string>
+    <string name="scheme_warm_night">Noite quente</string>
     <string name="setting_scheme_mode">Dia e noite</string>
     <string name="scheme_mode_manual">Manual</string>
     <string name="scheme_mode_light">Pela luz ambiente</string>

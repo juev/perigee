@@ -113,6 +113,8 @@
     <string name="scheme_day">दिन</string>
     <string name="scheme_night">रात</string>
     <string name="scheme_oled">OLED</string>
+    <string name="scheme_paper">कागज़</string>
+    <string name="scheme_warm_night">गर्म रंगों वाली रात</string>
     <string name="setting_scheme_mode">दिन और रात</string>
     <string name="scheme_mode_manual">मैन्युअल</string>
     <string name="scheme_mode_light">आसपास की रोशनी के अनुसार</string>

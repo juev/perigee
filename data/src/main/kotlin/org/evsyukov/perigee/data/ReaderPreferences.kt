@@ -46,6 +46,9 @@ enum class ColorScheme(val dark: Boolean) {
     /** Light text on pure black, for OLED screens: black pixels stay off. */
     Oled(true),
     Sepia(false),
+    Paper(false),
+    Psl(false),
+    WarmNight(true),
 }
 
 enum class SchemeMode { Manual, Light, Schedule }

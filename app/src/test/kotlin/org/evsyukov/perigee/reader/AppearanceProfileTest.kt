@@ -136,6 +136,26 @@ class AppearanceProfileTest {
     }
 
     @Test
+    fun profilesRememberEachLightSchemePairedWithWarmNight() = runBlocking {
+        val preferences = ReaderPreferences.get(ApplicationProvider.getApplicationContext())
+        for (light in listOf(ColorScheme.Paper, ColorScheme.Psl)) {
+            val name = "Pair ${light.name}"
+            preferences.update { ReaderPrefs().withScheme(light).withScheme(ColorScheme.WarmNight) }
+            preferences.saveAppearanceProfile(name)
+            try {
+                preferences.update { ReaderPrefs() }
+                preferences.applyAppearanceProfile(name, setOf(ReaderPrefs().fontFace))
+                val restored = preferences.prefs.first()
+                assertEquals(ColorScheme.WarmNight, restored.colorScheme)
+                assertEquals(light, restored.toggledNight().colorScheme)
+                assertEquals(ColorScheme.WarmNight, restored.toggledNight().toggledNight().colorScheme)
+            } finally {
+                preferences.deleteAppearanceProfile(name)
+            }
+        }
+    }
+
+    @Test
     fun profileEditsChangeOnlyTheNamedSnapshot() = runBlocking {
         val preferences = ReaderPreferences.get(ApplicationProvider.getApplicationContext())
         preferences.update { ReaderPrefs(fontSize = 23) }
