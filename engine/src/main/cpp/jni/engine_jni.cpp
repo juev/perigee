@@ -437,30 +437,23 @@ static int kerningFor(const std::string& language, bool ligatures) {
 // The stylesheet each view was last given, to tell a change of it.
 static std::unordered_map<LVDocView*, lString8> gStylesheets;
 
-// What each view was given: the stylesheet without the owner's layer, its size and the font-file revision.
-struct Stylesheet {
-    lString8 base;
-    lString8 owner;
-    int fontSize = 0;
+// Keep the request separate from the applied em: reflow must never scale an already scaled size.
+struct ReadingSize {
+    lString8 face;
+    int requested = 0;
+    int weight = 0;
+    int applied = 0;
     unsigned fontRevision = 0;
-};
-static std::unordered_map<LVDocView*, Stylesheet> gStyles;
 
-// Sets [view] at [size] and composes its stylesheet; true when the size changed. A new stylesheet has every
-// node of the book styled again: not set for a stylesheet that is the same.
-static bool applyStylesheet(LVDocView* view, Stylesheet& styles, int size) {
-    const bool changed = size != styles.fontSize;
-    // The same size is not set again: a property set is a request to lay the book out on the next render.
-    if (changed) view->setFontSize(size);
-    styles.fontSize = size;
-    const lString8 css = perigee::composeStylesheet(styles.base, lString8(), styles.owner);
-    lString8& applied = gStylesheets[view];
-    if (css != applied) {
-        view->setStyleSheet(css, false);
-        applied = css;
+    bool apply(LVDocView* view, const perigee::DrawnFace& drawn) {
+        const int em = perigee::readingEm(drawn.face.empty() ? perigee::DrawnFace{face} : drawn, requested, weight);
+        if (em == applied) return false;
+        view->setFontSize(em);
+        applied = em;
+        return true;
     }
-    return changed;
-}
+};
+static std::unordered_map<LVDocView*, ReadingSize> gReadingSizes;
 
 // The ligatures switch, per view: load picks the kerning mode by the book's language and needs it then.
 static std::unordered_map<LVDocView*, bool> gLigatures;
@@ -545,7 +538,8 @@ Java_org_evsyukov_perigee_engine_NativeEngine_applySettings(
     ldomXPointer position = loaded ? view->getBookmark() : ldomXPointer();
 
     CRPropRef props = LVCreatePropsContainer();
-    props->setString(PROP_FONT_FACE, toStd(env, fontFace).c_str());
+    const lString8 face(toStd(env, fontFace).c_str());
+    props->setString(PROP_FONT_FACE, face.c_str());
     props->setInt(PROP_FONT_BASE_WEIGHT, fontWeight);
     props->setInt(PROP_INTERLINE_SPACE, lineSpacingPercent);
     props->setInt(PROP_FOOTNOTES, footnotes ? 1 : 0);
@@ -583,11 +577,20 @@ Java_org_evsyukov_perigee_engine_NativeEngine_applySettings(
     lString8 base;
     LVLoadStylesheetFile(Utf8ToUnicode(toStd(env, cssFile).c_str()), base);
     base << "\r\n" << lString8(toStd(env, extraCss).c_str());
-    Stylesheet& styles = gStyles[view];
-    const bool fontsChanged = styles.fontRevision != fontFilesRevision;
-    styles = Stylesheet{base, lString8(toStd(env, ownerCss).c_str()), styles.fontSize, fontFilesRevision};
-    applyStylesheet(view, styles, fontSize);
-    // A new page size comes with the settings, as on a rotation: the book is laid out once, at that size.
+    auto& size = gReadingSizes[view];
+    const bool fontsChanged = size.fontRevision != fontFilesRevision;
+    // The previous layout may use the book's own face. Keep it until new styles resolve the override.
+    auto drawn = loaded && !fontsChanged ? perigee::drawnFace(view->getDocument()) : perigee::DrawnFace{};
+    if (drawn.face == size.face) drawn = {};
+    size = ReadingSize{face, fontSize, fontWeight, size.applied, fontFilesRevision};
+    size.apply(view, drawn);
+    const lString8 css = perigee::composeStylesheet(base, lString8(), lString8(toStd(env, ownerCss).c_str()));
+    auto& applied = gStylesheets[view];
+    if (css != applied) {
+        view->setStyleSheet(css, false);
+        applied = css;
+    }
+    // Apply a rotation's page dimensions before laying out the book.
     if (width > 0 && height > 0) view->Resize(width, height);
 
     if (loaded) {
@@ -596,6 +599,7 @@ Java_org_evsyukov_perigee_engine_NativeEngine_applySettings(
             view->requestRender();
         }
         view->Render();
+        if (size.apply(view, perigee::drawnFace(view->getDocument()))) view->Render();
         if (!position.isNull()) view->goToBookmark(position);
         traceStage(env, Stage::ApplyLaidOut);
     }
@@ -619,7 +623,12 @@ Java_org_evsyukov_perigee_engine_NativeEngine_load(JNIEnv* env, jobject, jlong h
     if (!language.empty()) props->setString(PROP_TEXTLANG_MAIN_LANG, hyphenationLanguage(UnicodeToUtf8(language).c_str()).c_str());
     props->setInt(PROP_FONT_KERNING, kerningFor(UnicodeToUtf8(language).c_str(), gLigatures[view]));
     view->propsApply(props);
+    auto size = gReadingSizes.find(view);
+    if (size != gReadingSizes.end()) size->second.apply(view, perigee::drawnFace(view->getDocument()));
     view->Render();
+    // A cached layout can still carry styles from a different choice of font.
+    if (size != gReadingSizes.end() && size->second.apply(view, perigee::drawnFace(view->getDocument())))
+        view->Render();
     return JNI_TRUE;
 }
 
@@ -657,7 +666,7 @@ Java_org_evsyukov_perigee_engine_NativeEngine_close(JNIEnv*, jobject, jlong hand
     LVDocView* view = viewOf(handle);
     if (view->getDocument()) view->close();
     gStylesheets.erase(view);
-    gStyles.erase(view);
+    gReadingSizes.erase(view);
     gPalettes.erase(view);
     gLigatures.erase(view);
     delete view;

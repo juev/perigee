@@ -41,7 +41,7 @@ enum class HintingMode(val engine: Int) {
  */
 data class EngineSettings(
     val fontFace: String = DEFAULT_FONT_FACE,
-    /** The nominal em of the selected face; its own x-height, widths and line metrics are kept. */
+    /** Reading size in pixels. The engine targets an x-height of 52.8% of this value. */
     val fontSize: Int = 28,
     /** Zero uses the face's own normal weight and preserves the book's numeric weights. */
     val fontWeight: Int = 0,

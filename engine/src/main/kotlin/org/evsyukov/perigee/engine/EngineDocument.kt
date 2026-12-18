@@ -92,7 +92,7 @@ class EngineDocument private constructor(
      */
     fun charsPerLine(): Int? = NativeEngine.charsPerLine(checked()).takeIf { it > 0 }
 
-    /** Applies [settings], keeping the reading position; with a [width] and [height] the book is laid out at that page size, once. */
+    /** Applies [settings] and optional page dimensions, keeping the reading position across reflow. */
     fun apply(settings: EngineSettings, width: Int = 0, height: Int = 0) {
         EngineTrace.sink?.event(
             "doc.apply", "doc=$traceId aa=${settings.antialiasing} hint=${settings.hinting.engine} w=$width h=$height " +
