@@ -18,7 +18,7 @@ class GlyphSettingsTest {
     fun whileTheChoiceIsHiddenTheEngineDrawsWithItsDefaultsWhateverIsStored() {
         assertFalse("hidden in this version", ReaderViewModel.GLYPH_DRAWING_CHOSEN)
         assertFalse("hidden outside the diagnostic build", ReaderViewModel.glyphDrawingChosen)
-        val stored = ReaderPrefs(antialiasing = false, hinting = Hinting.Off, ligatures = true, fractionalPositioning = 3)
+        val stored = ReaderPrefs(antialiasing = false, hinting = Hinting.Off, ligatures = true, fractionalPositioning = 0)
         val drawn = ReaderViewModel.laidOut(stored, Viewport(1080, 2400, 2f, 320, 0)).third
         val engine = EngineSettings()
         assertEquals(engine.antialiasing, drawn.antialiasing)
@@ -31,12 +31,12 @@ class GlyphSettingsTest {
     }
 
     @Test
-    fun aReaderWhoChangesNothingGetsTheGlyphsTheAppAlwaysDrew() {
+    fun fractionalPlacementIsOnByDefaultWithoutEnablingLigatures() {
         val settings = settings(ReaderPrefs())
         assertTrue("smoothing on, antialiasing mode 2", settings.antialiasing)
         assertEquals("hinting by the autohinter, mode 2", 2, settings.hinting.engine)
         assertFalse("no ligatures: light shaping unless the script needs full", settings.ligatures)
-        assertEquals("glyphs on whole pixels", 0, settings.fractionalPositioning)
+        assertEquals("finest placement for this size", 3, settings.fractionalPositioning)
         assertEquals("code at the engine's own size", 100, settings.monospaceSizePercent)
         // The engine's own defaults, which a document opened without the reader's settings gets, are the same.
         val engine = EngineSettings()

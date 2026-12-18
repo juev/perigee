@@ -151,7 +151,6 @@
     <string name="setting_ligatures">संयुक्ताक्षर</string>
     <string name="hint_ligatures">किताब का लेआउट फिर बनेगा। लंबी किताब में इसमें काफ़ी अधिक समय लगेगा।</string>
     <string name="setting_fractional">सबपिक्सेल पर अक्षर रखें</string>
-    <string name="hint_fractional">संयुक्ताक्षर चालू होने पर ही अक्षर पिक्सेल के बीच रखे जाते हैं; वरना इस सेटिंग का कोई असर नहीं होता।</string>
     <string name="setting_line_spacing">पंक्तियों के बीच की दूरी</string>
     <string name="setting_alignment">पाठ का संरेखण</string>
     <string name="align_justify">दोनों किनारों पर</string>

@@ -41,7 +41,7 @@ class GlyphDrawingTest {
             "hinting off" to settings.copy(hinting = HintingMode.Off),
             "the font's own hinting" to settings.copy(hinting = HintingMode.Native),
             "ligatures" to settings.copy(ligatures = true),
-            "sub-pixel placement" to settings.copy(fractionalPositioning = 3),
+            "whole pixels" to settings.copy(fractionalPositioning = 0),
             "code size" to settings.copy(monospaceSizePercent = 140),
         )
         for ((name, changed) in changes) {
@@ -79,6 +79,67 @@ class GlyphDrawingTest {
             }
         }
     }
+
+    @Test
+    fun lightPlacementUsesTheSameFractionalAdvancesAsFullOnPlainRussianText() {
+        val book = File(dir, "placement.html").apply {
+            writeText("""<html lang="ru"><head><meta charset="utf-8"></head><body>
+                <p>Тихий дождь</p><p>Ёж у реки</p></body></html>""")
+        }
+        val light = settings.copy(fontFace = "Literata", fontSize = 63, textAlign = TextAlign.Left)
+        fun page(s: EngineSettings) = open(book, s).use { doc ->
+            assertEquals(s.ligatures, doc.fullShaping)
+            bitmap(doc)
+        }
+        val whole = page(light.copy(fractionalPositioning = 0))
+        val fine = page(light)
+        assertFalse(fine.sameAs(whole))
+        assertTrue(fine.sameAs(page(light.copy(ligatures = true))))
+        // At 63 px strength 1 rounds to whole pixels, while 2 and 3 use two and four phases.
+        open(book, light.copy(fractionalPositioning = 1)).use { doc ->
+            assertTrue(whole.sameAs(bitmap(doc)))
+            doc.apply(light)
+            assertTrue(fine.sameAs(bitmap(doc)))
+            doc.apply(light.copy(fractionalPositioning = 2))
+            assertFalse(fine.sameAs(bitmap(doc)))
+            doc.apply(light.copy(fractionalPositioning = 0))
+            assertTrue(whole.sameAs(bitmap(doc)))
+            doc.apply(settings)
+        }
+    }
+
+    @Test
+    fun cachedFractionalLayoutsFollowTheStrengthAtTheSavedPlace() {
+        val file = TestBooks.notesFb2(dir, stamp = System.nanoTime().toString())
+        val cache = File(context.cacheDir, "crengine")
+        fun entries() = cache.list().orEmpty().filter { it.startsWith("${file.name}.") && it.endsWith(".cr3") }.toSet()
+        val before = entries()
+        val light = settings.copy(fontFace = "PT Serif", fontSize = 63)
+        val place = TestBooks.uncachedCopy(context, file) { copy ->
+            open(copy, light).use { checkNotNull(it.xpointerOfPage(it.pageCount / 2)) }
+        }
+        fun shown(doc: EngineDocument): Triple<Int, Int, Bitmap> {
+            assertTrue(doc.goToXPointer(place))
+            return Triple(doc.currentPage, doc.pageCount, bitmap(doc))
+        }
+        for (strength in listOf(1, 3, 1, 0, 3)) {
+            val s = light.copy(fractionalPositioning = strength)
+            val expected = TestBooks.uncachedCopy(context, file) { copy -> open(copy, s).use(::shown) }
+            val actual = EngineDocument.open(context, file, WIDTH, HEIGHT, s).use { doc ->
+                shown(doc).also { doc.saveCache() }
+            }
+            assertEquals(expected.first, actual.first)
+            assertEquals(expected.second, actual.second)
+            assertTrue("strength $strength", expected.third.sameAs(actual.third))
+            assertTrue((entries() - before).isNotEmpty())
+        }
+    }
+
+    private fun open(book: File, s: EngineSettings) =
+        EngineDocument.open(context, book, WIDTH, HEIGHT, s, cacheable = false)
+
+    private fun bitmap(doc: EngineDocument) =
+        Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888).also { doc.renderPage(it) }
 
     /** The book open at the page that starts its third chapter, with the defaults put back afterwards. */
     private fun withBook(block: (EngineDocument) -> Unit) = open(settings).use { doc ->

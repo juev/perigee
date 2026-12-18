@@ -151,7 +151,6 @@
     <string name="setting_ligatures">Ligaduras</string>
     <string name="hint_ligatures">Se vuelve a componer el libro. Si es largo, el proceso tarda bastante más.</string>
     <string name="setting_fractional">Posicionamiento de subpíxeles</string>
-    <string name="hint_fractional">Las letras se colocan entre píxeles solo si las ligaduras están activadas; de lo contrario, este ajuste no tiene efecto.</string>
     <string name="setting_line_spacing">Interlineado</string>
     <string name="setting_alignment">Alinear el texto</string>
     <string name="align_justify">Justificado</string>

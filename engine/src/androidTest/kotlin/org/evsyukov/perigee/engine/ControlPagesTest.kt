@@ -69,6 +69,11 @@ class ControlPagesTest {
     fun twoPages() = check("english-two-pages", TestBooks.epub(dir), settings.copy(twoPages = true), HEIGHT, WIDTH)
 
     private fun check(name: String, book: File, settings: EngineSettings, width: Int = WIDTH, height: Int = HEIGHT) {
+        compare(name, book, settings.copy(fractionalPositioning = 0), width, height)
+        compare("fractional-$name", book, settings, width, height)
+    }
+
+    private fun compare(name: String, book: File, settings: EngineSettings, width: Int, height: Int) {
         val page = EngineDocument.open(context, book, width, height, settings, DENSITY).use { doc ->
             Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also(doc::renderPage)
         }

@@ -63,8 +63,8 @@ data class EngineSettings(
     val hinting: HintingMode = HintingMode.Auto,
     /** Full shaping, kerning mode 3, for every book; off gives it only to the scripts that need it, as the app has always done. */
     val ligatures: Boolean = false,
-    /** Glyphs placed on 1/2, 1/4 or 1/8 of a pixel by strength 1..3, read by the engine in full shaping only; 0, whole pixels, is what the app has always done. */
-    val fractionalPositioning: Int = 0,
+    /** Zero keeps whole pixels. Higher strengths allow finer steps depending on the em in pixels. */
+    val fractionalPositioning: Int = 3,
     /** Size of code and preformatted text in percent of the size the engine gives it; 100 is what the app has always done. */
     val monospaceSizePercent: Int = 100,
     /** Footnotes at the bottom of the page that refers to them. */

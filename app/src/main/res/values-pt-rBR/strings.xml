@@ -151,7 +151,6 @@
     <string name="setting_ligatures">Ligaturas</string>
     <string name="hint_ligatures">O livro é diagramado novamente. Se for longo, o processo leva bem mais tempo.</string>
     <string name="setting_fractional">Posicionamento de subpixels</string>
-    <string name="hint_fractional">As letras só são posicionadas entre pixels com as ligaturas ativadas. Sem elas, esta opção não tem efeito.</string>
     <string name="setting_line_spacing">Espaçamento entre linhas</string>
     <string name="setting_alignment">Alinhar texto</string>
     <string name="align_justify">Justificado</string>
