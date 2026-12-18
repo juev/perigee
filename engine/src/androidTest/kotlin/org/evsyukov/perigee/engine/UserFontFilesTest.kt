@@ -1,5 +1,6 @@
 package org.evsyukov.perigee.engine
 
+import android.graphics.Bitmap
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
@@ -55,6 +56,43 @@ class UserFontFilesTest {
             } finally {
                 reader.close()
             }
+        } finally {
+            Engine.useUserFontFiles(context, emptyList())
+            book.delete()
+            font.delete()
+        }
+    }
+
+    @Test
+    fun variableFontAdvancesMatchForReaderAndCssWeights() = runBlocking {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        val font = File.createTempFile("comfortaa", ".ttf", context.cacheDir)
+        val book = File.createTempFile("advances", ".fb2", context.cacheDir)
+        try {
+            instrumentation.context.assets.open("font-transfer/Comfortaa-Variable.ttf").use { input ->
+                font.outputStream().use { input.copyTo(it) }
+            }
+            book.writeText(
+                """<FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0">
+<description><title-info><book-title>Weight</book-title><lang>en</lang></title-info></description>
+<body><section><p>Normal letters and more letters.</p></section></body></FictionBook>""",
+            )
+            val auto = EngineSettings(fontFace = "Comfortaa", fontSize = 44)
+            // Reinstall between opens so the CSS path cannot reuse the reader's cached advances.
+            suspend fun page(settings: EngineSettings): Bitmap {
+                assertTrue("Comfortaa" in Engine.useUserFontFiles(context, listOf(font)))
+                val reader = BookReader.open(context, book, 800, 800, settings, densityDpi = 320)
+                try {
+                    return reader.current().bitmap
+                } finally {
+                    reader.close()
+                }
+            }
+            val manual = page(auto.copy(fontWeight = 300))
+            Engine.useUserFontFiles(context, emptyList())
+            val css = page(auto.copy(userCss = "p { font-weight: 300; }"))
+            assertTrue("the first word has the same spacing", manual.sameAs(css))
         } finally {
             Engine.useUserFontFiles(context, emptyList())
             book.delete()
