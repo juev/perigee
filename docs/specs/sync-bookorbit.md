@@ -286,7 +286,7 @@ Sending is safe to repeat: the last place wins by its own time, status and ratin
 - Signed out: the address, user name and password, and signing in with SSO. After a session that ended, the address and user name are filled in.
 - Signed in: the tabs Home, Catalogue and Collections, see "The server's books", Home first. Search is in the bar: of the catalogue, or within the collection that is open, which a line under the search field says. "Sign out" is in the menu, with who is signed in and where.
 - Back goes from a book's page to the page before it, then out of the search, takes the phrase off a collection or the catalogue, closes a collection, returns to Home, and leaves for the library. The arrow of the bar does the same, without the step to Home: it is the way to the library.
-- On a tablet the tabs and the lists keep to a width lines can be followed across, in the middle. The tabs, shelves and buttons have names a screen reader reads; the shelves' and the page's sections are headings.
+- The tab bar hides scrolling books across the full screen width, including behind the arrows and their empty spaces. On a tablet the tabs and the lists keep to a width lines can be followed across, in the middle. The tabs, shelves and buttons have names a screen reader reads; the shelves' and the page's sections are headings.
 - In the library a book says where it stands with the server — on it, on it and not synced yet, a similar one on it, not on it — and one that is not there can be sent from its menu, see below.
 
 ## Sending books to the server
