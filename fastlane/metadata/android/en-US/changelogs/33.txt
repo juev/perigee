@@ -1,0 +1,1 @@
+• Sepia now uses darker text for 22 fonts, including OpenDyslexic. The background stays the same.
