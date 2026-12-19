@@ -1,0 +1,1 @@
+• EPUB pages leave less blank space at the bottom in landscape.

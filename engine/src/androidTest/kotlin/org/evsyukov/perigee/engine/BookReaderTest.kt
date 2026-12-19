@@ -262,6 +262,28 @@ class BookReaderTest {
     }
 
     @Test
+    fun landscapeParagraphBreaksFollowRotation() = runBlocking(Dispatchers.Default) {
+        val book = TestBooks.epub(dir, keepParagraphs = true)
+        val settings = EngineSettings(fontSize = 36, paragraphSpacingPercent = 20, marginBottom = 32)
+        suspend fun tops(reader: BookReader) = reader.read { doc -> (0..9).map { doc.xpointerOfPage(it) } }
+        for (spread in listOf(false, true)) {
+            val landscape = settings.copy(twoPages = spread)
+            val plain = open(landscape, width = HEIGHT, height = WIDTH)
+            val expected = try { tops(plain) } finally { plain.close() }
+            val reader = BookReader.open(context, book, WIDTH, HEIGHT, settings, null, DENSITY)
+            try {
+                val portrait = tops(reader)
+                if (spread) reader.apply(landscape, HEIGHT, WIDTH) else reader.resize(HEIGHT, WIDTH)
+                assertEquals(expected, tops(reader))
+                if (spread) reader.apply(settings, WIDTH, HEIGHT) else reader.resize(WIDTH, HEIGHT)
+                assertEquals(portrait, tops(reader))
+            } finally {
+                reader.close()
+            }
+        }
+    }
+
+    @Test
     fun resizingLaysTheBookOutForTheNewPage() = reading { reader ->
         val portrait = reader.current()
         val landscape = reader.resize(HEIGHT, WIDTH)

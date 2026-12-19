@@ -35,8 +35,13 @@ internal object TestBooks {
      * footnote kept at the end of the first chapter; [longNote] gives the note
      * a second paragraph.
      */
-    fun epub(dir: File, longNote: Boolean = false): File {
-        val file = File(dir, if (longNote) "test-long-note.epub" else "test.epub")
+    fun epub(dir: File, longNote: Boolean = false, keepParagraphs: Boolean = false): File {
+        val file = File(dir, when {
+            keepParagraphs -> "test-keep.epub"
+            longNote -> "test-long-note.epub"
+            else -> "test.epub"
+        })
+        val style = if (keepParagraphs) "<style>p { page-break-inside: avoid; }</style>" else ""
         ZipOutputStream(file.outputStream()).use { zip ->
             // The EPUB container requires an uncompressed mimetype entry first.
             val mimetype = "application/epub+zip".toByteArray()
@@ -115,7 +120,7 @@ $navPoints
                 entry(
                     "c$c.xhtml",
                     """<?xml version="1.0" encoding="UTF-8"?>
-<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><title>Chapter $c</title></head>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><title>Chapter $c</title>$style</head>
 <body><h1>Chapter $c</h1>
 $lead
 $body

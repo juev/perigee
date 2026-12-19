@@ -78,7 +78,7 @@ def chapter(title, body):
 """
 
 
-def write(path, uid, chapters):
+def write(path, uid, chapters, css=BOOK_CSS):
     items = "".join(f'<item id="c{i}" href="c{i}.xhtml" media-type="application/xhtml+xml"/>' for i in range(len(chapters)))
     spine = "".join(f'<itemref idref="c{i}"/>' for i in range(len(chapters)))
     toc = "".join(f'<li><a href="c{i}.xhtml">Chapter {i + 1}</a></li>' for i in range(len(chapters)))
@@ -99,7 +99,7 @@ def write(path, uid, chapters):
         z.writestr("META-INF/container.xml", CONTAINER)
         z.writestr("OEBPS/content.opf", opf)
         z.writestr("OEBPS/nav.xhtml", nav)
-        z.writestr("OEBPS/book.css", BOOK_CSS)
+        z.writestr("OEBPS/book.css", css)
         for i, body in enumerate(chapters):
             z.writestr(f"OEBPS/c{i}.xhtml", chapter(f"Chapter {i + 1}", body), compress_type=zipfile.ZIP_STORED)
 
@@ -135,4 +135,5 @@ def main():
     print(f"{os.path.getsize(os.path.join(out, 'large.epub'))} bytes in large.epub")
 
 
-main()
+if __name__ == "__main__":
+    main()
