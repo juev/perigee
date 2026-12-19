@@ -1,0 +1,1 @@
+• Ao rolar o catálogo do bookOrbit, as capas não aparecem mais nas laterais da barra de abas.

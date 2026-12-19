@@ -1,0 +1,1 @@
+• Saat menggulir katalog bookOrbit, sampul buku tidak lagi terlihat di balik tepi bilah tab.
