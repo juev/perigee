@@ -14,6 +14,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
@@ -56,9 +57,11 @@ import org.evsyukov.perigee.sync.Answer
 import org.evsyukov.perigee.sync.BookOrbit
 import org.evsyukov.perigee.sync.FakeOrbit
 import org.evsyukov.perigee.sync.Related
+import org.evsyukov.perigee.sync.ShelfKind
 import org.evsyukov.perigee.ui.READABLE_WIDTH
 import org.json.JSONArray
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -649,6 +652,31 @@ class ServerScreenTest {
         part(Section.Collections)
         waitForText(string(R.string.server_collections_empty))
         rule.onNodeWithText("My Shelf").assertDoesNotExist()
+    }
+
+    @Test
+    fun bothTabArrowSlotsCoverTheContentBehindThem() {
+        serverHas(*(1L..6L).map { book(it, "Book $it", it * 10) }.toTypedArray())
+        for (kind in ShelfKind.DEFAULT) server.shelves[kind.type] = (1L..6L).toList()
+        show(fontScale = 2f)
+        signIn()
+        val first = hasText("Book 1") and onShelfOf(ShelfKind.DEFAULT.first().type)
+        waitForShown("the first tile", first)
+        rule.onNodeWithContentDescription(string(R.string.server_tabs_next)).assertIsDisplayed()
+        val tabs = rule.onNodeWithTag("server-sections")
+        fun pixels(): IntArray {
+            val image = tabs.captureToImage()
+            return IntArray(image.width * image.height).also { image.readPixels(it) }
+        }
+
+        // Move the contrasting cover placeholders behind the entire strip, including both arrow slots.
+        val before = pixels()
+        val top = tabs.fetchSemanticsNode().boundsInRoot.top
+        fun tileTop() = rule.onNode(first).fetchSemanticsNode().boundsInRoot.top
+        val distance = tileTop() - top
+        rule.onNodeWithTag("server-home").performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, distance) }
+        assertTrue(tileTop() <= top + 1f)
+        assertArrayEquals(before, pixels())
     }
 
     @Test

@@ -173,7 +173,7 @@ fun ServerScreen(onOpen: (File) -> Unit, onClose: () -> Unit, model: ServerViewM
     Scaffold(
         snackbarHost = { SnackbarHost(snacker) { data -> Snackbar(data, Modifier.testTag("server-sync-failed")) } },
         topBar = {
-            Column {
+            Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
                 if (searching) {
                     SearchBar(
                         hint = stringResource(if (inCollection) R.string.server_collection_search_hint else R.string.server_search_hint),
