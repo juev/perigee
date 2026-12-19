@@ -1,0 +1,817 @@
+package org.evsyukov.perigee.reader
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.view.WindowManager
+import android.webkit.WebView
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import java.io.File
+import java.io.IOException
+import java.io.RandomAccessFile
+import java.security.MessageDigest
+import java.util.Locale
+import kotlin.coroutines.resume
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import org.evsyukov.perigee.R
+import org.evsyukov.perigee.data.Alignment as TextAlignment
+import org.evsyukov.perigee.data.Book
+import org.evsyukov.perigee.data.Library
+import org.evsyukov.perigee.data.ReaderPreferences
+import org.evsyukov.perigee.data.ReaderPrefs
+import org.evsyukov.perigee.data.SchemeMode
+import org.evsyukov.perigee.engine.Page
+import org.evsyukov.perigee.engine.TocEntry
+import org.json.JSONObject
+import org.json.JSONTokener
+
+/** The trial reader takes EPUB only; every other format keeps the crengine reader. */
+internal fun isTrialEpub(file: File): Boolean =
+    file.name.lowercase(Locale.ROOT).endsWith(".epub")
+
+/** What the WebView trial reader reported for its current view. */
+internal data class TrialTocEntry(val label: String, val href: String)
+
+internal data class TrialPageState(
+    val ready: Boolean = false,
+    val error: String? = null,
+    val cfi: String? = null,
+    val title: String? = null,
+    val toc: List<TrialTocEntry> = emptyList(),
+    val fraction: Float = 0f,
+    val menu: Int = 0,
+)
+
+/** Existing font choices and the files served to the trial page at `/fonts/<key>`. */
+internal data class TrialFonts(
+    val choices: FontChoices,
+    val files: Map<String, File>,
+    val paths: Map<String, String>,
+)
+
+private enum class TrialPanel {
+    None, Menu, Settings, Fonts, Contents, BookStyles, Styles, ScreenControls, AppearanceProfiles,
+}
+
+private class TrialWebSession {
+    val fontFiles = java.util.concurrent.ConcurrentHashMap<String, File>()
+    var webView: WebView? = null
+    var opened = false
+    var lastSettings: String? = null
+    var lastMenu = 0
+    var savedCfi: String? = null
+    var savedFraction = -1f
+}
+
+/**
+ * Stage 1 integrated reading screen: the existing Compose controls, preferences, fonts and
+ * position store, with a WebView supplied by the foliate-js trial.
+ */
+@Composable
+internal fun TrialReaderScreen(
+    file: File,
+    onClose: () -> Unit,
+    webViewFactory: (Context, File, Map<String, File>) -> WebView = ::trialWebView,
+    fontLoader: suspend (Context) -> TrialFonts = { prepareTrialFonts(it) },
+) {
+    val context = LocalContext.current
+    val appContext = context.applicationContext
+    val preferences = remember { ReaderPreferences.get(appContext) }
+    var storedPrefs by remember { mutableStateOf<ReaderPrefs?>(null) }
+    LaunchedEffect(preferences) { preferences.prefs.collect { storedPrefs = it } }
+    val prefs = storedPrefs ?: ReaderPrefs()
+    val previousUserCss by preferences.previousUserCss.collectAsStateWithLifecycle(initialValue = emptyList())
+    val library = remember { Library.get(appContext) }
+    val readerFonts = remember { ReaderFonts(appContext) }
+    val scope = rememberCoroutineScope()
+
+    var panel by rememberSaveable { mutableStateOf(TrialPanel.None) }
+    var fontSetup by remember { mutableStateOf<TrialFonts?>(null) }
+    var picker by remember { mutableStateOf(FontPickerState()) }
+    var book by remember { mutableStateOf<Book?>(null) }
+    var loadFailed by remember { mutableStateOf(false) }
+    var pageState by remember { mutableStateOf(TrialPageState()) }
+    val session = remember(file) { TrialWebSession() }
+    var sessionReady by remember(file) { mutableStateOf(false) }
+    val settingsScroll = rememberScrollState()
+
+    DisposableEffect(session) {
+        onDispose {
+            session.webView?.destroy()
+            session.webView = null
+        }
+    }
+
+    val onChange: ((ReaderPrefs) -> ReaderPrefs) -> Unit = { change ->
+        scope.launch { preferences.update(change) }
+    }
+
+    fun changeFonts(error: Int, action: suspend () -> FontChoices) {
+        if (picker.working) return
+        val before = picker
+        picker = picker.copy(working = true, error = null)
+        scope.launch {
+            try {
+                action()
+                val loaded = prepareTrialFonts(appContext, readerFonts)
+                session.fontFiles.putAll(loaded.files)
+                fontSetup = loaded
+                picker = FontPickerState(choices = loaded.choices)
+            } catch (_: IOException) {
+                picker = before.copy(working = false, error = error)
+            } catch (_: SecurityException) {
+                picker = before.copy(working = false, error = error)
+            } finally {
+                if (picker.working) picker = picker.copy(working = false)
+            }
+        }
+    }
+
+    LaunchedEffect(file) {
+        try {
+            val loaded = withContext(Dispatchers.IO) { fontLoader(appContext) }
+            session.fontFiles.putAll(loaded.files)
+            fontSetup = loaded
+            picker = FontPickerState(choices = loaded.choices)
+        } catch (_: IOException) {
+            val empty = TrialFonts(FontChoices(emptyList(), emptySet(), null, true), emptyMap(), emptyMap())
+            fontSetup = empty
+            picker = FontPickerState(choices = empty.choices, error = R.string.font_download_failed)
+        } catch (_: SecurityException) {
+            val empty = TrialFonts(FontChoices(emptyList(), emptySet(), null, true), emptyMap(), emptyMap())
+            fontSetup = empty
+            picker = FontPickerState(choices = empty.choices, error = R.string.font_download_failed)
+        }
+    }
+
+    LaunchedEffect(file) {
+        try {
+            book = withContext(Dispatchers.IO) {
+                TrialArchive.validate(file)
+                // Trial imports keep their own SHA-256 identity; find that row by path instead of
+                // letting Library.open create a second row under its partial-MD5 fingerprint.
+                library.books().first().firstOrNull { it.path == file.path || it.path == file.absolutePath }
+                    ?.also { library.reopen(it) } ?: library.open(file, "", "")
+            }
+        } catch (_: IOException) {
+            loadFailed = true
+        }
+    }
+
+    val available = fontSetup?.choices?.available.orEmpty()
+    val face = availableFont(prefs.fontFace, available)
+    val colors = ReaderViewModel.colorsOf(prefs.colorScheme, face)
+    val paper = Color(0xFF000000 or colors.background.toLong())
+    val ink = Color(0xFF000000 or colors.text.toLong())
+    val minute by minuteOfDay()
+    val (windowBrightness, _) = Dimming.split(prefs.brightness, prefs.dimBelowFlicker, MIN_BRIGHTNESS)
+    TrialScreenBrightness(windowBrightness)
+
+    val settingsJson = remember(prefs, fontSetup) {
+        val fontPath = fontSetup?.paths?.get(face).orEmpty()
+        trialSettingsJson(prefs, fontPath, face)
+    }
+    val currentSettings by rememberUpdatedState(settingsJson)
+
+    LaunchedEffect(settingsJson, sessionReady) {
+        if (!sessionReady) return@LaunchedEffect
+        val view = session.webView ?: return@LaunchedEffect
+        if (session.lastSettings == settingsJson) return@LaunchedEffect
+        runCatching { view.evaluateJavascript("window.trial.configure($settingsJson);", null) }
+        session.lastSettings = settingsJson
+    }
+
+    val lightSwitch = remember(scope) {
+        LightSensorSwitch(scope) { dark ->
+            scope.launch {
+                preferences.update { p ->
+                    if (p.schemeMode != SchemeMode.Light) p else {
+                        val scheme = if (dark) p.nightScheme else p.dayScheme
+                        if (p.colorScheme == scheme) p else p.copy(colorScheme = scheme)
+                    }
+                }
+            }
+        }
+    }
+    LightSensor(prefs.schemeMode == SchemeMode.Light, lightSwitch::onLux)
+    LaunchedEffect(prefs.schemeMode) {
+        if (prefs.schemeMode == SchemeMode.Light) lightSwitch.resume() else lightSwitch.pause()
+    }
+    LaunchedEffect(minute, prefs.schemeMode, prefs.dayScheme, prefs.nightScheme, prefs.nightFromMinute, prefs.nightToMinute) {
+        if (prefs.schemeMode != SchemeMode.Schedule) return@LaunchedEffect
+        val dark = Warmth.isOn(prefs.nightFromMinute, prefs.nightToMinute, minute)
+        val scheme = if (dark) prefs.nightScheme else prefs.dayScheme
+        if (prefs.colorScheme != scheme) {
+            preferences.update { p ->
+                if (p.schemeMode == SchemeMode.Schedule && p.colorScheme != scheme) p.copy(colorScheme = scheme) else p
+            }
+        }
+    }
+
+    val activity = remember { MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST) }
+    LaunchedEffect(pageState.cfi) { activity.tryEmit(Unit) }
+    ScreenOn(prefs.screenOnMinutes, activity)
+    val hasLightSensor = remember { LightSensorSwitch.available(appContext) }
+
+    fun evaluate(script: String) {
+        val view = session.webView ?: return
+        runCatching { view.evaluateJavascript(script, null) }
+    }
+
+    suspend fun flushPosition() {
+        val view = session.webView ?: return
+        val id = book?.id ?: return
+        val state = parseTrialState(evaluateSuspend(view, TRIAL_STATE_SCRIPT)) ?: return
+        if (state.ready && !state.cfi.isNullOrBlank() && state.cfi != session.savedCfi) {
+            library.savePosition(id, state.cfi, state.fraction)
+        }
+    }
+
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) {
+        scope.launch { flushPosition() }
+    }
+
+    fun close() {
+        scope.launch {
+            flushPosition()
+            onClose()
+        }
+    }
+
+    LaunchedEffect(file, book?.id, fontSetup != null, storedPrefs != null) {
+        val openedBook = book ?: return@LaunchedEffect
+        if (fontSetup == null || storedPrefs == null) return@LaunchedEffect
+        val started = android.os.SystemClock.elapsedRealtime()
+        while (isActive) {
+            if (!pageState.ready && android.os.SystemClock.elapsedRealtime() - started > 30_000) {
+                loadFailed = true
+                break
+            }
+            val view = session.webView
+            if (view == null) {
+                delay(POLL_MILLIS)
+                continue
+            }
+            val exists = evaluateSuspend(view, TRIAL_EXISTS_SCRIPT)?.trim() == "true"
+            if (!exists) {
+                delay(POLL_MILLIS)
+                continue
+            }
+            if (!session.opened) {
+                val cfi = openedBook.xpointer
+                val script = "window.trial.open($currentSettings, ${cfi?.let(JSONObject::quote) ?: "null"});"
+                runCatching { view.evaluateJavascript(script, null) }
+                session.opened = true
+                session.lastSettings = currentSettings
+                sessionReady = true
+            } else {
+                val state = parseTrialState(evaluateSuspend(view, TRIAL_STATE_SCRIPT))
+                if (state != null) {
+                    if (pageState != state) pageState = state
+                    if (state.menu != session.lastMenu) {
+                        val delta = state.menu - session.lastMenu
+                        session.lastMenu = state.menu
+                        if (delta > 0 && delta % 2 != 0) {
+                            panel = when (panel) {
+                                TrialPanel.None -> TrialPanel.Menu
+                                TrialPanel.Menu -> TrialPanel.None
+                                else -> panel
+                            }
+                        }
+                    }
+                    val cfi = state.cfi
+                    if (state.ready && !cfi.isNullOrBlank() &&
+                        (cfi != session.savedCfi || state.fraction != session.savedFraction)
+                    ) {
+                        try {
+                            withContext(Dispatchers.IO) {
+                                library.savePosition(openedBook.id, cfi, state.fraction)
+                            }
+                            session.savedCfi = cfi
+                            session.savedFraction = state.fraction
+                        } catch (_: IOException) {
+                            // The next change or page will try again.
+                        }
+                    }
+                }
+            }
+            delay(POLL_MILLIS)
+        }
+    }
+
+    val displayBook = book?.let { b ->
+        pageState.title?.takeIf { it.isNotBlank() }?.let { title -> b.copy(title = title) } ?: b
+    }
+    val syntheticPage = remember(pageState.cfi, pageState.fraction, colors) {
+        Page(
+            bitmap = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888),
+            index = 0,
+            pageCount = 1,
+            xpointer = pageState.cfi.orEmpty(),
+            progress = pageState.fraction,
+            colors = colors,
+        )
+    }
+    val tocEntries = remember(pageState.toc) {
+        pageState.toc.map { entry -> TocEntry(entry.label, entry.href, depth = 1, page = 0) }
+    }
+    val readerState = ReaderState(
+        book = displayBook,
+        failed = pageState.error != null && !pageState.ready,
+        busy = !pageState.ready,
+        page = if (pageState.ready) syntheticPage else null,
+        toc = tocEntries,
+        fontFaces = available,
+        canGoBack = false,
+    )
+
+    BackHandler {
+        when {
+            panel == TrialPanel.Styles -> panel = TrialPanel.BookStyles
+            panel == TrialPanel.BookStyles || panel == TrialPanel.ScreenControls ||
+                panel == TrialPanel.Fonts || panel == TrialPanel.AppearanceProfiles -> panel = TrialPanel.Settings
+            panel != TrialPanel.None -> panel = TrialPanel.None
+            else -> close()
+        }
+    }
+
+    TrialVolumeKeys(prefs.volumeKeysTurnPages && panel == TrialPanel.None) { forward ->
+        if (session.opened) {
+            evaluate("if (window.trial) { window.trial.${if (forward) "next" else "prev"}(); }")
+        }
+    }
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(paper)
+            .testTag("trial-reader"),
+    ) {
+        if (storedPrefs != null && fontSetup != null && book != null && !loadFailed) {
+            key(file) {
+                AndroidView(
+                    factory = { ctx ->
+                        webViewFactory(ctx, file, session.fontFiles).also { view ->
+                            session.webView = view
+                        }
+                    },
+                    modifier = Modifier.fillMaxSize().testTag("trial-webview"),
+                )
+            }
+        }
+        if (loadFailed) {
+            Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(stringResource(R.string.cannot_open), color = ink)
+                TextButton(onClick = { close() }) { Text(stringResource(R.string.close_book)) }
+            }
+        } else if (pageState.error != null && !pageState.ready) {
+            Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(pageState.error.orEmpty(), color = ink, modifier = Modifier.padding(horizontal = 24.dp))
+                TextButton(onClick = { close() }) { Text(stringResource(R.string.close_book)) }
+            }
+        } else if (!pageState.ready) {
+            CircularProgressIndicator(Modifier.align(Alignment.Center).testTag("trial-busy"), color = ink.copy(alpha = 0.5f))
+        }
+        if (panel == TrialPanel.Menu && pageState.ready) {
+            ReaderMenu(
+                state = readerState.copy(toc = emptyList()),
+                onClose = { close() },
+                onSearch = {},
+                onContents = { panel = TrialPanel.Contents },
+                onSettings = {
+                    scope.launch {
+                        settingsScroll.scrollTo(0)
+                        panel = TrialPanel.Settings
+                    }
+                },
+                onToggleBookmark = {},
+                onGoBack = {},
+                onSeek = { share -> evaluate("if (window.trial) { window.trial.seek($share); }") },
+                speech = null,
+                highlightSpokenText = prefs.highlightSpokenText,
+                onHighlightSpokenText = { enabled -> onChange { it.copy(highlightSpokenText = enabled) } },
+                onStartSpeech = {},
+                onSpeech = { _, _ -> },
+            )
+        }
+        RotationOnRequest(Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(24.dp))
+    }
+
+    when (panel) {
+        TrialPanel.Settings -> SettingsSheet(
+            prefs, face, null, settingsScroll,
+            onFonts = { panel = TrialPanel.Fonts },
+            onFontTrial = { panel = TrialPanel.None },
+            onBookStyles = { panel = TrialPanel.BookStyles },
+            onScreenControls = { panel = TrialPanel.ScreenControls },
+            onAppearanceProfiles = { panel = TrialPanel.AppearanceProfiles },
+            onReadingSetup = { panel = TrialPanel.None },
+            onReadAloud = { panel = TrialPanel.None },
+            onChange = onChange,
+        ) { panel = TrialPanel.None }
+        TrialPanel.BookStyles -> BookStylesSheet(
+            prefs,
+            onChange = onChange,
+            onStyles = { panel = TrialPanel.Styles },
+            onDismiss = { panel = TrialPanel.Settings },
+        )
+        TrialPanel.ScreenControls -> ScreenControlsSheet(
+            prefs, hasLightSensor,
+            onChange = onChange,
+            onDismiss = { panel = TrialPanel.Settings },
+        )
+        TrialPanel.Fonts -> FontsSheet(
+            picker, prefs.fontFace,
+            onChoose = { chosen ->
+                onChange { it.copy(fontFace = chosen) }
+                panel = TrialPanel.Settings
+            },
+            onFolder = { folder -> changeFonts(R.string.font_folder_failed) { readerFonts.readFolder(folder) } },
+            onDownload = { family -> changeFonts(R.string.font_download_failed) { readerFonts.download(family) } },
+            matchingFonts = { choices, locale -> readerFonts.matchingFonts(choices, locale) },
+            onDismiss = { panel = TrialPanel.Settings },
+        )
+        TrialPanel.AppearanceProfiles -> AppearanceProfilesSheet(
+            preferences,
+            available.isNotEmpty(),
+            restore = { name ->
+                val faces = available.toSet()
+                check(faces.isNotEmpty())
+                val scheme = preferences.prefs.first().colorScheme
+                val missing = if (name == null) preferences.undoAppearanceProfile(faces)
+                else preferences.applyAppearanceProfile(name, faces)
+                if (preferences.prefs.first().colorScheme != scheme) {
+                    preferences.update { it.copy(schemeMode = SchemeMode.Manual) }
+                }
+                missing
+            },
+        ) { panel = TrialPanel.Settings }
+        TrialPanel.Contents -> ContentsSheet(
+            state = readerState,
+            onGoTo = { href ->
+                panel = TrialPanel.None
+                evaluate("if (window.trial) { window.trial.go(${JSONObject.quote(href)}); }")
+            },
+            onRemoveBookmark = {},
+            onRemoveQuote = {},
+            prepareQuoteExport = { null },
+            onDismiss = { panel = TrialPanel.None },
+        )
+        TrialPanel.Styles -> StylesScreen(
+            css = prefs.userCss,
+            previous = previousUserCss.firstOrNull(),
+            onSave = { css -> onChange { it.copy(userCss = css) } },
+            onClose = { panel = TrialPanel.BookStyles },
+        )
+        TrialPanel.None, TrialPanel.Menu -> Unit
+    }
+}
+
+@Composable
+private fun TrialScreenBrightness(level: Float?) {
+    val window = LocalActivity.current?.window
+    DisposableEffect(window, level) {
+        fun set(value: Float) {
+            window?.let { it.attributes = it.attributes.apply { screenBrightness = value } }
+        }
+        set(level ?: WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE)
+        onDispose { set(WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE) }
+    }
+}
+
+@Composable
+private fun TrialVolumeKeys(enabled: Boolean, onTurn: (forward: Boolean) -> Unit) {
+    val host = LocalActivity.current as? VolumeKeyHost
+    val turn by rememberUpdatedState(onTurn)
+    DisposableEffect(host, enabled) {
+        host?.onVolumeKey = if (enabled) { down -> turn(down) } else null
+        onDispose { host?.onVolumeKey = null }
+    }
+}
+
+// ---------------------------------------------------------------- JS bridge helpers
+
+internal fun trialSettingsJson(prefs: ReaderPrefs, fontPath: String, fontFace: String = prefs.fontFace): String {
+    val colors = ReaderViewModel.colorsOf(prefs.colorScheme, fontFace)
+    return JSONObject()
+        .put("font", fontPath)
+        .put("size", prefs.fontSize)
+        .put("fg", cssColor(colors.text))
+        .put("bg", cssColor(colors.background))
+        .put("indent", if (prefs.paragraphIndent) PARAGRAPH_INDENT else 0.0)
+        .put("line", lineMultiplier(prefs.lineSpacingPercent))
+        .put("spacing", prefs.paragraphSpacingPercent / 100.0)
+        .put("margin", if (prefs.pageMargins) WIDE_MARGIN else NARROW_MARGIN)
+        .put("align", alignmentCss(prefs.alignment))
+        .put("hyphenate", prefs.hyphenation)
+        .put("spread", prefs.twoPagesInLandscape)
+        .put("css", prefs.userCss)
+        .toString()
+}
+
+private fun cssColor(value: Int): String = String.format(Locale.ROOT, "#%06X", value and 0xFFFFFF)
+
+private fun alignmentCss(alignment: TextAlignment): String = when (alignment) {
+    TextAlignment.Justify -> "justify"
+    TextAlignment.Left -> "left"
+    TextAlignment.Center -> "center"
+    TextAlignment.Right -> "right"
+}
+
+/**
+ * The trial contract takes a CSS line-height multiplier. Compact is capped at 1.3 em as in
+ * crengine; a chosen percentage is used as that multiplier because the contract exposes no
+ * natural-height measurement to scale.
+ */
+internal fun lineMultiplier(lineSpacingPercent: Int): Double =
+    if (lineSpacingPercent == ReaderPrefs.COMPACT_LINE_SPACING) 1.3 else lineSpacingPercent / 100.0
+
+internal fun parseTrialState(raw: String?): TrialPageState? {
+    if (raw.isNullOrBlank()) return null
+    val decoded = runCatching { JSONTokener(raw).nextValue() }.getOrNull() ?: return null
+    val json = when (decoded) {
+        is JSONObject -> decoded
+        is String -> runCatching { JSONObject(decoded) }.getOrNull()
+        else -> null
+    } ?: return null
+    val toc = buildList {
+        val array = json.optJSONArray("toc") ?: return@buildList
+        for (index in 0 until array.length()) {
+            val item = array.optJSONObject(index) ?: continue
+            val label = item.optString("label", "")
+            val href = item.optString("href", "")
+            if (href.isNotEmpty() || label.isNotEmpty()) add(TrialTocEntry(label, href))
+        }
+    }
+    return TrialPageState(
+        ready = json.optBoolean("ready", false),
+        error = json.optStringOrNull("error"),
+        cfi = json.optStringOrNull("cfi"),
+        title = json.optStringOrNull("title"),
+        toc = toc,
+        fraction = json.optDouble("fraction", 0.0).toFloat().takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f,
+        menu = json.optInt("menu", 0),
+    )
+}
+
+private fun JSONObject.optStringOrNull(key: String): String? =
+    if (!has(key) || isNull(key)) null else optString(key).takeIf { it.isNotEmpty() }
+
+private suspend fun evaluateSuspend(view: WebView, script: String, timeoutMillis: Long = EVAL_TIMEOUT_MILLIS): String? =
+    withTimeoutOrNull(timeoutMillis) {
+        suspendCancellableCoroutine { continuation ->
+            try {
+                view.evaluateJavascript(script) { value ->
+                    if (continuation.isActive) continuation.resume(value)
+                }
+            } catch (_: RuntimeException) {
+                if (continuation.isActive) continuation.resume(null)
+            }
+        }
+    }
+
+private val TRIAL_EXISTS_SCRIPT =
+    "!!(window.trial && typeof window.trial.open === 'function' && typeof window.trial.state === 'function')"
+
+private val TRIAL_STATE_SCRIPT = """
+    (function () {
+      try {
+        if (!window.trial || typeof window.trial.state !== 'function') return null;
+        var s = window.trial.state();
+        if (!s) return null;
+        var menu = (typeof s.menu === 'number') ? s.menu
+          : ((typeof window.trial.menu === 'number') ? window.trial.menu : 0);
+        return JSON.stringify({
+          ready: !!s.ready,
+          error: s.error == null ? null : String(s.error),
+          cfi: s.cfi == null ? null : String(s.cfi),
+          title: s.title == null ? null : String(s.title),
+          toc: Array.isArray(s.toc) ? s.toc.map(function (e) {
+            return { label: String(e && e.label != null ? e.label : ''),
+                     href: String(e && e.href != null ? e.href : '') };
+          }) : [],
+          fraction: typeof s.fraction === 'number' ? s.fraction : 0,
+          menu: menu
+        });
+      } catch (e) {
+        return JSON.stringify({
+          ready: false, error: String(e), cfi: null, title: null,
+          toc: [], fraction: 0, menu: 0
+        });
+      }
+    })()
+""".trimIndent()
+
+private const val POLL_MILLIS = 200L
+private const val EVAL_TIMEOUT_MILLIS = 1_500L
+private const val MIN_BRIGHTNESS = 0.01f
+private const val PARAGRAPH_INDENT = 1.2
+private const val NARROW_MARGIN = 8
+private const val WIDE_MARGIN = 34
+
+// ---------------------------------------------------------------- fonts
+
+internal suspend fun prepareTrialFonts(context: Context, readerFonts: ReaderFonts = ReaderFonts(context)): TrialFonts =
+    withContext(Dispatchers.IO) {
+        val choices = try {
+            readerFonts.load()
+        } catch (_: IOException) {
+            FontChoices(emptyList(), emptySet(), null, true)
+        } catch (_: SecurityException) {
+            FontChoices(emptyList(), emptySet(), null, true)
+        }
+        val families = scanFontFiles(context)
+        val files = LinkedHashMap<String, File>()
+        val paths = LinkedHashMap<String, String>()
+        for (face in choices.available) {
+            val file = families[face] ?: continue
+            val key = fontKey(face, file)
+            files[key] = file
+            paths[face] = "/fonts/$key"
+        }
+        TrialFonts(choices, files, paths)
+    }
+
+private data class FontCandidate(val file: File, val regular: Boolean)
+
+private fun scanFontFiles(context: Context): Map<String, File> {
+    val files = mutableListOf<File>()
+    File(context.filesDir, "crengine/fonts").listFiles()?.let { files += it }
+    File(context.filesDir, "reader-fonts/folder").listFiles()?.let { files += it }
+    val downloads = File(context.filesDir, "reader-fonts/downloads")
+    if (downloads.isDirectory) downloads.walkTopDown().filter { it.isFile }.forEach { files += it }
+    File("/system/fonts").listFiles()?.filter {
+        it.isFile && (it.name.startsWith("Roboto") || it.name.startsWith("NotoSerif"))
+    }?.let { files += it }
+
+    val best = mutableMapOf<String, FontCandidate>()
+    for (file in files.distinct()) {
+        val extension = file.extension.lowercase(Locale.ROOT)
+        if (extension !in FONT_EXTENSIONS) continue
+        val names = readFontNames(file) ?: continue
+        val family = names.family.trim()
+        if (family.isEmpty()) continue
+        val candidate = FontCandidate(file, isRegularFace(names.subfamily, file))
+        val current = best[family]
+        if (current == null || (candidate.regular && !current.regular)) best[family] = candidate
+    }
+    return best.mapValues { it.value.file }
+}
+
+private fun fontKey(face: String, file: File): String {
+    val digest = MessageDigest.getInstance("SHA-256").digest(face.toByteArray(Charsets.UTF_8))
+    val hash = digest.take(6).joinToString("") { "%02x".format(it) }
+    val extension = file.extension.lowercase(Locale.ROOT).ifEmpty { "ttf" }.filter { it.isLetterOrDigit() }
+    return "f-$hash.$extension"
+}
+
+private fun isRegularFace(subfamily: String, file: File): Boolean {
+    val style = subfamily.lowercase(Locale.ROOT)
+    if (listOf("italic", "oblique", "bold", "black", "heavy", "light", "thin", "medium", "semibold").any { it in style }) {
+        return false
+    }
+    if (style == "regular" || style == "normal" || style == "book" || style == "roman" || style.isEmpty()) return true
+    val name = file.nameWithoutExtension
+    return name.endsWith("Regular") || name.endsWith("Variable")
+}
+
+private data class FontNames(val family: String, val subfamily: String)
+
+/**
+ * Reads the family and subfamily names from an OpenType/TrueType file (including the first
+ * face of a collection) without loading the whole font. Unreadable or malformed files give null.
+ */
+private fun readFontNames(file: File): FontNames? = try {
+    RandomAccessFile(file, "r").use { raf ->
+        if (raf.length() < 12) return null
+        val header = ByteArray(4)
+        raf.readFully(header)
+        if (String(header, Charsets.US_ASCII) == "ttcf") {
+            raf.readInt() // version
+            raf.readInt() // number of fonts
+            val offset = raf.readInt().toLong() and 0xFFFFFFFFL
+            if (offset < 0 || offset >= raf.length()) return null
+            raf.seek(offset)
+            raf.readFully(header)
+        }
+        val numTables = raf.readUnsignedShort()
+        if (numTables <= 0 || numTables > 512) return null
+        raf.skipBytes(6) // searchRange, entrySelector, rangeShift
+        var nameOffset = -1L
+        var nameLength = 0
+        repeat(numTables) {
+            val tag = ByteArray(4)
+            raf.readFully(tag)
+            raf.readInt() // checksum
+            val tableOffset = raf.readInt().toLong() and 0xFFFFFFFFL
+            val tableLength = raf.readInt().toLong() and 0xFFFFFFFFL
+            if (String(tag, Charsets.US_ASCII) == "name") {
+                if (tableLength in 1..MAX_NAME_TABLE_BYTES.toLong()) {
+                    nameOffset = tableOffset
+                    nameLength = tableLength.toInt()
+                }
+            }
+        }
+        if (nameOffset < 0 || nameLength <= 6 || nameLength > MAX_NAME_TABLE_BYTES) return null
+        if (nameOffset + nameLength > raf.length()) return null
+        raf.seek(nameOffset)
+        val table = ByteArray(nameLength)
+        raf.readFully(table)
+        val count = table.u16(2)
+        val storage = table.u16(4)
+        var bestFamily: String? = null
+        var bestFamilyScore = -1
+        var bestSubfamily: String? = null
+        var bestSubfamilyScore = -1
+        for (index in 0 until count.coerceAtMost(256)) {
+            val base = 6 + index * 12
+            if (base + 12 > table.size) break
+            val platform = table.u16(base)
+            val encoding = table.u16(base + 2)
+            val language = table.u16(base + 4)
+            val nameId = table.u16(base + 6)
+            val length = table.u16(base + 8)
+            val start = storage + table.u16(base + 10)
+            if (nameId != 1 && nameId != 16 && nameId != 2 && nameId != 17) continue
+            if (length <= 0 || start < 0 || start + length > table.size) continue
+            val text = decodeName(table, start, length, platform, encoding).trim()
+            if (text.isEmpty()) continue
+            val family = nameId == 16 || nameId == 1
+            val score = (if (nameId == 16 || nameId == 17) 100 else 80) +
+                (if (platform == 3) 30 else if (platform == 0) 20 else 0) +
+                (if (language == 0x409 || platform == 0) 10 else 0)
+            if (family) {
+                if (score > bestFamilyScore) {
+                    bestFamily = text
+                    bestFamilyScore = score
+                }
+            } else if (score > bestSubfamilyScore) {
+                bestSubfamily = text
+                bestSubfamilyScore = score
+            }
+        }
+        val family = bestFamily ?: return null
+        FontNames(family, bestSubfamily.orEmpty())
+    }
+} catch (_: IOException) {
+    null
+} catch (_: RuntimeException) {
+    null
+}
+
+private fun ByteArray.u16(offset: Int): Int =
+    ((this[offset].toInt() and 0xFF) shl 8) or (this[offset + 1].toInt() and 0xFF)
+
+private fun decodeName(table: ByteArray, start: Int, length: Int, platform: Int, encoding: Int): String {
+    val charset = when {
+        platform == 3 || platform == 0 -> Charsets.UTF_16BE
+        platform == 1 -> Charsets.ISO_8859_1
+        else -> Charsets.UTF_8
+    }
+    val usable = if (charset == Charsets.UTF_16BE && length % 2 != 0) length - 1 else length
+    if (usable <= 0) return ""
+    return String(table, start, usable, charset).trim('\u0000', ' ', '\t', '\r', '\n')
+}
+
+private val FONT_EXTENSIONS = setOf("ttf", "otf", "ttc")
+private const val MAX_NAME_TABLE_BYTES = 1_000_000

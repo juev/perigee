@@ -8,6 +8,11 @@ import android.provider.OpenableColumns
 import java.io.File
 import java.io.FileInputStream
 import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
+import java.security.MessageDigest
+import org.evsyukov.perigee.BuildConfig
+import org.evsyukov.perigee.reader.TrialArchive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.evsyukov.perigee.data.Book
@@ -18,6 +23,40 @@ import org.evsyukov.perigee.data.Library
 import org.evsyukov.perigee.data.LocalBook
 import org.evsyukov.perigee.engine.BookDescription
 import org.evsyukov.perigee.engine.Engine
+
+internal const val TRIAL_COPY_LIMIT = 32L * 1024 * 1024
+
+private fun copyTrial(input: InputStream, output: OutputStream) {
+    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+    var total = 0L
+    while (true) {
+        val n = input.read(buffer)
+        if (n < 0) return
+        total += n
+        if (total > TRIAL_COPY_LIMIT) throw IOException("Trial copy limit")
+        output.write(buffer, 0, n)
+    }
+}
+
+private fun trialIdentity(file: File): String? {
+    try {
+        TrialArchive.validate(file)
+    } catch (_: IOException) {
+        return null
+    } catch (_: IllegalArgumentException) {
+        return null
+    }
+    val digest = MessageDigest.getInstance("SHA-256")
+    file.inputStream().use { input ->
+        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+        while (true) {
+            val n = input.read(buffer)
+            if (n < 0) break
+            digest.update(buffer, 0, n)
+        }
+    }
+    return digest.digest().joinToString("") { "%02x".format(it) }
+}
 
 /** The format of an FB2 kept in a zip archive, as file names end. */
 internal const val ARCHIVE = "fb2.zip"
@@ -134,6 +173,20 @@ internal suspend fun readBook(
     context: Context, covers: Covers, file: ParcelFileDescriptor, name: String, format: String,
     describe: Describe = Engine::describe,
 ): LocalBook? {
+    if (BuildConfig.FOLIATE_TRIAL) {
+        if (format != "epub") return null
+        // Inspect a bounded snapshot, never pass untrusted trial imports to native metadata extraction.
+        val snapshot = File.createTempFile("trial", ".epub", context.cacheDir)
+        try {
+            ParcelFileDescriptor.AutoCloseInputStream(ParcelFileDescriptor.dup(file.fileDescriptor)).use { input ->
+                snapshot.outputStream().use { output -> copyTrial(input, output) }
+            }
+            val id = trialIdentity(snapshot) ?: return null
+            return LocalBook(id, format, name.dropLast(5), emptyList(), "", "", "", false)
+        } finally {
+            snapshot.delete()
+        }
+    }
     // Not closed here: the stream shares the descriptor, which the caller closes.
     val channel = FileInputStream(file.fileDescriptor).channel
     // A book in an archive is the FB2 inside: known by that file, whatever it is wrapped in.
@@ -182,7 +235,10 @@ internal suspend fun localCopy(context: Context, library: Library, book: Book): 
     val partial = File(target.path + ".copy")
     try {
         val input = context.contentResolver.openInputStream(Uri.parse(uri)) ?: return@withContext null
-        input.use { from -> partial.outputStream().use { from.copyTo(it) } }
+        input.use { from -> partial.outputStream().use {
+            if (BuildConfig.FOLIATE_TRIAL) copyTrial(from, it) else from.copyTo(it)
+        } }
+        if (BuildConfig.FOLIATE_TRIAL && trialIdentity(partial) != book.id) throw IOException("Changed trial book")
         if (book.format == "fb2" && Fb2Archive.isZip(partial)) {
             // The book lies in an archive; what is read, and sent to a server, is the book itself.
             val unpacked = partial.inputStream().use { Fb2Archive.unpack(it, target) }

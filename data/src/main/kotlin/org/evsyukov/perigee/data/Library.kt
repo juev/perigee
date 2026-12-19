@@ -34,6 +34,11 @@ class Library internal constructor(internal val database: ReadingDatabase, priva
         return checkNotNull(dao.book(id))
     }
 
+    /** Reopen an indexed copy whose identity was assigned at import. */
+    suspend fun reopen(book: Book) {
+        dao.touch(book.id, book.path, "", "", now())
+    }
+
     suspend fun lastOpened(): Book? = dao.lastOpened()
 
     suspend fun book(id: String): Book? = dao.book(id)

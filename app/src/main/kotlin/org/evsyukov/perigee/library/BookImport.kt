@@ -2,6 +2,7 @@ package org.evsyukov.perigee.library
 
 import android.content.ContentResolver
 import android.content.Context
+import org.evsyukov.perigee.BuildConfig
 import android.content.res.AssetFileDescriptor
 import android.net.Uri
 import android.os.ParcelFileDescriptor
@@ -103,7 +104,7 @@ class BookImport(
             addressed
         }
         val format = Library.formatOf(name)
-        if (format.isEmpty()) return@withContext Imported.Failed(name, ImportFailure.NotABook)
+        if (format.isEmpty() || (BuildConfig.FOLIATE_TRIAL && format != "epub")) return@withContext Imported.Failed(name, ImportFailure.NotABook)
         val partial = File(dir, ".import-${UUID.randomUUID()}.$format")
         try {
             val input = try {
@@ -166,12 +167,15 @@ class BookImport(
 
     /** Copies to the end, stopping when the import is called off, also while the app giving the file is slow to. */
     private suspend fun copy(from: InputStream, to: OutputStream) {
+        var total = 0L
         val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
         while (true) {
             currentCoroutineContext().ensureActive()
             if (from is Whole && !from.ready(WAIT_MILLIS)) continue
             val read = from.read(buffer)
             if (read < 0) break
+            total += read
+            if (BuildConfig.FOLIATE_TRIAL && total > TRIAL_COPY_LIMIT) throw IOException("Trial copy limit")
             to.write(buffer, 0, read)
         }
     }

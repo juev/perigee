@@ -35,7 +35,9 @@ import org.evsyukov.perigee.library.ReadingStatisticsScreen
 import org.evsyukov.perigee.library.SharedBooks
 import org.evsyukov.perigee.opds.OpdsScreen
 import org.evsyukov.perigee.reader.ReaderScreen
+import org.evsyukov.perigee.reader.TrialReaderScreen
 import org.evsyukov.perigee.reader.VolumeKeyHost
+import org.evsyukov.perigee.reader.isTrialEpub
 import org.evsyukov.perigee.server.ServerScreen
 import org.evsyukov.perigee.server.SyncHealth
 import org.evsyukov.perigee.server.SyncTrouble
@@ -139,7 +141,16 @@ class MainActivity : ComponentActivity(), VolumeKeyHost {
                             onAbout = { about = true },
                             onStatistics = { statistics = true },
                         )
-                        else -> ReaderScreen(File(path), onClose = { bookPath = null }, onOpenNext = { bookPath = it.path })
+                        else -> {
+                            val opened = File(path)
+                            if (BuildConfig.FOLIATE_TRIAL && isTrialEpub(opened)) {
+                                androidx.compose.runtime.key(path) {
+                                    TrialReaderScreen(opened, onClose = { bookPath = null })
+                                }
+                            } else {
+                                ReaderScreen(opened, onClose = { bookPath = null }, onOpenNext = { bookPath = it.path })
+                            }
+                        }
                     }
                     val imported by imports.results.collectAsStateWithLifecycle()
                     ImportResults(
