@@ -257,6 +257,37 @@ class ReaderPreferencesTest {
     }
 
     @Test
+    fun retiredPslReadsAsSepiaInSettingsProfilesAndUndo() = runBlocking<Unit> {
+        val stored = store(file)
+        val reader = preferences(stored)
+        val faces = setOf(ReaderPrefs().fontFace)
+        val catalogKey = stringPreferencesKey("appearance_profiles")
+        val undoKey = stringPreferencesKey("appearance_profile_undo")
+        reader.update { it.copy(fontSize = 31, nightScheme = ColorScheme.WarmNight) }
+        reader.saveAppearanceProfile("Old")
+        stored.edit {
+            val catalog = JSONObject(checkNotNull(it[catalogKey]))
+            val snapshot = catalog.getJSONObject("profiles").getJSONObject("Old")
+            for (key in listOf("color_scheme", "day_scheme")) {
+                it[stringPreferencesKey(key)] = "Psl"
+                snapshot.put(key, "Psl")
+            }
+            it[catalogKey] = catalog.toString()
+            it[undoKey] = JSONObject().put("version", 1).put("snapshot", snapshot).toString()
+        }
+        jobs.last().cancelAndJoin()
+        val reopened = preferences(store(file))
+        val expected = ReaderPrefs(fontSize = 31, nightScheme = ColorScheme.WarmNight).withScheme(ColorScheme.Sepia)
+        assertEquals(expected, reopened.prefs.first())
+        reopened.update { ReaderPrefs() }
+        reopened.undoAppearanceProfile(faces)
+        assertEquals(expected, reopened.prefs.first())
+        reopened.update { ReaderPrefs() }
+        reopened.applyAppearanceProfile("Old", faces)
+        assertEquals(expected, reopened.prefs.first())
+    }
+
+    @Test
     fun anOldProfileRestoresAppearanceWithoutChangingFootnotePlacement() = runBlocking<Unit> {
         val stored = store(file)
         val reader = preferences(stored)

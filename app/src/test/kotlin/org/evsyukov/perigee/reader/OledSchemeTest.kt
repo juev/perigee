@@ -19,7 +19,7 @@ class OledSchemeTest {
     @Test
     fun newSchemesFollowTheOriginalFour() {
         assertEquals(listOf(ColorScheme.Day, ColorScheme.Night, ColorScheme.Oled, ColorScheme.Sepia,
-            ColorScheme.Paper, ColorScheme.Psl, ColorScheme.WarmNight), ColorScheme.entries)
+            ColorScheme.Paper, ColorScheme.WarmNight), ColorScheme.entries)
     }
 
     @Test
