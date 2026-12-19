@@ -2,6 +2,10 @@
 
 Research notes for questions that may or may not lead to changes in Perigee. Nothing here is a specification or a commitment to build a feature: decisions are taken separately, by the owner, and recorded in issues and in [docs/specs](../specs).
 
+## EPUB engine migration
+
+[Replaying Perigee positions and quote ranges in foliate-js](web-trial/README.md) (#329).
+
 ## CI reliability
 
 [Robolectric SDK download fallback and cache](robolectric-ci.md) for [#283](https://github.com/juev/perigee/issues/283).
