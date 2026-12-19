@@ -2,6 +2,16 @@
 
 **Vivliostyle passed the short-note test in desktop Chromium.** The original Foliate phone trial shows a reference, not a footer. The native light capture shows the entire note. Keep crengine as the control. This branch contains an isolated experiment, not a renderer switch.
 
+## Phone follow-up: offline probes, not the integrated reader
+
+Both light portrait captures from the builds at `52f374d` show the full short note below the text on the citing page. Vivliostyle draws a short rule and fits more body text here. Foliate Notes draws a full-width rule. The original #333 Foliate build had a link only. The reader reported preferring WebView to native rendering; this is not a controlled comfort verdict or a choice between the two web libraries.
+
+- **Vivliostyle:** the tester reported no visible change from Theme or Indent. The desktop test passed but did not exercise Android's navigation callbacks. Both handlers reload the document; `Probe.java` rejects navigations passed to `shouldOverrideUrlLoading`. Whether that intercepts these reloads on this device remains unconfirmed. The indent switch targets only `p.first`, not all paragraphs.
+- **Both Foliate builds:** the tester expected the chapter heading from “Пристань”. Both buttons target `c2.xhtml#target`, paragraph 5 of 8, not the chapter start. A 363 × 752 CSS px Chromium replay of each APK reached chapter two, page four: the visible range intersected the target but not the heading. This explains the mismatch in the control; the phone destination was not independently captured. Test chapter-start and fragment navigation separately in the integrated reader.
+- **Before handoff:** the Foliate regression checks caught lost reader CSS in XHTML and a skipped last page when navigating back across chapters. The delivered revision uses `localName` and counts page intervals rather than pages. The packaged desktop replay passed after both changes. Phone checks of these paths remain open.
+
+Do not rebuild either standalone probe just for these observations. Carry the regressions into the integrated trial. Neither a screenshot nor a desktop replay establishes Android restart, selection, performance or position compatibility.
+
 ## Same light passage on the phone
 
 The [fixture](https://github.com/juev/perigee/blob/620c1b82bf15b59270a6c951bcfc231e92bc16bf/docs/research/foliate-probe/book.py) gives the opening `p.first` zero indent. Perigee can instead apply `p { text-indent: 1.2em !important }` in [EngineSettings](../../../engine/src/main/kotlin/org/evsyukov/perigee/engine/EngineSettings.kt). Do not interpret nominally similar settings as matched glyphs.
