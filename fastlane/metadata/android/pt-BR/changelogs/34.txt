@@ -1,0 +1,1 @@
+• Removemos o tema PSL. As configurações e os perfis que usavam PSL agora usam Sépia.
