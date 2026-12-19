@@ -160,6 +160,7 @@ add_executable(read-aloud read-aloud.cpp)
 target_include_directories(read-aloud PRIVATE ../../src/main/cpp/jni)
 target_link_libraries(read-aloud PRIVATE crengine)
 enable_testing()
+add_test(NAME epub-fill COMMAND python3 "${CMAKE_CURRENT_SOURCE_DIR}/epub-fill.py" $<TARGET_FILE:gaps>)
 add_test(NAME read-aloud COMMAND read-aloud
     "${CMAKE_CURRENT_SOURCE_DIR}/fonts/Roboto-Variable.ttf"
     "${CRENGINE_DIR}/cr3gui/data/fb2.css"

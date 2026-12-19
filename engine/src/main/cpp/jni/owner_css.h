@@ -12,6 +12,12 @@ namespace perigee {
 /// without the patch reads the whole text as one sheet, as before.
 constexpr const char* OWNER_CSS_MARKER = "/*perigee:owner-css*/";
 
+// Use the whole viewport: the individual leaves of a landscape spread can be portrait.
+inline lString8 landscapeProse(int width, int height) {
+    return width > height ? lString8("DocFragment p { -cr-only-if: epub-document; page-break-inside: auto !important; "
+                                     "widows: 1 !important; orphans: 1 !important; }") : lString8();
+}
+
 /// [base] is the format stylesheet and the app's rules, [extraCss] rules added before the owner's layer.
 /// The owner's [ownerCss] is put after the marker as it was written; without any, the text has no marker
 /// and the engine no owner's sheet.

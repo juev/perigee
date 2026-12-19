@@ -203,6 +203,7 @@ class BookReader private constructor(
     /** Re-lays the book out for a new page size, as after a rotation. */
     suspend fun resize(width: Int, height: Int): Page = onEngine {
         if (width == this.width && height == this.height) return@onEngine show()
+        if ((width > height) != (this.width > this.height)) document.apply(settings, width, height)
         this.width = width
         this.height = height
         relaidOut()

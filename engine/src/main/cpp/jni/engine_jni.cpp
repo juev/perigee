@@ -586,14 +586,16 @@ Java_org_evsyukov_perigee_engine_NativeEngine_applySettings(
     if (drawn.face == size.face) drawn = {};
     size = ReadingSize{face, fontSize, fontWeight, size.applied, fontFilesRevision};
     size.apply(view, drawn);
-    const lString8 css = perigee::composeStylesheet(base, lString8(), lString8(toStd(env, ownerCss).c_str()));
+    const bool resizing = width > 0 && height > 0;
+    const auto prose = perigee::landscapeProse(resizing ? width : view->GetWidth(), resizing ? height : view->GetHeight());
+    const lString8 css = perigee::composeStylesheet(base, prose, lString8(toStd(env, ownerCss).c_str()));
     auto& applied = gStylesheets[view];
     if (css != applied) {
         view->setStyleSheet(css, false);
         applied = css;
     }
     // Apply a rotation's page dimensions before laying out the book.
-    if (width > 0 && height > 0) view->Resize(width, height);
+    if (resizing) view->Resize(width, height);
 
     if (loaded) {
         if (fontsChanged) {
