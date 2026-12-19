@@ -1,0 +1,1 @@
+• The PSL theme has been removed. Settings and profiles that used PSL now use Sepia.

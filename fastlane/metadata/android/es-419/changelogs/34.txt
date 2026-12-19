@@ -1,0 +1,1 @@
+• Quitamos el tema PSL. Los ajustes y perfiles que usaban PSL ahora usan Sepia.
