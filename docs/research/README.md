@@ -4,6 +4,8 @@ Research notes for questions that may or may not lead to changes in Perigee. Not
 
 ## EPUB engine migration
 
+[Desktop layout comparison: KitePDF, Rito, StaticLayout and crengine](layout-trial/README.md) — Russian text, page images, footnotes and FB2 (#335).
+
 [Choosing a reader engine](web-trial/selection.md) · [Initial foliate-js replay](web-trial/README.md) (#329).
 
 ## CI reliability
