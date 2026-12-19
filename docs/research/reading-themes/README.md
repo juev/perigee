@@ -17,7 +17,7 @@ Ratios to 1, using sRGB relative luminance. Text includes the footnote and the u
 | Soft | 4A4A4A / EBEBEB | 7.43 | 6.05 | 5.53 | 3.87 | Day, lower contrast on neutral grey |
 | Slate | 2C3440 / EEF1F4 | 11.08 | 6.91 | 7.39 | 5.03 | Day, cool grey |
 | RW Sepia | 3A332A / F8F2E3 | 11.15 | 6.92 | 7.39 | 5.19 | Sepia, lighter paper and darker ink |
-| Sepia | 644D32 / F0DEC7 | 6.03 | 5.34 | 4.54 | 3.42 | Current |
+| Sepia | 644D32 / F0DEC7 | 6.03 | 5.34 | 4.54 | 3.42 | [Fallback ink](../sepia-ink/README.md) |
 | PSL page | 4A2413 / F8E3CB | 10.84 | 7.02 | 6.89 | 5.28 | Sepia, deeper brown ink |
 | PSL swatch | 8A3B0F / F8E3CB | 6.21 | 5.94 | 4.14 | 3.83 | Sepia, redder ink |
 | Night | C8C8C8 / 1E1E1E | 9.96 | 2.82 | 3.45 | 4.79 | Current |

@@ -229,7 +229,7 @@ fun ReaderScreen(
     }
 
     // The page shown sets the colours around it: a new scheme reaches the strips and the page together.
-    val colors = state.page?.colors ?: ReaderViewModel.colorsOf(prefs.colorScheme)
+    val colors = state.page?.colors ?: ReaderViewModel.colorsOf(prefs.colorScheme, availableFont(prefs.fontFace, state.fontFaces))
     val paper = Color(0xFF000000 or colors.background.toLong())
     val ink = Color(0xFF000000 or colors.text.toLong())
     // The warm filter tints the page and the strips around it, not the menus and sheets over them.

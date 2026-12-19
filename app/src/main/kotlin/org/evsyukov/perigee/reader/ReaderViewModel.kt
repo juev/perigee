@@ -824,11 +824,12 @@ class ReaderViewModel internal constructor(
     /** Sets the passage of [trial]'s step in its font, as a page of the book would be laid out, and shows it. */
     private suspend fun showTrialPassage(trial: FontTrialState) {
         val viewport = viewport ?: return
-        val (width, height, settings) = bookLayout(_prefs.value.copy(twoPagesInLandscape = false), viewport)
+        val prefs = _prefs.value.copy(twoPagesInLandscape = false, fontFace = trial.faces[trial.step])
+        val (width, height, settings) = bookLayout(prefs, viewport)
         val file = File(getApplication<Application>().cacheDir, "font-trial.html")
         file.writeText(trialHtml(trial.passages[trial.step], trialLanguage))
         val reader = BookReader.open(
-            getApplication(), file, width, height, settings.copy(fontFace = trial.faces[trial.step]),
+            getApplication(), file, width, height, settings,
             densityDpi = viewport.densityDpi,
         )
         val page = try {
@@ -1291,7 +1292,7 @@ class ReaderViewModel internal constructor(
                 hyphenation = prefs.hyphenation,
                 paragraphSpacingPercent = prefs.paragraphSpacingPercent,
                 paragraphIndent = prefs.paragraphIndent,
-                colors = colorsOf(prefs.colorScheme),
+                colors = colorsOf(prefs.colorScheme, prefs.fontFace),
                 twoPages = twoPages,
                 userCss = prefs.userCss,
                 // The screen shows only `side` of the doubled margin: what hangs past it would be cut off.
@@ -1300,11 +1301,11 @@ class ReaderViewModel internal constructor(
             return Triple(viewport.width + 2 * overdraw, viewport.height, settings)
         }
 
-        fun colorsOf(scheme: ColorScheme): PageColors = when (scheme) {
+        fun colorsOf(scheme: ColorScheme, fontFace: String = ""): PageColors = when (scheme) {
             ColorScheme.Day -> PageColors.Day
             ColorScheme.Night -> PageColors.Night
             ColorScheme.Oled -> PageColors.Oled
-            ColorScheme.Sepia -> PageColors.Sepia
+            ColorScheme.Sepia -> sepiaColors(fontFace)
             ColorScheme.Paper -> PageColors.Paper
             ColorScheme.Psl -> PageColors.Psl
             ColorScheme.WarmNight -> PageColors.WarmNight
