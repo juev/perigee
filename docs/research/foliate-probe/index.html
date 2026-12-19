@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Perigee · Foliate notes</title>
+<style>
+body {margin:0; height:100vh; height:100dvh; display:flex; flex-direction:column; font:14px system-ui; background:#fff; color:#272622}
+header, nav {display:flex; align-items:center; gap:4px; padding:4px; flex-wrap:wrap}
+button {font:inherit; min-width:48px; min-height:48px; border:1px solid; border-radius:10px; color:inherit; background:none}
+button[aria-pressed="true"] {border-width:2px; font-weight:600}
+foliate-view {display:block; flex:1; min-height:0}
+output {flex:1; text-align:center}
+</style>
+<header><button id="home">Начало</button><button id="target">Пристань</button><button id="theme">Тема</button><button id="style">Вёрстка книги</button></header>
+<foliate-view></foliate-view>
+<nav><button id="prev" aria-label="Назад">←</button><output>Загрузка книги…</output><button id="next" aria-label="Вперёд">→</button><button id="note" aria-pressed="true">Сноска</button></nav>
+<script type="module">
+const $ = id => document.getElementById(id)
+const view = document.querySelector('foliate-view')
+const status = document.querySelector('output')
+const provider = navigator.userAgent.match(/Chrome\/([0-9.]+)/)?.[1] ?? '?'
+function error(e) { status.textContent = `Ошибка: ${e.message ?? e}` }
+window.onunhandledrejection = event => error(event.reason)
+const themes = [['#ffffff','#232323'],['#f5e9d2','#423428'],['#171717','#ddd9cf']]
+let notes
+function paintNote() {
+    const inline = notes?.mode !== 'original'
+    $('note').setAttribute('aria-pressed', String(inline))
+    $('note').dataset.mode = inline ? 'inline' : 'original'
+    $('note').title = notes?.label() ?? 'Сноска на странице'
+    $('note').setAttribute('aria-label', notes?.label() ?? 'Сноска на странице')
+}
+function apply() {
+    const [bg, fg] = themes[Number(localStorage.theme ?? 0)]
+    document.body.style.background = bg
+    document.body.style.color = fg
+    const override = localStorage.layout === 'reader'
+    $('style').textContent = override ? 'Вёрстка читалки' : 'Вёрстка книги'
+    view.renderer.setStyles(`html, body {color:${fg}!important;background:${bg}!important}
+        h1, aside, a {color:inherit!important} a {text-decoration:underline}
+        ${override ? 'p {text-align:justify!important;hyphens:auto!important;line-height:1.5!important} @media (orientation:landscape) {p {break-inside:auto!important;widows:1!important;orphans:1!important}}' : ''}`)
+    notes?.reflow()
+}
+try {
+    await import('./view.js')
+    const saved = localStorage.position
+    view.addEventListener('external-link', e => e.preventDefault())
+    await view.open(location.origin + '/book.epub')
+    view.renderer.setAttribute('max-column-count','1')
+    notes = (await import('./notes.js')).createNotes(view)
+    paintNote()
+    apply()
+    view.addEventListener('relocate', ({detail}) => {
+        if (detail.cfi) localStorage.position = detail.cfi
+        status.textContent = `${Math.round(detail.fraction * 100)}% · Chromium ${provider}`
+    })
+    await view.init({lastLocation:saved, showTextStart:true})
+    for (const direction of ['prev', 'next']) {
+        $(direction).onclick = async () => {
+            $('prev').disabled = $('next').disabled = true
+            try { await view[direction]() }
+            finally { $('prev').disabled = $('next').disabled = false }
+        }
+    }
+    $('home').onclick = () => view.goTo(0)
+    $('target').onclick = () => view.goTo(view.book.sections[1].id + '#target')
+    $('theme').onclick = () => { localStorage.theme = (Number(localStorage.theme ?? 0)+1)%themes.length; apply() }
+    $('style').onclick = () => { localStorage.layout = localStorage.layout === 'reader' ? 'book' : 'reader'; apply() }
+    $('note').onclick = () => { notes.toggle(); paintNote() }
+} catch (e) { error(e) }
+</script>
+</html>

@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ru"><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Perigee · Vivliostyle</title>
+<style>
+body {margin:0; height:100vh; height:100dvh; display:flex; flex-direction:column; font:14px system-ui}
+header, nav {display:flex; align-items:center; gap:4px; padding:4px; flex-wrap:wrap}
+button {font:inherit; min-width:48px; min-height:48px; border:1px solid; border-radius:10px; color:inherit; background:none}
+#pages {position:relative; flex:1; min-height:0; overflow:hidden}
+output {flex:1; text-align:center}
+</style>
+<header><button id="home">Начало</button><button id="target">Пристань</button><button id="theme">Тема</button><button id="indent">Отступ: нет</button></header>
+<div id="pages"></div>
+<nav><button id="prev" aria-label="Назад">←</button><output>Загрузка…</output><button id="next" aria-label="Вперёд">→</button></nav>
+<script>var module={exports:{}}</script>
+<script src="vivliostyle.js"></script>
+<script type="module">
+const $ = id => document.getElementById(id)
+const pages = $('pages'), statusLine = document.querySelector('output')
+const book = location.origin + '/book/OEBPS/'
+const themes = [['#ffffff','#232323'],['#f5e9d2','#423428'],['#171717','#ddd9cf']]
+const [bg, fg] = themes[Number(localStorage.theme ?? 0)]
+const indent = localStorage.indent === 'yes'
+$('indent').textContent = indent ? 'Отступ: да' : 'Отступ: нет'
+document.body.style.color = fg
+document.body.style.background = bg
+const buttons = document.querySelectorAll('button')
+buttons.forEach(btn => btn.disabled = true)
+const viewer = new module.exports.CoreViewer({viewportElement:pages}, {pageViewMode:'singlePage'})
+viewer.addListener('error', () => statusLine.textContent = 'Ошибка вёрстки')
+viewer.addListener('loaded', () => buttons.forEach(btn => btn.disabled = false))
+viewer.addListener('nav', e => {
+    if (e.cfi) localStorage.position = e.cfi
+    if (e.cfi) statusLine.textContent = 'Vivliostyle 2.47.2'
+})
+viewer.addListener('hyperlink', e => { if (e.internal) viewer.navigateToInternalUrl(e.href) })
+$('home').onclick = () => viewer.navigateToPage('first')
+$('target').onclick = () => viewer.navigateToInternalUrl(book+'c2.xhtml#target')
+$('next').onclick = () => viewer.navigateToPage('next')
+$('prev').onclick = () => viewer.navigateToPage('previous')
+$('theme').onclick = () => { localStorage.theme = (Number(localStorage.theme ?? 0)+1)%themes.length; location.reload() }
+$('indent').onclick = () => { localStorage.indent = indent ? 'no' : 'yes'; location.reload() }
+const width = pages.clientWidth, height = pages.clientHeight
+viewer.loadPublication(book+'content.opf', {fragment:localStorage.position || undefined,
+    authorStyleSheet:[{text:`
+        @page {size:${width}px ${height}px; margin:18px 7%; background:${bg}; color:${fg}}
+        html, body {background:${bg}!important; color:${fg}!important; margin:0!important}
+        h1, aside.footnote, a {color:${fg}!important}
+        p.first {text-indent:${indent ? '1.2em' : '0'}!important}
+        aside.footnote {border:0; margin:0; padding:0; font-size:0.8em; footnote-policy:line}
+        p {widows:1;orphans:1}
+    `}]})
+window.onresize = () => { if (width !== pages.clientWidth || height !== pages.clientHeight) location.reload() }
+</script></html>
