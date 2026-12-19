@@ -76,7 +76,6 @@ internal fun ColorScheme.schemeLabel(): Int = when (this) {
     ColorScheme.Oled -> R.string.scheme_oled
     ColorScheme.Sepia -> R.string.scheme_sepia
     ColorScheme.Paper -> R.string.scheme_paper
-    ColorScheme.Psl -> R.string.scheme_psl
     ColorScheme.WarmNight -> R.string.scheme_warm_night
 }
 

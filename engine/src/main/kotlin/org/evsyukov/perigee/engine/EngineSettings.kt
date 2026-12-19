@@ -17,7 +17,6 @@ data class PageColors(val text: Int, val background: Int) {
         val Oled = PageColors(text = 0xFFFFFF, background = 0x000000)
         val Sepia = PageColors(text = 0x644D32, background = 0xF0DEC7)
         val Paper = PageColors(text = 0x33312D, background = 0xFAF9F5)
-        val Psl = PageColors(text = 0x4A2413, background = 0xF8E3CB)
         val WarmNight = PageColors(text = 0xD8C3A0, background = 0x000000)
     }
 }

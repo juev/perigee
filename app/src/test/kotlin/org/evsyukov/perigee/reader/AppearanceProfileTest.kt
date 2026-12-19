@@ -138,7 +138,7 @@ class AppearanceProfileTest {
     @Test
     fun profilesRememberEachLightSchemePairedWithWarmNight() = runBlocking {
         val preferences = ReaderPreferences.get(ApplicationProvider.getApplicationContext())
-        for (light in listOf(ColorScheme.Paper, ColorScheme.Psl)) {
+        for (light in ColorScheme.entries.filterNot { it.dark }) {
             val name = "Pair ${light.name}"
             preferences.update { ReaderPrefs().withScheme(light).withScheme(ColorScheme.WarmNight) }
             preferences.saveAppearanceProfile(name)
