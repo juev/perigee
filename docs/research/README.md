@@ -4,7 +4,7 @@ Research notes for questions that may or may not lead to changes in Perigee. Not
 
 ## EPUB engine migration
 
-[Replaying Perigee positions and quote ranges in foliate-js](web-trial/README.md) (#329).
+[Choosing a reader engine](web-trial/selection.md) · [Initial foliate-js replay](web-trial/README.md) (#329).
 
 ## CI reliability
 

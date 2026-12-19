@@ -2,6 +2,8 @@
 
 **Partial. Try a separate Android EPUB build; do not switch existing books.** A server CFI can identify the right text in foliate-js. That is useful for interoperating with web readers. It does not give an offline reader a converter for its own saved xpointers. Even within one browser two ranges with identical selected text behaved differently.
 
+See the [comparative selection report](selection.md) for the subsequent EPUB.js control and Android shortlist.
+
 ## What ran
 
 Perigee `e047363`, [foliate-js](https://github.com/johnfactotum/foliate-js/tree/78914aef4466eb960965702401634c2cb348e9b1), Linux Chrome for Testing 158.0.8127.88, Playwright 1.66.0. No Android app, live server, private files or sync writes. [The original contract](../../spikes/position-contract.md) supplies the three historical **server** point CFIs. We regenerated the corpus, not the conversions. Each row below represents two independent loads in single-column mode, CSS pixels. Numbers are renderer-local page indices before, after Next and after Previous.
