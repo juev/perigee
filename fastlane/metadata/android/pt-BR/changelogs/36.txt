@@ -1,0 +1,1 @@
+• Ao ler EPUB na horizontal, sobra menos espaço em branco no fim das páginas.
