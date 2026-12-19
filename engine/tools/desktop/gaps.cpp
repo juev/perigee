@@ -330,7 +330,7 @@ int main(int argc, char** argv) {
         appliedSize = next;
         if (same && !force) return false;
         view.setFontSize(next);
-        view.setStyleSheet(perigee::composeStylesheet(base, lString8(), ownerCss), false);
+        view.setStyleSheet(perigee::composeStylesheet(base, perigee::landscapeProse(width, height), ownerCss), false);
         return true;
     };
     setSize(size, true);

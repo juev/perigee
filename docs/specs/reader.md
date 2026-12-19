@@ -24,6 +24,8 @@ Pages are numbered from zero. Page numbers change with every layout change and a
 
 ### Pages
 
+In landscape, both single pages and spreads allow EPUB paragraphs to break after any line. This overrides the book’s `page-break-inside: avoid`, `widows` and `orphans` on paragraphs, not forced chapter breaks or the reader’s custom CSS. Portrait keeps the book’s rules.
+
 - `BookReader.open` lays the book out for a page size, settings and screen density, and goes to a saved xpointer when one is given and still resolves. A file the engine cannot read gives `IllegalArgumentException`.
 - `current`, `turn`, `goToPage`, `goTo` return a `Page`: the bitmap, the page number, the page count, the xpointer of the top of the page and the progress through the book from 0 to 1.
 - `turn` moves by screens and stops at either end of the book. With two pages side by side a screen is two pages and the left page is always even.
