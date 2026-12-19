@@ -1,0 +1,1 @@
+• Book covers no longer show through the edges of the bookOrbit tab bar when scrolling.
