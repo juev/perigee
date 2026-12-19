@@ -1068,7 +1068,7 @@ class ReaderScreenTest {
         }
         choose(ColorScheme.Day, ColorScheme.Paper)
         choose(ColorScheme.Paper, ColorScheme.WarmNight)
-        choose(ColorScheme.WarmNight, ColorScheme.Psl)
+        choose(ColorScheme.WarmNight, ColorScheme.Sepia)
         model().updatePrefs { it.copy(schemeMode = SchemeMode.Light) }
         rule.waitUntil(TIMEOUT) { model().prefs.value.schemeMode == SchemeMode.Light }
         model().onLight(2f)
@@ -1076,7 +1076,7 @@ class ReaderScreenTest {
             model().prefs.value.colorScheme == ColorScheme.WarmNight &&
                 model().state.value.page?.bitmap?.getPixel(2, 2) == 0xFF000000.toInt()
         }
-        assertEquals(ColorScheme.Psl, model().prefs.value.dayScheme)
+        assertEquals(ColorScheme.Sepia, model().prefs.value.dayScheme)
     }
 
     @Test

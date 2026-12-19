@@ -18,7 +18,7 @@ class SepiaInkTest {
 
     @Test
     fun otherSchemesIgnoreTheFontFace() {
-        for (scheme in listOf(ColorScheme.Day, ColorScheme.Night, ColorScheme.Oled, ColorScheme.Paper, ColorScheme.Psl, ColorScheme.WarmNight)) {
+        for (scheme in listOf(ColorScheme.Day, ColorScheme.Night, ColorScheme.Oled, ColorScheme.Paper, ColorScheme.WarmNight)) {
             assertEquals(scheme.name, ReaderViewModel.colorsOf(scheme), ReaderViewModel.colorsOf(scheme, "OpenDyslexic"))
         }
     }

@@ -47,7 +47,6 @@ enum class ColorScheme(val dark: Boolean) {
     Oled(true),
     Sepia(false),
     Paper(false),
-    Psl(false),
     WarmNight(true),
 }
 
@@ -387,6 +386,9 @@ class ReaderPreferences private constructor(private val store: DataStore<Prefere
     }
 
     private fun validateAppearance(profile: JSONObject) {
+        for (key in listOf(COLOR_SCHEME, DAY_SCHEME)) {
+            if (profile.get(key.name) == "Psl") profile.put(key.name, ColorScheme.Sepia.name)
+        }
         val defaults = mutablePreferencesOf().also { write(it, ReaderPrefs()) }.asMap()
         for (key in APPEARANCE_KEYS) {
             if (key == PAGE_FOOTNOTES && !profile.has(key.name)) continue // Older snapshots didn't choose placement.
@@ -447,8 +449,8 @@ class ReaderPreferences private constructor(private val store: DataStore<Prefere
         return ReaderPrefs(
             pageTurn = p[PAGE_TURN].enumOr(d.pageTurn),
             tapScheme = p[TAP_SCHEME].enumOr(d.tapScheme),
-            colorScheme = p[COLOR_SCHEME].enumOr(d.colorScheme),
-            dayScheme = p[DAY_SCHEME].enumOr(d.dayScheme),
+            colorScheme = p[COLOR_SCHEME].schemeOr(d.colorScheme),
+            dayScheme = p[DAY_SCHEME].schemeOr(d.dayScheme),
             nightScheme = p[NIGHT_SCHEME].enumOr(d.nightScheme),
             schemeMode = p[SCHEME_MODE].enumOr(if (p[SCHEME_BY_LIGHT] == true) SchemeMode.Light else d.schemeMode),
             nightFromMinute = p[NIGHT_FROM]?.takeIf { it in ReaderPrefs.WARM_TIMES } ?: d.nightFromMinute,
@@ -558,6 +560,8 @@ class ReaderPreferences private constructor(private val store: DataStore<Prefere
     }
 
     /** A value written by a newer version that this one does not know reads as the default. */
+    private fun String?.schemeOr(default: ColorScheme) = if (this == "Psl") ColorScheme.Sepia else enumOr(default)
+
     private inline fun <reified E : Enum<E>> String?.enumOr(default: E): E =
         enumValues<E>().firstOrNull { it.name == this } ?: default
 

@@ -19,7 +19,7 @@ class OledSchemeTest {
     @Test
     fun newSchemesFollowTheOriginalFour() {
         assertEquals(listOf(ColorScheme.Day, ColorScheme.Night, ColorScheme.Oled, ColorScheme.Sepia,
-            ColorScheme.Paper, ColorScheme.Psl, ColorScheme.WarmNight), ColorScheme.entries)
+            ColorScheme.Paper, ColorScheme.WarmNight), ColorScheme.entries)
     }
 
     @Test
@@ -27,7 +27,6 @@ class OledSchemeTest {
         for ((scheme, ink, paper) in listOf(
             Triple(ColorScheme.Sepia, 0x644D32, 0xF0DEC7),
             Triple(ColorScheme.Paper, 0x33312D, 0xFAF9F5),
-            Triple(ColorScheme.Psl, 0x4A2413, 0xF8E3CB),
             Triple(ColorScheme.WarmNight, 0xD8C3A0, 0x000000),
         )) {
             val colors = ReaderViewModel.colorsOf(scheme)
