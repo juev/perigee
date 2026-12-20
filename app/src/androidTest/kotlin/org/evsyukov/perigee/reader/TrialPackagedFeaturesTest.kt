@@ -778,7 +778,11 @@ class TrialPackagedFeaturesTest {
         assertEquals(BOOK_TITLE, attrs.getString("frameLabel"))
         assertEquals(BOOK_TITLE, attrs.getString("heading"))
 
-        waitForAndroidAccessibilityText()
+        try {
+            waitForAndroidAccessibilityText()
+        } catch (error: ComposeTimeoutException) {
+            throw windowFailure("Android accessibility text", error)
+        }
     }
 
     @Test
@@ -797,7 +801,7 @@ class TrialPackagedFeaturesTest {
         val scenario = rule.activityRule.scenario
         scenario.moveToState(Lifecycle.State.CREATED)
         scenario.moveToState(Lifecycle.State.RESUMED)
-        rule.waitUntil(10_000L) { rule.runOnIdle { host.hasWindowFocus() } }
+        waitForFocus(host, "scenario resume")
         waitForState("same passage after resume", 10_000L) { it.ready && it.cfi == before }
         val resumed = turn(before, "after resume")
         val task = checkNotNull(host.getSystemService(ActivityManager::class.java)).appTasks.single {
@@ -806,7 +810,7 @@ class TrialPackagedFeaturesTest {
         assertTrue("send the real task behind the launcher", rule.runOnUiThread { host.moveTaskToBack(true) })
         rule.waitUntil(10_000L) { rule.runOnUiThread { host.lifecycle.currentState == Lifecycle.State.CREATED } }
         task.moveToFront()
-        rule.waitUntil(10_000L) { rule.runOnUiThread { host.hasWindowFocus() } }
+        waitForFocus(host, "task return")
         waitForState("passage after returning to the task", 10_000L) { it.ready && it.cfi == resumed }
         turn(resumed, "after returning to the task")
         rule.onNodeWithTag("trial-webview").performTouchInput { click() }
@@ -917,6 +921,25 @@ class TrialPackagedFeaturesTest {
         assertEquals(literataWidth, back.getDouble("width"), 0.5)
     }
 
+    private fun waitForFocus(host: ComponentActivity, phase: String) {
+        try {
+            rule.waitUntil(10_000L) { rule.runOnUiThread { host.hasWindowFocus() } }
+        } catch (error: ComposeTimeoutException) {
+            throw windowFailure(phase, error)
+        }
+    }
+
+    private fun windowFailure(phase: String, error: ComposeTimeoutException): AssertionError {
+        val state = runCatching {
+            rule.runOnUiThread {
+                "lifecycle=${activity.lifecycle.currentState} focused=${activity.hasWindowFocus()} " +
+                    "webVisible=${webView?.isShown} webFocus=${webView?.hasWindowFocus()}"
+            }
+        }.getOrNull()
+        val focus = runCatching { ImmersiveNoticeSeen.focus() }.getOrNull()
+        return AssertionError("$phase; $state; input=$focus", error)
+    }
+
     private fun waitForAndroidAccessibilityText(timeoutMillis: Long = 20_000L) {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val automation = instrumentation.getUiAutomation(
@@ -931,21 +954,30 @@ class TrialPackagedFeaturesTest {
             }
             return false
         }
+        var roots = 0
+        var webViews = 0
         try {
             automation.serviceInfo = automation.serviceInfo.apply {
                 flags = previousFlags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
             }
             rule.waitUntil(timeoutMillis) {
+                roots = 0
+                webViews = 0
                 automation.windows.asSequence().mapNotNull { it.root }
                     .filter { it.packageName?.toString() == activity.packageName }
                     .any { root ->
+                        roots++
                         containsVisible(root) { node ->
+                            if (node.className?.toString() == "android.webkit.WebView") webViews++
                             val text = node.text?.toString().orEmpty()
                             val description = node.contentDescription?.toString().orEmpty()
                             text.contains("Paragraph 1.") || description.contains(BOOK_TITLE)
                         }
                     }
             }
+        } catch (error: ComposeTimeoutException) {
+            error.addSuppressed(AssertionError("last app roots=$roots visible WebViews=$webViews"))
+            throw error
         } finally {
             automation.serviceInfo = automation.serviceInfo.apply { flags = previousFlags }
         }
