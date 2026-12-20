@@ -56,6 +56,45 @@ are not device evidence.
   File sharing remains subject to the existing MIME filters; the picker uses
   the filename. Encrypted documents and DRM are not supported.
 
+### Engine-free phone candidate `e105c8e`
+
+[ARM APK](https://github.com/juev/perigee/actions/runs/50612379818/artifacts/17360726653)
+`0.8.0-rc6-foliate-r8-e105c8e`, 6,661,905 bytes, SHA-256
+`bf9a1315e00934b101263e963766f8b6cd946010bdb4c2e44cf161318ce49f21`.
+The signed file grew by 100,820 bytes versus the EPUB-only trial. Verified
+v2 signature, isolated offline manifest, arm64-v8a and armeabi-v7a, six TTFs,
+host assets, no native engine or generated crengine data. The temporary key
+changed. Removing an earlier trial deletes its local library and annotations;
+leave ordinary Perigee installed.
+
+[Release smoke](https://github.com/juev/perigee/actions/runs/50612379818/artifacts/17359949124)
+passed on a separate API 36 x86_64 emulator build without a crengine checkout.
+The public EPUB opened in the WebView, with the expected title and menu.
+This is not an ARM execution or an Android pass for every converted format.
+The [format report](https://github.com/juev/perigee/tree/e105c8e/docs/research/integrated-foliate/formats)
+records 78 JVM checks and desktop paging and CFI reopen for 14 converted
+samples. Conversion is offline text extraction, not layout preservation.
+On the phone, unpack the outer sample ZIP only. Import `sample.fb2.zip` intact,
+turn pages and reopen at the same passage. Compare live theme and font changes
+before closing. Repeat with the other samples; record failures by extension.
+
+[Integrated trial evidence](https://github.com/juev/perigee/actions/runs/50612379831/artifacts/17360922007)
+for `e105c8e`, first attempt: 144 distinct passing cases (100 JVM, 44 Android
+API 36), no skips. The debug emulator imported and reimported each of the 14
+non-EPUB samples with the same identity and checked the first and last markers.
+EPUB import passed separately. The packaged WebView displayed the TXT marker
+as text without running its markup. The real settings sheet, Android
+accessibility text probe, changed-copy recovery, stable-URI replacement and
+oversized paragraph rejection passed. This is not proof of complete format
+fidelity, TalkBack operation, or physical phone performance. The Android tests
+did not page through every converted document; the desktop replay did.
+
+[Ordinary CI](https://github.com/juev/perigee/actions/runs/50612383138)
+passed all four jobs on the same source revision: build/lint/unit tests,
+app device tests, modules with bookOrbit 3.3.0, and bookOrbit latest.
+Together with both trial workflows, all six PR checks passed on `e105c8e`.
+The candidate is ready for manual phone tests, not a production migration.
+
 ## Historical EPUB-only stage 3 baseline
 
 Research branch only; no production cutover, account write, migration or private
