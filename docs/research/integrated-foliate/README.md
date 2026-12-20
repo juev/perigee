@@ -448,6 +448,36 @@ passed all four jobs on attempt 1. The ordinary app XML contained 248 cases,
 each bookOrbit leg. A temporary HTTP 502 interrupted status observation,
 not the CI jobs. This does not supersede the failed trial above.
 
+[Diagnostic trial `778d78e`, attempt 1](https://github.com/juev/perigee/actions/runs/50573773456/attempts/1)
+passed 22 JVM cases but the instrumentation process crashed during activity
+teardown in `bookmarksToggleThroughTheExistingMenuAndLibrary`. Logcat shows
+`ArrayIndexOutOfBoundsException` (length 640, index 643) in Compose
+`SlotTableKt.groupSize` via `CompositionImpl.dispose`. The two target
+checks did not complete; this is neither evidence of bookmark data loss nor
+an explanation of the previous timeouts. [Ordinary CI](https://github.com/juev/perigee/actions/runs/50573776644)
+passed all four jobs independently. The trial was retried without source changes.
+
+### Stage 4 phone handoff — `778d78e`, attempt 2
+
+[Run](https://github.com/juev/perigee/actions/runs/50573773456/job/156093644927) ·
+[Isolated APK](https://github.com/juev/perigee/actions/runs/50573773456/artifacts/17350686365) ·
+[Test reports](https://github.com/juev/perigee/actions/runs/50573773456/artifacts/17349978718).
+All 37 emulator and 22 JVM cases passed with no skips, including bookmarks,
+Android accessibility text and task return with touch and menu input. The
+retry does not explain the teardown crash, prior timeouts or phone freeze.
+The new legacy edge cases were exercised in desktop Chromium, not on hardware.
+
+Verified the APK against its checksum, v2 debug signature, isolated offline
+manifest, both ABIs and the four host HTML/JS assets from the tested tree.
+`perigee-foliate.apk` is 58,326,270 bytes, SHA-256
+`9ba4497e316d56a76ec40c7bc343f2e7ae95d58e27c2e5cea09bf6e5866aff33`.
+Use this artifact, not the failed first attempt or either benchmark APK.
+The trial signer changed; removing an old trial deletes its private data.
+Leave the regular app installed. The standalone archive validator accepted
+`trial.epub`, `notes.epub` and `notes-edges.epub`. For the latter use chapter
+four for reciprocal links and chapter five for overflow. Next: run the physical
+protocol below. No acceptance on a physical device is inferred from CI.
+
 ### Matched result — no demonstrated speedup
 
 [All eight timed builds, methods, signed hashes and artifacts](matched-builds.md)
