@@ -1,0 +1,81 @@
+name: Matched Foliate build comparison
+
+# Same-runner matched signed debug F-Droid builds: ordinary Perigee (control)
+# and the isolated Foliate trial, with pinned reader assets and exact same
+# ABIs.  Cold builds clean project outputs and native caches while keeping
+# dependency caches explicit and warm; incremental builds apply and restore
+# one identical real source edit.  Repeats alternate the variant order.
+# Debug signing only: no production key or secret is used.
+on:
+  push:
+    branches: [hermes/337]
+    paths:
+      - .github/workflows/foliate-comparison.yml
+      - docs/research/integrated-foliate/comparison/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: foliate-comparison-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NDK_VERSION: 28.2.13676358
+  CMAKE_VERSION: 3.31.6
+  ABIS: arm64-v8a,x86_64
+  REPEATS: "2"
+
+jobs:
+  compare:
+    name: Matched control vs trial debug builds
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Install the NDK and CMake
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK_VERSION" "cmake;$CMAKE_VERSION" "platforms;android-36"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: engine/.deps
+          key: engine-deps-${{ hashFiles('engine/src/main/cpp/cmake/deps.cmake') }}
+      - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+      - name: Test the comparison scripts
+        run: python3 -m unittest discover -s docs/research/integrated-foliate/comparison -p 'test_*.py'
+      - name: Prepare and verify pinned reader assets
+        run: python3 tools/foliate/fetch.py && python3 tools/foliate/fetch.py --check
+      - name: Run same-runner matched comparison
+        run: >-
+          python3 docs/research/integrated-foliate/comparison/benchmark.py
+          --out "$RUNNER_TEMP/comparison"
+          --gradlew ./gradlew
+          --abis "$ABIS"
+          --repeats "$REPEATS"
+      - name: Show the measurement summary
+        if: always()
+        run: |
+          summary="$RUNNER_TEMP/comparison/measurements/summary.md"
+          if [[ -f "$summary" ]]; then
+            cat "$summary" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: foliate-comparison-measurements
+          path: ${{ runner.temp }}/comparison/measurements
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: success()
+        with:
+          name: foliate-comparison-apks
+          path: ${{ runner.temp }}/comparison/apks
+          if-no-files-found: error
