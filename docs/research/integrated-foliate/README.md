@@ -568,6 +568,15 @@ the cause of the owner's first rejection or delay. The proposed change waits
 for readiness, observes Promise completion by revision, coalesces changes
 and retries a rejected update once. An unanswered update must not flood the queue.
 
+[Android `9d3bde4`](https://github.com/juev/perigee/actions/runs/50599707952/artifacts/17355742275):
+61/62 passed. The packaged one-time rejection recovered on the same WebView;
+the simulated late rejection, bounded second attempt and manual retry passed.
+The sheet test timed out **before** changing any settings: one centre tap did
+not expose the reader menu within ten seconds. At timeout the activity was
+resumed and focused and the WebView was visible and focused. This does not
+establish input focus at tap time. No cause inferred; do not count this as
+an end-to-end pass or a verified fix on the owner's book.
+
 ### Optimized engine-free experiment
 
 Use `foliate-release.yml` for two alternating matched cold and incremental
@@ -584,6 +593,52 @@ A separate `foliate-release-smoke.yml` job builds x86_64 without the crengine
 submodule to check launcher, DocumentsUI import and reading on an API 36
 emulator. This is not the timed ARM binary or a physical phone measurement.
 The old debug numbers below cannot answer the release-size question.
+
+[Ordinary CI on `9d3bde4`](https://github.com/juev/perigee/actions/runs/50599711915)
+passed all four jobs on attempt 1. This does not replace the two trial checks.
+`096e4de` changes only the DocumentsUI smoke harness, its tests and notes;
+the application sources match the measured release.
+
+[Trial rerun `096e4de`](https://github.com/juev/perigee/actions/runs/50603324788/artifacts/17356559456)
+ended early during `searchUsesTrialFeatureAndResultsGoToCfi`: Compose
+`SlotTable.clear` → `CompositionImpl.dispose` threw an index error while
+tearing down the activity. The packaged sheet test did not run. Explicitly
+wait for sheet removal and Compose idle after search navigation, and for window
+focus and Compose readiness before the single centre tap in the settings test.
+These are test synchronization changes, not a diagnosis of the Compose crash.
+See the [separate release smoke log](release-smoke/README.md#documentsui-regression).
+
+### Matched ARM releases — `9d3bde4`
+
+[Run](https://github.com/juev/perigee/actions/runs/50599708044/job/156131614909) · [Measurements and build logs](https://github.com/juev/perigee/actions/runs/50599708044/artifacts/17356340977) · [APKs](https://github.com/juev/perigee/actions/runs/50599708044/artifacts/17356385647) — install **only `trial-release.apk`**, never the ordinary comparison control.
+
+| Metric | crengine | Foliate without crengine | Reduction |
+|---|---:|---:|---:|
+| Signed APK, bytes | 19,239,667 | 6,561,085 | 12,678,582 (65.9%) |
+| Median clean build, seconds | 254.251 | 147.3605 | 106.8905 (42.0%) |
+| Median incremental build, seconds | 105.594 | 100.781 | 4.813 (4.6%) |
+
+Same runner, `:app:assembleFdroidRelease`, arm64-v8a + armeabi-v7a, R8 and resource shrinking, disposable test key, warmed dependencies and offline timed builds. The cold pair order was control/trial (259.583/150.688 s), then trial/control (144.033/248.919 s). Incremental runs used the same temporary `PlainHttp.kt` edit after each cold build (control/trial 109.805/99.715 s, then trial/control 101.847/101.383 s). The second incremental pair went the other way. Two repeats do not establish a reliable incremental speedup. The task time excludes runner setup and prewarming.
+
+Both cold builds of each variant matched the corresponding downloaded APK SHA-256. Verified both signatures, the offline trial manifest, host assets and all six identical TTFs. No trial engine build or `libperigee_engine.so`; other AndroidX/DataStore libraries remain. Native engine entries account for 11,346,900 bytes removed, generated engine data another 1,240,938 bytes. Web assets add 80,928 bytes. The smaller APK is an EPUB-only experiment with fewer capabilities. This does not measure installed size, WebView memory, reading speed or battery life and does not reverse the migration decision.
+
+- Trial `0.8.0-rc6-foliate-r8-9d3bde4`: `8258ed66f01fbc1b47cc76e5329adf4ef8ce74fa712e01b101609eac1b81ce91`
+- Control (not for installation): `9196b836a09040245b3419307f86f04c89a9f3376cd91b10ed967f5372fc7105`
+
+The test signer changed. Removing the earlier trial deletes its local data. The ARM binary has not been tested on a physical phone; a separate x86_64 smoke run is not equivalent.
+
+### Debug cross-check on the release experiment source
+
+[Measurements](https://github.com/juev/perigee/actions/runs/50599707968/artifacts/17355014308)
+for `9d3bde4`: eight timed builds, two alternating pairs, medians in seconds,
+arm64-v8a and x86_64. Both debug APKs still contain the engine and both
+cold builds of each variant verified fresh native outputs. Do not compare
+timings across runners or interpret these as engine-free release sizes.
+
+| Debug | Cold | Incremental | Cold APK bytes |
+|---|---:|---:|---:|
+| control | 167.443 | 15.0475 | 58,230,339 |
+| trial | 169.4855 | 15.304 | 58,326,826 |
 
 ### Matched result — no demonstrated speedup
 

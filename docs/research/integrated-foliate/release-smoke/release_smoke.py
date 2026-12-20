@@ -649,8 +649,20 @@ def pick_epub(adb, filename, timeout, out=None):
             "ui_dumps": [name for name in saved if name]}
 
 
+def immersive_button(nodes):
+    package = "com.android.systemui"
+    if (find_node(nodes, "Viewing full screen", package)
+            and find_node(nodes, "To exit, swipe down from the top of your screen", package)):
+        return find_node(nodes, "Got it", package)
+    return None
+
+
 def wait_reader(adb, timeout):
     def predicate(nodes):
+        button = immersive_button(nodes)
+        if button:
+            tap_node(adb, button)
+            return None
         error = first_error(nodes)
         if error:
             raise SmokeFailure(f"import/open failed: {error}")
@@ -660,7 +672,7 @@ def wait_reader(adb, timeout):
     return wait_ui(adb, "trial reader WebView after import", predicate, timeout)
 
 
-def wait_reader_menu(adb, webview, expected_title, timeout, out=None):
+def wait_reader_menu(adb, expected_title, timeout, out=None):
     deadline = time.monotonic() + timeout
     last = "nothing seen"
     screen = None
@@ -677,7 +689,12 @@ def wait_reader_menu(adb, webview, expected_title, timeout, out=None):
             if dump_name:
                 evidence["ui_dump"] = dump_name
             return screen, evidence
-        node = find_webview(screen.nodes) or webview
+        # The first-use notice can appear just after the WebView becomes visible.
+        node = immersive_button(screen.nodes) or find_webview(screen.nodes)
+        if not node:
+            last = summarize(screen.nodes)
+            time.sleep(0.5)
+            continue
         try:
             tap_node(adb, node)
         except SmokeFailure as error:
@@ -730,9 +747,9 @@ def run_smoke(args, adb, tools, out_dir, run=subprocess.run):
         raise SmokeFailure("library screen has no 'Open a book' button")
     tap_node(adb, button)
     picker = pick_epub(adb, args.epub.name, args.timeout, out_dir)
-    reader, webview = wait_reader(adb, args.timeout)
+    reader, _ = wait_reader(adb, args.timeout)
     reader_dump = save(out_dir, "reader.xml", reader.xml)
-    _, menu = wait_reader_menu(adb, webview, expected_title, args.timeout, out_dir)
+    _, menu = wait_reader_menu(adb, expected_title, args.timeout, out_dir)
     evidence = {
         "package": PACKAGE,
         "apk": {**apk_info, "path": str(args.apk)},

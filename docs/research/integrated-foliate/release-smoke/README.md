@@ -92,6 +92,14 @@ filename or stem instead. A regression failed on the old selector; the new
 one selected `android:id/title` on that dump and all 17 harness tests passed.
 A fresh emulator run is required to establish opening.
 
+[Second run](https://github.com/juev/perigee/actions/runs/50603324785):
+Downloads was no longer the final screen. The 120 s timeout captured Android
+SystemUI's first-use “Viewing full screen” notice. The harness now acknowledges
+only the exact SystemUI title, explanatory text and “Got it” button, before
+checking the WebView or its menu. Never reuse stale touch coordinates on a
+foreign window. All 18 local checks passed, including the simulated first-use
+flow and negative checks for unrelated prompts. This is not a device pass.
+
 ## Evidence
 
 `evidence.json` records: APK path/sha256/bytes/version/launcher/kept-class

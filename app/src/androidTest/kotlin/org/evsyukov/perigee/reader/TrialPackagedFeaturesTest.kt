@@ -986,6 +986,10 @@ class TrialPackagedFeaturesTest {
         val initialWidth = initial.getDouble("width")
         val openedView = checkNotNull(webView) { "trial WebView is missing" }
 
+        waitForFocus(activity, "before opening the settings menu")
+        waitForUi("Compose has observed the ready chapter") {
+            rule.onAllNodesWithTag("trial-busy").fetchSemanticsNodes().isEmpty()
+        }
         rule.onNodeWithTag("trial-webview").performTouchInput { click() }
         waitForUi("a centre tap opens the reader menu") {
             rule.onAllNodesWithTag("top-bar").fetchSemanticsNodes().isNotEmpty()

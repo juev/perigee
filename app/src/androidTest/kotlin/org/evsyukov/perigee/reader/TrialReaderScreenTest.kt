@@ -456,6 +456,10 @@ class TrialReaderScreenTest {
         waitFor("go to result") {
             webView?.goScripts?.any { it.contains("window.trial.go(${JSONObject.quote("epubcfi(/6/4!/2/2:3)")})") } == true
         }
+        waitFor("search sheet removed after navigation") {
+            rule.onAllNodesWithTag("search-field").fetchSemanticsNodes().isEmpty()
+        }
+        rule.waitForIdle()
     }
 
     @Test

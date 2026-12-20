@@ -218,6 +218,8 @@ class FakeAdb:
             elif (x, y) == ("250", "250"):
                 self.state = "picker_file"
             elif (x, y) == ("350", "450"):
+                self.state = "immersive"
+            elif self.state == "immersive" and (x, y) == ("420", "340"):
                 self.state = "reader"
             return subprocess.CompletedProcess(command, 0, "", "")
         return subprocess.CompletedProcess(command, 0, "", "")
@@ -231,6 +233,11 @@ class FakeAdb:
             "picker_initial": PICKER_INITIAL_XML,
             "picker_roots": PICKER_ROOTS_XML,
             "picker_file": PICKER_FILE_XML,
+            "immersive": """<?xml version="1.0" encoding="UTF-8"?><hierarchy>
+              <node package="com.android.systemui" text="Viewing full screen" />
+              <node package="com.android.systemui" text="To exit, swipe down from the top of your screen" />
+              <node package="com.android.systemui" text="Got it" bounds="[400,320][440,360]" />
+            </hierarchy>""",
             "reader": READER_XML,
             "reader_menu": MENU_XML,
         }[self.state]
@@ -265,6 +272,16 @@ class ParsingTest(unittest.TestCase):
         title = {"text": "trial.epub", "clickable": "false"}
         self.assertIs(smoke.find_epub_node([preview, title], "trial.epub"), title)
         self.assertIsNone(smoke.find_epub_node([preview], "trial.epub"))
+
+    def test_never_acknowledge_unrelated_prompts(self):
+        nodes = [{"package": "com.android.systemui", "text": "Got it"}]
+        self.assertIsNone(smoke.immersive_button(nodes))
+        nodes.append({"package": "com.android.systemui", "text": "Viewing full screen"})
+        self.assertIsNone(smoke.immersive_button(nodes))
+        nodes.append({"package": "com.android.systemui", "text": "To exit, swipe down from the top of your screen"})
+        self.assertIs(smoke.immersive_button(nodes), nodes[0])
+        nodes[0]["package"] = "other"
+        self.assertIsNone(smoke.immersive_button(nodes))
 
     def test_webview_must_belong_to_trial_package(self):
         nodes = smoke.parse_ui(READER_XML)
