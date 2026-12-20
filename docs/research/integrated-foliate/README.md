@@ -546,6 +546,19 @@ remains unverified. Explicit reader custom CSS can still override the theme.
 
 Physical retest is owner-operated, without a direct device connection. The original book remains unverified. No private material has been included in the fixtures.
 
+### Phone follow-up: appearance changes take effect only on reopen
+
+The owner reports that closing and reopening the book applies the selected
+settings. The visible mismatch is therefore not explained by persistent book
+styles alone. Opening sends the current settings directly to `trial.open`.
+In an existing session the host records `lastSettings` immediately after
+dispatching `configure`, without checking completion. The JS handler can
+roll back on error, and Android hides such errors when the reader is ready.
+This is a confirmed gap in error handling, not yet proof of what happened
+on the phone. The previous packaged test wrote preferences directly rather
+than using the settings panel. Test the menu path on the same WebView and
+verify the displayed text before reopening. No direct phone connection needed.
+
 ### Matched result — no demonstrated speedup
 
 [All eight timed builds, methods, signed hashes and artifacts](matched-builds.md)

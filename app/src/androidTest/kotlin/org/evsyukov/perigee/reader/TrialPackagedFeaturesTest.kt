@@ -11,7 +11,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.lifecycle.Lifecycle
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -26,6 +31,7 @@ import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.abs
 import kotlinx.coroutines.runBlocking
 import org.evsyukov.perigee.BuildConfig
+import org.evsyukov.perigee.R
 import org.evsyukov.perigee.data.Alignment
 import org.evsyukov.perigee.data.ColorScheme
 import org.evsyukov.perigee.data.ReaderPreferences
@@ -934,6 +940,113 @@ class TrialPackagedFeaturesTest {
             abs(it.optDouble("width", 0.0) - literataWidth) < 0.5
         }
         assertEquals(literataWidth, back.getDouble("width"), 0.5)
+    }
+
+    @Test
+    fun rejectedAppearanceUpdateRecoversWithoutAnotherPreferenceEdit() {
+        book = TestBook.epub(File(activity.cacheDir, "retry-${System.nanoTime()}.epub"), BOOK_TITLE, styled = true)
+        openReader()
+        val opened = checkNotNull(webView)
+        val before = checkNotNull(readState()?.cfi)
+        assertEquals("armed", evaluateString("""
+            (() => {
+              const api = window.trial;
+              const configure = api.configure;
+              window.rejectedOnce = false;
+              api.configure = (...args) => {
+                api.configure = configure;
+                window.rejectedOnce = true;
+                return Promise.resolve(false);
+              };
+              return 'armed';
+            })()
+        """.trimIndent()))
+        runBlocking { preferences.update { it.copy(colorScheme = ColorScheme.Night) } }
+        waitForUi("the first appearance request was rejected") {
+            evaluateRaw("window.rejectedOnce") == "true"
+        }
+        waitForFont("the same book retries the rejected Night setting") {
+            it.optString("paper") == "rgb(30, 30, 30)" && it.optString("ink") == "rgb(200, 200, 200)"
+        }
+        assertTrue(opened === webView)
+        assertEquals(before, readState()?.cfi)
+    }
+
+    @Test
+    fun settingsSheetThemeAndFontApplyLiveWithoutReopening() {
+        book = TestBook.epub(
+            File(activity.cacheDir, "styled-settings-${System.nanoTime()}.epub"),
+            BOOK_TITLE,
+            styled = true,
+        )
+        openReader()
+        val initial = waitForFont("the styled fixture opens with the default day theme and face")
+        assertEquals("rgb(255, 255, 255)", initial.getString("paper"))
+        assertEquals("rgb(0, 0, 0)", initial.getString("ink"))
+        val initialWidth = initial.getDouble("width")
+        val openedView = checkNotNull(webView) { "trial WebView is missing" }
+
+        rule.onNodeWithTag("trial-webview").performTouchInput { click() }
+        waitForUi("a centre tap opens the reader menu") {
+            rule.onAllNodesWithTag("top-bar").fetchSemanticsNodes().isNotEmpty()
+        }
+        rule.onNodeWithContentDescription(activity.getString(R.string.action_settings)).performClick()
+        waitForUi("the settings sheet opens from the reader menu") {
+            rule.onAllNodesWithTag("settings-sheet").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        rule.onNodeWithText(activity.getString(R.string.scheme_day)).performClick()
+        rule.onNodeWithText(activity.getString(R.string.scheme_night)).performScrollTo().performClick()
+        waitForUi("the settings sheet shows the chosen Night theme") {
+            rule.onAllNodesWithText(activity.getString(R.string.scheme_night)).fetchSemanticsNodes().isNotEmpty()
+        }
+
+        rule.onNodeWithTag("fonts-open").performScrollTo().performClick()
+        waitForUi("the fonts sheet opens from settings") {
+            rule.onAllNodesWithTag("fonts-sheet").fetchSemanticsNodes().isNotEmpty()
+        }
+        fun hasFontName(name: String) = rule.onAllNodesWithText(name).fetchSemanticsNodes().isNotEmpty()
+        val showAll = activity.getString(R.string.font_show_all)
+        waitForUi("the fonts sheet lists its available faces", 20_000L) {
+            hasFontName("PT Serif") || hasFontName(showAll)
+        }
+        if (!hasFontName("PT Serif")) {
+            rule.onNodeWithText(showAll).performClick()
+            waitForUi("Show all fonts lists PT Serif") { hasFontName("PT Serif") }
+        }
+        rule.onNodeWithText("PT Serif").performScrollTo().performClick()
+        waitForUi("the settings sheet returns after choosing the font") {
+            rule.onAllNodesWithTag("settings-sheet").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        rule.runOnUiThread { activity.onBackPressedDispatcher.onBackPressed() }
+        waitForUi("the settings sheet is dismissed") {
+            rule.onAllNodesWithTag("settings-sheet").fetchSemanticsNodes().isEmpty()
+        }
+        assertTrue("the open WebView was not replaced or reopened", openedView === webView)
+
+        waitForFont("Night and PT Serif apply to the open chapter after dismissing settings") {
+            it.optString("paper") == "rgb(30, 30, 30)" &&
+                it.optString("ink") == "rgb(200, 200, 200)" &&
+                abs(it.optDouble("width", 0.0) - initialWidth) > 1.0
+        }
+    }
+
+    private fun waitForUi(
+        what: String,
+        timeoutMillis: Long = 10_000L,
+        condition: () -> Boolean,
+    ) {
+        try {
+            rule.waitUntil(timeoutMillis) { condition() }
+        } catch (error: ComposeTimeoutException) {
+            val tags = runCatching {
+                listOf("top-bar", "settings-sheet", "fonts-sheet").joinToString(prefix = "[", postfix = "]") { tag ->
+                    "$tag=${rule.onAllNodesWithTag(tag).fetchSemanticsNodes().size}"
+                }
+            }.getOrNull()
+            throw windowFailure("$what; panels=$tags", error)
+        }
     }
 
     private fun waitForFocus(host: ComponentActivity, phase: String) {
