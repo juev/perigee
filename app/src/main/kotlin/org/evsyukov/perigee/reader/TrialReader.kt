@@ -43,11 +43,13 @@ import java.security.MessageDigest
 import java.util.Locale
 import kotlin.coroutines.resume
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -56,11 +58,16 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.evsyukov.perigee.R
 import org.evsyukov.perigee.data.Alignment as TextAlignment
 import org.evsyukov.perigee.data.Book
+import org.evsyukov.perigee.data.Bookmark
 import org.evsyukov.perigee.data.Library
+import org.evsyukov.perigee.data.Quote
 import org.evsyukov.perigee.data.ReaderPreferences
 import org.evsyukov.perigee.data.ReaderPrefs
 import org.evsyukov.perigee.data.SchemeMode
 import org.evsyukov.perigee.engine.Page
+import org.evsyukov.perigee.engine.ReadAloudSpan
+import org.evsyukov.perigee.engine.SearchHit
+import org.evsyukov.perigee.engine.TextRange
 import org.evsyukov.perigee.engine.TocEntry
 import org.json.JSONObject
 import org.json.JSONTokener
@@ -72,6 +79,10 @@ internal fun isTrialEpub(file: File): Boolean =
 /** What the WebView trial reader reported for its current view. */
 internal data class TrialTocEntry(val label: String, val href: String)
 
+internal data class TrialSelection(val start: String, val end: String, val text: String)
+
+internal data class TrialSearchResult(val cfi: String, val text: String)
+
 internal data class TrialPageState(
     val ready: Boolean = false,
     val error: String? = null,
@@ -80,6 +91,12 @@ internal data class TrialPageState(
     val toc: List<TrialTocEntry> = emptyList(),
     val fraction: Float = 0f,
     val menu: Int = 0,
+    val selection: TrialSelection? = null,
+    val popupOpen: Boolean = false,
+    val canGoBack: Boolean = false,
+    val external: String? = null,
+    val results: List<TrialSearchResult> = emptyList(),
+    val searching: Boolean = false,
 )
 
 /** Existing font choices and the files served to the trial page at `/fonts/<key>`. */
@@ -90,7 +107,7 @@ internal data class TrialFonts(
 )
 
 private enum class TrialPanel {
-    None, Menu, Settings, Fonts, Contents, BookStyles, Styles, ScreenControls, AppearanceProfiles,
+    None, Menu, Settings, Fonts, Contents, Search, BookStyles, Styles, ScreenControls, AppearanceProfiles,
 }
 
 private class TrialWebSession {
@@ -101,6 +118,9 @@ private class TrialWebSession {
     var lastMenu = 0
     var savedCfi: String? = null
     var savedFraction = -1f
+    var handledExternal: String? = null
+    var speechRequest: SpeechRequest? = null
+    var speechObserver: Job? = null
 }
 
 /**
@@ -113,6 +133,8 @@ internal fun TrialReaderScreen(
     onClose: () -> Unit,
     webViewFactory: (Context, File, Map<String, File>) -> WebView = ::trialWebView,
     fontLoader: suspend (Context) -> TrialFonts = { prepareTrialFonts(it) },
+    speechStarter: (Context, SpeechRequest) -> Unit = { ctx, run -> ReadAloudService.start(ctx, run) },
+    openExternal: (Context, String) -> Unit = { ctx, url -> openTrialExternalLink(ctx, url) },
 ) {
     val context = LocalContext.current
     val appContext = context.applicationContext
@@ -131,12 +153,22 @@ internal fun TrialReaderScreen(
     var book by remember { mutableStateOf<Book?>(null) }
     var loadFailed by remember { mutableStateOf(false) }
     var pageState by remember { mutableStateOf(TrialPageState()) }
+    var bookmarks by remember { mutableStateOf<List<Bookmark>>(emptyList()) }
+    var quotes by remember { mutableStateOf<List<Quote>>(emptyList()) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var searchStarted by rememberSaveable { mutableStateOf(false) }
+    var externalUrl by remember { mutableStateOf<String?>(null) }
+    var speech by remember { mutableStateOf<SpeechState?>(null) }
     val session = remember(file) { TrialWebSession() }
     var sessionReady by remember(file) { mutableStateOf(false) }
     val settingsScroll = rememberScrollState()
 
     DisposableEffect(session) {
         onDispose {
+            session.speechObserver?.cancel()
+            session.speechObserver = null
+            session.speechRequest?.let { ReadAloudService.stop(it) }
+            session.speechRequest = null
             session.webView?.destroy()
             session.webView = null
         }
@@ -196,6 +228,12 @@ internal fun TrialReaderScreen(
         } catch (_: IOException) {
             loadFailed = true
         }
+    }
+
+    LaunchedEffect(book?.id) {
+        val id = book?.id ?: return@LaunchedEffect
+        launch { library.bookmarks(id).collect { bookmarks = it } }
+        launch { library.quotes(id).collect { quotes = it } }
     }
 
     val available = fontSetup?.choices?.available.orEmpty()
@@ -258,6 +296,122 @@ internal fun TrialReaderScreen(
         runCatching { view.evaluateJavascript(script, null) }
     }
 
+    val pageBookmark = bookmarks.firstOrNull { bookmark ->
+        !pageState.cfi.isNullOrBlank() && bookmark.xpointer == pageState.cfi
+    }
+
+    suspend fun visibleTrialText(): String? {
+        val view = session.webView ?: return null
+        return parseTrialString(evaluateSuspend(view, TRIAL_SPEECH_TEXT_SCRIPT))
+    }
+
+    fun clearSelection() {
+        if (pageState.selection != null) pageState = pageState.copy(selection = null)
+        evaluate(TRIAL_CLEAR_SELECTION_SCRIPT)
+    }
+
+    fun stopSpeech() {
+        session.speechObserver?.cancel()
+        session.speechObserver = null
+        session.speechRequest?.let { ReadAloudService.stop(it) }
+        session.speechRequest = null
+        speech = null
+    }
+
+    fun startSpeechWith(text: String) {
+        if (text.isBlank()) return
+        stopSpeech()
+        val language = book?.language?.takeIf { it.isNotBlank() } ?: Locale.getDefault().toLanguageTag()
+        lateinit var run: SpeechRequest
+        val previousOffsets = mutableMapOf<String, String>()
+        run = SpeechRequest(
+            language = language,
+            start = "0",
+            load = load@{ at, limit ->
+                if (session.speechRequest !== run || limit <= 0) return@load null
+                val start = at.toIntOrNull() ?: return@load null
+                if (start !in text.indices || text[start].isLowSurrogate()) return@load null
+                var end = start + minOf(limit, text.length - start)
+                if (end < text.length && text[end].isLowSurrogate()) end--
+                if (end == start) return@load null
+                val next = end.toString().takeIf { end < text.length }
+                if (next != null) previousOffsets[next] = at
+                ReadAloudSpan(TextRange(at, end.toString(), text.substring(start, end)), next)
+            },
+            previous = { previousOffsets[it] },
+            moveTo = { at -> at == "0" || at in previousOffsets || at == text.length.toString() },
+            mapTiming = null,
+            timingEnabled = flowOf(false),
+            externalTts = null,
+        )
+        session.speechRequest = run
+        speech = run.state.value
+        session.speechObserver = scope.launch {
+            run.state.collect { live ->
+                if (session.speechRequest === run) speech = live.takeUnless { it.phase == SpeechPhase.Ended }
+            }
+        }
+        speechStarter(appContext, run)
+    }
+
+    fun startSpeechFromSelection(selection: TrialSelection) {
+        clearSelection()
+        startSpeechWith(selection.text)
+    }
+
+    fun startSpeech() {
+        scope.launch {
+            val visible = visibleTrialText()
+            if (!visible.isNullOrBlank()) startSpeechWith(visible)
+        }
+    }
+
+    fun speechCommand(command: SpeechCommand, rate: Float = 1f) {
+        if (command == SpeechCommand.Stop) stopSpeech() else session.speechRequest?.dispatch?.invoke(command, rate)
+    }
+
+    fun goToTarget(target: String) {
+        if (target.isBlank()) return
+        evaluate("if (window.trial) { window.trial.go(${JSONObject.quote(target)}); }")
+    }
+
+    fun goBack() = evaluate(TRIAL_FEATURES_BACK_SCRIPT)
+
+    fun search(query: String) {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) {
+            searchQuery = ""
+            searchStarted = false
+            evaluate(TRIAL_SEARCH_SCRIPT + "''); }")
+            return
+        }
+        searchQuery = query
+        searchStarted = true
+        evaluate(TRIAL_SEARCH_SCRIPT + "${JSONObject.quote(trimmed)}); }")
+    }
+
+    fun toggleBookmark() {
+        val owner = book ?: return
+        val existing = pageBookmark
+        scope.launch {
+            if (existing != null) {
+                library.removeBookmark(existing.id)
+            } else {
+                val cfi = pageState.cfi?.takeIf { it.isNotBlank() } ?: return@launch
+                val text = visibleTrialText()?.trim().orEmpty().take(BOOKMARK_TEXT_LENGTH)
+                library.addBookmark(owner.id, cfi, text, null)
+            }
+        }
+    }
+
+    fun addQuote(selection: TrialSelection, color: Int, note: String?) {
+        val owner = book ?: return
+        clearSelection()
+        scope.launch {
+            library.addQuote(owner.id, selection.start, selection.end, selection.text, color, null, note)
+        }
+    }
+
     suspend fun flushPosition() {
         val view = session.webView ?: return
         val id = book?.id ?: return
@@ -308,6 +462,17 @@ internal fun TrialReaderScreen(
                 val state = parseTrialState(evaluateSuspend(view, TRIAL_STATE_SCRIPT))
                 if (state != null) {
                     if (pageState != state) pageState = state
+                    val external = state.external
+                    if (external == null) {
+                        if (session.handledExternal != null) {
+                            session.handledExternal = null
+                            externalUrl = null
+                        }
+                    } else if (external != session.handledExternal) {
+                        session.handledExternal = external
+                        if (safeExternalUrl(external) != null) externalUrl = external
+                        else evaluate(TRIAL_CLEAR_EXTERNAL_SCRIPT)
+                    }
                     if (state.menu != session.lastMenu) {
                         val delta = state.menu - session.lastMenu
                         session.lastMenu = state.menu
@@ -355,6 +520,16 @@ internal fun TrialReaderScreen(
     val tocEntries = remember(pageState.toc) {
         pageState.toc.map { entry -> TocEntry(entry.label, entry.href, depth = 1, page = 0) }
     }
+    val searchState = remember(searchQuery, searchStarted, pageState.searching, pageState.results) {
+        if (!searchStarted && searchQuery.isBlank()) SearchState()
+        else SearchState(
+            query = searchQuery,
+            running = pageState.searching,
+            hits = if (pageState.searching && pageState.results.isEmpty()) null else pageState.results.map { result ->
+                SearchHit(TextRange(result.cfi, result.cfi, result.text), before = "", after = "", page = -1)
+            },
+        )
+    }
     val readerState = ReaderState(
         book = displayBook,
         failed = pageState.error != null && !pageState.ready,
@@ -362,7 +537,14 @@ internal fun TrialReaderScreen(
         page = if (pageState.ready) syntheticPage else null,
         toc = tocEntries,
         fontFaces = available,
-        canGoBack = false,
+        bookmarks = bookmarks,
+        quotes = quotes,
+        pageBookmark = pageBookmark,
+        selection = pageState.selection?.let { selected ->
+            Selection(TextRange(selected.start, selected.end, selected.text), emptyList(), 0, 0)
+        },
+        canGoBack = pageState.canGoBack,
+        search = searchState,
     )
 
     BackHandler {
@@ -371,11 +553,14 @@ internal fun TrialReaderScreen(
             panel == TrialPanel.BookStyles || panel == TrialPanel.ScreenControls ||
                 panel == TrialPanel.Fonts || panel == TrialPanel.AppearanceProfiles -> panel = TrialPanel.Settings
             panel != TrialPanel.None -> panel = TrialPanel.None
+            pageState.popupOpen -> evaluate("window.trial.closePopup()")
+            pageState.selection != null -> clearSelection()
+            pageState.canGoBack -> goBack()
             else -> close()
         }
     }
 
-    TrialVolumeKeys(prefs.volumeKeysTurnPages && panel == TrialPanel.None) { forward ->
+    TrialVolumeKeys(prefs.volumeKeysTurnPages && !pageState.popupOpen && panel == TrialPanel.None) { forward ->
         if (session.opened) {
             evaluate("if (window.trial) { window.trial.${if (forward) "next" else "prev"}(); }")
         }
@@ -416,7 +601,7 @@ internal fun TrialReaderScreen(
             ReaderMenu(
                 state = readerState.copy(toc = emptyList()),
                 onClose = { close() },
-                onSearch = {},
+                onSearch = { panel = TrialPanel.Search },
                 onContents = { panel = TrialPanel.Contents },
                 onSettings = {
                     scope.launch {
@@ -424,15 +609,26 @@ internal fun TrialReaderScreen(
                         panel = TrialPanel.Settings
                     }
                 },
-                onToggleBookmark = {},
-                onGoBack = {},
+                onToggleBookmark = { toggleBookmark() },
+                onGoBack = { goBack() },
                 onSeek = { share -> evaluate("if (window.trial) { window.trial.seek($share); }") },
-                speech = null,
+                speech = speech,
                 highlightSpokenText = prefs.highlightSpokenText,
                 onHighlightSpokenText = { enabled -> onChange { it.copy(highlightSpokenText = enabled) } },
-                onStartSpeech = {},
-                onSpeech = { _, _ -> },
+                onStartSpeech = { startSpeech() },
+                onSpeech = { command, rate -> speechCommand(command, rate) },
             )
+        }
+        pageState.selection?.let { selection ->
+            if (pageState.ready && panel == TrialPanel.None) {
+                TrialSelectionBar(
+                    selection = selection,
+                    onQuote = { color, note -> addQuote(selection, color, note) },
+                    onClear = { clearSelection() },
+                    onSpeak = { startSpeechFromSelection(selection) },
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                )
+            }
         }
         RotationOnRequest(Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(24.dp))
     }
@@ -490,11 +686,24 @@ internal fun TrialReaderScreen(
             state = readerState,
             onGoTo = { href ->
                 panel = TrialPanel.None
-                evaluate("if (window.trial) { window.trial.go(${JSONObject.quote(href)}); }")
+                goToTarget(href)
             },
-            onRemoveBookmark = {},
-            onRemoveQuote = {},
-            prepareQuoteExport = { null },
+            onRemoveBookmark = { bookmark -> scope.launch { library.removeBookmark(bookmark.id) } },
+            onRemoveQuote = { quote -> scope.launch { library.removeQuote(quote.id) } },
+            prepareQuoteExport = {
+                displayBook?.let { shown ->
+                    QuoteExport(shown.copy(progress = pageState.fraction), quotes, bookmarks, emptyMap())
+                }
+            },
+            onDismiss = { panel = TrialPanel.None },
+        )
+        TrialPanel.Search -> SearchSheet(
+            search = searchState,
+            onSearch = { query -> search(query) },
+            onGoTo = { cfi ->
+                panel = TrialPanel.None
+                goToTarget(cfi)
+            },
             onDismiss = { panel = TrialPanel.None },
         )
         TrialPanel.Styles -> StylesScreen(
@@ -504,6 +713,20 @@ internal fun TrialReaderScreen(
             onClose = { panel = TrialPanel.BookStyles },
         )
         TrialPanel.None, TrialPanel.Menu -> Unit
+    }
+    externalUrl?.let { url ->
+        TrialExternalLinkDialog(
+            url = url,
+            onOpen = {
+                externalUrl = null
+                evaluate(TRIAL_CLEAR_EXTERNAL_SCRIPT)
+                safeExternalUrl(url)?.let { safe -> openExternal(context, safe) }
+            },
+            onDismiss = {
+                externalUrl = null
+                evaluate(TRIAL_CLEAR_EXTERNAL_SCRIPT)
+            },
+        )
     }
 }
 
@@ -545,6 +768,7 @@ internal fun trialSettingsJson(prefs: ReaderPrefs, fontPath: String, fontFace: S
         .put("align", alignmentCss(prefs.alignment))
         .put("hyphenate", prefs.hyphenation)
         .put("spread", prefs.twoPagesInLandscape)
+        .put("footnotes", prefs.pageFootnotes)
         .put("css", prefs.userCss)
         .toString()
 }
@@ -591,7 +815,30 @@ internal fun parseTrialState(raw: String?): TrialPageState? {
         toc = toc,
         fraction = json.optDouble("fraction", 0.0).toFloat().takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f,
         menu = json.optInt("menu", 0),
+        selection = json.optJSONObject("selection")?.let { selected ->
+            val start = selected.optStringOrNull("start")
+            val end = selected.optStringOrNull("end")
+            val text = selected.optStringOrNull("text")
+            if (start != null && end != null && text != null) TrialSelection(start, end, text) else null
+        },
+        popupOpen = json.optBoolean("popupOpen", false),
+        canGoBack = json.optBoolean("canGoBack", false),
+        external = json.optStringOrNull("external"),
+        results = buildList {
+            val array = json.optJSONArray("results") ?: return@buildList
+            for (index in 0 until array.length()) {
+                val item = array.optJSONObject(index) ?: continue
+                val cfi = item.optStringOrNull("cfi") ?: continue
+                add(TrialSearchResult(cfi, item.optStringOrNull("text").orEmpty()))
+            }
+        },
+        searching = json.optBoolean("searching", false),
     )
+}
+
+internal fun parseTrialString(raw: String?): String? {
+    if (raw.isNullOrBlank() || raw.trim() == "null") return null
+    return runCatching { JSONTokener(raw).nextValue() as? String }.getOrNull()
 }
 
 private fun JSONObject.optStringOrNull(key: String): String? =
@@ -631,16 +878,55 @@ private val TRIAL_STATE_SCRIPT = """
                      href: String(e && e.href != null ? e.href : '') };
           }) : [],
           fraction: typeof s.fraction === 'number' ? s.fraction : 0,
-          menu: menu
+          menu: menu,
+          selection: (function () {
+            var sel = s.selection;
+            if (!sel || typeof sel !== 'object') return null;
+            return {
+              start: String(sel.start == null ? '' : sel.start),
+              end: String(sel.end == null ? '' : sel.end),
+              text: String(sel.text == null ? '' : sel.text)
+            };
+          })(),
+          popupOpen: !!s.popupOpen,
+          canGoBack: !!s.canGoBack,
+          external: s.external == null ? null : String(s.external),
+          results: Array.isArray(s.results) ? s.results.map(function (e) {
+            return { cfi: String(e && e.cfi != null ? e.cfi : ''),
+                     text: String(e && e.text != null ? e.text : '') };
+          }) : [],
+          searching: !!s.searching
         });
       } catch (e) {
         return JSON.stringify({
           ready: false, error: String(e), cfi: null, title: null,
-          toc: [], fraction: 0, menu: 0
+          toc: [], fraction: 0, menu: 0, selection: null, canGoBack: false,
+          external: null, results: [], searching: false
         });
       }
     })()
 """.trimIndent()
+
+private val TRIAL_SPEECH_TEXT_SCRIPT = """
+    (function () {
+      try {
+        var f = window.trial && window.trial.features;
+        if (!f || typeof f.speechText !== 'function') return '';
+        return String(f.speechText() || '');
+      } catch (e) {
+        return '';
+      }
+    })()
+""".trimIndent()
+
+private const val TRIAL_CLEAR_SELECTION_SCRIPT =
+    "if (window.trial && window.trial.features && typeof window.trial.features.clearSelection === 'function') { window.trial.features.clearSelection(); }"
+private const val TRIAL_CLEAR_EXTERNAL_SCRIPT =
+    "if (window.trial && window.trial.features && typeof window.trial.features.clearExternal === 'function') { window.trial.features.clearExternal(); }"
+private const val TRIAL_FEATURES_BACK_SCRIPT =
+    "if (window.trial && window.trial.features && typeof window.trial.features.back === 'function') { window.trial.features.back(); }"
+private const val TRIAL_SEARCH_SCRIPT =
+    "if (window.trial && window.trial.features && typeof window.trial.features.search === 'function') { window.trial.features.search("
 
 private const val POLL_MILLIS = 200L
 private const val EVAL_TIMEOUT_MILLIS = 1_500L
@@ -648,6 +934,7 @@ private const val MIN_BRIGHTNESS = 0.01f
 private const val PARAGRAPH_INDENT = 1.2
 private const val NARROW_MARGIN = 8
 private const val WIDE_MARGIN = 34
+private const val BOOKMARK_TEXT_LENGTH = 120
 
 // ---------------------------------------------------------------- fonts
 

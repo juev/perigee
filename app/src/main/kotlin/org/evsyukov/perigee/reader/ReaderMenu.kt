@@ -373,7 +373,7 @@ private sealed interface NoteTarget {
 }
 
 @Composable
-private fun NoteDialog(initial: String, onSave: (String) -> Unit, onDismiss: () -> Unit) {
+internal fun NoteDialog(initial: String, onSave: (String) -> Unit, onDismiss: () -> Unit) {
     var note by remember { mutableStateOf(initial) }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -392,17 +392,17 @@ private fun NoteDialog(initial: String, onSave: (String) -> Unit, onDismiss: () 
     )
 }
 
-private fun copy(context: Context, text: String) {
+internal fun copy(context: Context, text: String) {
     context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(null, text))
 }
 
-private fun share(context: Context, text: String) {
+internal fun share(context: Context, text: String) {
     val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
     context.startActivity(Intent.createChooser(send, null))
 }
 
 /** Hands the text to the apps that process selected text: translators and dictionaries. */
-private fun processText(context: Context, text: String) {
+internal fun processText(context: Context, text: String) {
     val process = Intent(Intent.ACTION_PROCESS_TEXT)
         .setType("text/plain")
         .putExtra(Intent.EXTRA_PROCESS_TEXT, text)
@@ -410,7 +410,7 @@ private fun processText(context: Context, text: String) {
     context.startActivity(Intent.createChooser(process, null))
 }
 
-private fun webSearch(context: Context, text: String) {
+internal fun webSearch(context: Context, text: String) {
     // A device without a search app has nothing to answer this.
     runCatching { context.startActivity(Intent(Intent.ACTION_WEB_SEARCH).putExtra("query", text)) }
 }

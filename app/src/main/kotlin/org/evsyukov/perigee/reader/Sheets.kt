@@ -958,7 +958,7 @@ internal fun SearchSheet(
                                     maxLines = 3,
                                     overflow = TextOverflow.Ellipsis,
                                 )
-                                Text(
+                                if (hit.page >= 0) Text(
                                     stringResource(R.string.search_page, hit.page + 1),
                                     Modifier.width(64.dp).padding(start = 8.dp),
                                     style = MaterialTheme.typography.bodySmall,

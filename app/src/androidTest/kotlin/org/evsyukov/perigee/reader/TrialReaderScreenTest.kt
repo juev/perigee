@@ -6,13 +6,18 @@ import android.webkit.WebView
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.io.File
 import java.util.Collections
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.evsyukov.perigee.R
 import org.evsyukov.perigee.data.Alignment
@@ -26,13 +31,14 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** Stage 1 trial reader: routing, existing menus/settings, fonts, position and the JS contract. */
+/** Trial reader: routing, existing reading features, fonts, position and the JS contract. */
 @RunWith(AndroidJUnit4::class)
 class TrialReaderScreenTest {
     @get:Rule
@@ -66,7 +72,10 @@ class TrialReaderScreenTest {
         book = TestBook.epub(File(activity.cacheDir, "trial-${System.nanoTime()}.epub"), title = "Trial fixture")
     }
 
-    private fun show() {
+    private fun show(
+        speechStarter: (Context, SpeechRequest) -> Unit = { ctx, run -> ReadAloudService.start(ctx, run) },
+        openExternal: (Context, String) -> Unit = ::openTrialExternalLink,
+    ) {
         rule.setContent {
             PerigeeTheme {
                 TrialReaderScreen(
@@ -77,6 +86,8 @@ class TrialReaderScreenTest {
                         FakeTrialWebView(context).also { webView = it }
                     },
                     fontLoader = { fonts },
+                    speechStarter = speechStarter,
+                    openExternal = openExternal,
                 )
             }
         }
@@ -90,12 +101,21 @@ class TrialReaderScreenTest {
         rule.runOnUiThread { webView?.stateJson = state }
     }
 
+    private fun bookId(): String? = runBlocking {
+        Library.get(activity).books().first().firstOrNull { it.path == book.path || it.path == book.absolutePath }?.id
+    }
+
     private fun state(
         menu: Int = 0,
         title: String = "Trial Book",
         cfi: String = "epubcfi(/6/4!/2/1:0)",
         fraction: Float = 0.25f,
         toc: List<Pair<String, String>> = listOf("Chapter 1" to "c1.xhtml"),
+        selection: JSONObject? = null,
+        canGoBack: Boolean = false,
+        external: String? = null,
+        results: List<Pair<String, String>> = emptyList(),
+        searching: Boolean = false,
     ): String = JSONObject()
         .put("ready", true)
         .put("error", JSONObject.NULL)
@@ -106,6 +126,13 @@ class TrialReaderScreenTest {
         })
         .put("fraction", fraction.toDouble())
         .put("menu", menu)
+        .put("selection", selection ?: JSONObject.NULL)
+        .put("canGoBack", canGoBack)
+        .put("external", external ?: JSONObject.NULL)
+        .put("results", JSONArray().apply {
+            results.forEach { (resultCfi, text) -> put(JSONObject().put("cfi", resultCfi).put("text", text)) }
+        })
+        .put("searching", searching)
         .toString()
 
     private fun openSettings(script: String): JSONObject {
@@ -148,9 +175,13 @@ class TrialReaderScreenTest {
         assertEquals("left", settings.getString("align"))
         assertFalse(settings.getBoolean("hyphenate"))
         assertFalse(settings.getBoolean("spread"))
+        assertTrue(settings.getBoolean("footnotes"))
         assertEquals("p { color: red; }", settings.getString("css"))
         assertEquals(
-            setOf("font", "size", "fg", "bg", "indent", "line", "spacing", "margin", "align", "hyphenate", "spread", "css"),
+            setOf(
+                "font", "size", "fg", "bg", "indent", "line", "spacing", "margin", "align",
+                "hyphenate", "spread", "footnotes", "css",
+            ),
             settings.keys().asSequence().toSet(),
         )
     }
@@ -181,6 +212,10 @@ class TrialReaderScreenTest {
         runBlocking { preferences.update { it.copy(fontFace = "PT Serif") } }
         waitFor("font path configured") {
             webView?.configureScripts?.any { it.contains(JSONObject.quote("/fonts/f-ptserif.ttf")) } == true
+        }
+        runBlocking { preferences.update { it.copy(pageFootnotes = false) } }
+        waitFor("footnotes configured") {
+            webView?.configureScripts?.any { it.contains("\"footnotes\":false") } == true
         }
     }
 
@@ -259,6 +294,195 @@ class TrialReaderScreenTest {
         assertEquals(1.1, lineMultiplier(110), 0.0001)
     }
 
+    @Test
+    fun stateParserReadsSelectionHistoryExternalAndSearch() {
+        val selection = JSONObject().put("start", "start-cfi").put("end", "end-cfi").put("text", "chosen words")
+        val parsed = parseTrialState(
+            JSONObject.quote(
+                state(
+                    selection = selection,
+                    canGoBack = true,
+                    external = "https://example.org/x",
+                    results = listOf("epubcfi(/6/4!/2/2:1)" to "found text"),
+                    searching = true,
+                ),
+            ),
+        )!!
+        assertEquals(TrialSelection("start-cfi", "end-cfi", "chosen words"), parsed.selection)
+        assertTrue(parsed.canGoBack)
+        assertEquals("https://example.org/x", parsed.external)
+        assertEquals(listOf(TrialSearchResult("epubcfi(/6/4!/2/2:1)", "found text")), parsed.results)
+        assertTrue(parsed.searching)
+        val empty = parseTrialState(JSONObject.quote(state()))!!
+        assertNull(empty.selection)
+        assertFalse(empty.canGoBack)
+        assertNull(empty.external)
+        assertTrue(empty.results.isEmpty())
+        assertFalse(empty.searching)
+        assertEquals("Visible page text", parseTrialString(JSONObject.quote("Visible page text")))
+        assertNull(parseTrialString("null"))
+    }
+
+    @Test
+    fun safeExternalUrlAllowsOnlyHttpAndHttps() {
+        assertEquals("https://example.org/a", safeExternalUrl("https://example.org/a"))
+        assertEquals("http://example.org/", safeExternalUrl("http://example.org/"))
+        assertNull(safeExternalUrl("javascript:alert(1)"))
+        assertNull(safeExternalUrl("file:///etc/passwd"))
+        assertNull(safeExternalUrl("intent://scan/#Intent;end"))
+        assertNull(safeExternalUrl("https://user:pass@example.org/"))
+        assertNull(safeExternalUrl("https://example.org/a b"))
+        assertNull(safeExternalUrl(""))
+        assertNull(safeExternalUrl(null))
+    }
+
+    @Test
+    fun bookmarksToggleThroughTheExistingMenuAndLibrary() {
+        show()
+        waitFor("WebView created") { webView != null }
+        waitFor("trial opened") { webView?.openScript != null }
+        waitFor("book indexed") { bookId() != null }
+        val id = bookId()!!
+        setState(state(menu = 1))
+        waitFor("menu shown") { rule.onAllNodesWithTag("top-bar").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithContentDescription(activity.getString(R.string.action_bookmark_add)).performClick()
+        waitFor("bookmark saved") { runBlocking { Library.get(activity).bookmarks(id).first().isNotEmpty() } }
+        val bookmark = runBlocking { Library.get(activity).bookmarks(id).first().single() }
+        assertEquals("epubcfi(/6/4!/2/1:0)", bookmark.xpointer)
+        assertEquals("Visible page text", bookmark.text)
+        waitFor("bookmark marked") {
+            rule.onAllNodesWithContentDescription(activity.getString(R.string.action_bookmark_remove))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        rule.onNodeWithContentDescription(activity.getString(R.string.action_bookmark_remove)).performClick()
+        waitFor("bookmark removed") { runBlocking { Library.get(activity).bookmarks(id).first().isEmpty() } }
+    }
+
+    @Test
+    fun selectionCreatesQuoteWithBothEndpointsAndQuotesWorkFromContents() {
+        show()
+        waitFor("WebView created") { webView != null }
+        waitFor("trial opened") { webView?.openScript != null }
+        waitFor("book indexed") { bookId() != null }
+        val id = bookId()!!
+        val selected = JSONObject().put("start", "epubcfi(/6/4!/2/1:2)")
+            .put("end", "epubcfi(/6/4!/2/1:8)").put("text", "Selected words")
+        setState(state(selection = selected))
+        waitFor("selection bar") { rule.onAllNodesWithTag("trial-selection-bar").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithContentDescription(activity.getString(R.string.quote_color, 1)).performClick()
+        waitFor("quote saved") { runBlocking { Library.get(activity).quotes(id).first().isNotEmpty() } }
+        val quote = runBlocking { Library.get(activity).quotes(id).first().single() }
+        assertEquals("epubcfi(/6/4!/2/1:2)", quote.start)
+        assertEquals("epubcfi(/6/4!/2/1:8)", quote.end)
+        assertEquals("Selected words", quote.text)
+        assertEquals(QUOTE_COLORS.first(), quote.color)
+        waitFor("selection cleared") { webView?.featureScripts?.any { it.contains("clearSelection") } == true }
+        setState(state(menu = 1))
+        waitFor("menu shown") { rule.onAllNodesWithTag("top-bar").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithContentDescription(activity.getString(R.string.action_contents)).performClick()
+        waitFor("contents sheet") { rule.onAllNodesWithTag("contents").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText(activity.getString(R.string.tab_quotes)).performClick()
+        waitFor("quote listed") { rule.onAllNodesWithText("Selected words").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Selected words").performClick()
+        waitFor("go to quote start") {
+            webView?.goScripts?.any { it.contains("window.trial.go(${JSONObject.quote("epubcfi(/6/4!/2/1:2)")})") } == true
+        }
+        setState(state(menu = 2))
+        waitFor("menu shown again") { rule.onAllNodesWithTag("top-bar").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithContentDescription(activity.getString(R.string.action_contents)).performClick()
+        waitFor("contents sheet again") { rule.onAllNodesWithTag("contents").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText(activity.getString(R.string.tab_quotes)).performClick()
+        waitFor("quote listed again") { rule.onAllNodesWithText("Selected words").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithContentDescription(activity.getString(R.string.action_delete)).performClick()
+        waitFor("quote removed") { runBlocking { Library.get(activity).quotes(id).first().isEmpty() } }
+    }
+
+    @Test
+    fun backReturnsThroughTrialFeatureHistory() {
+        show()
+        waitFor("WebView created") { webView != null }
+        waitFor("trial opened") { webView?.openScript != null }
+        setState(state(menu = 1, canGoBack = true))
+        waitFor("menu shown") { rule.onAllNodesWithTag("top-bar").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithContentDescription(activity.getString(R.string.action_go_back)).performClick()
+        waitFor("feature back called") {
+            webView?.featureScripts?.any { it.contains("features.back") } == true
+        }
+    }
+
+    @Test
+    fun searchUsesTrialFeatureAndResultsGoToCfi() {
+        show()
+        waitFor("WebView created") { webView != null }
+        waitFor("trial opened") { webView?.openScript != null }
+        setState(state(menu = 1))
+        waitFor("menu shown") { rule.onAllNodesWithTag("top-bar").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithContentDescription(activity.getString(R.string.action_search)).performClick()
+        waitFor("search sheet") { rule.onAllNodesWithTag("search-field").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithTag("search-field").performTextInput("needle")
+        rule.onNodeWithContentDescription(activity.getString(R.string.action_search)).performClick()
+        waitFor("feature search called") {
+            webView?.featureScripts?.any { it.contains("features.search(\"needle\")") } == true
+        }
+        setState(state(menu = 1, results = listOf("epubcfi(/6/4!/2/2:3)" to "needle in text")))
+        waitFor("search result shown") { rule.onAllNodesWithText("needle in text").fetchSemanticsNodes().isNotEmpty() }
+        val fakePage = activity.getString(R.string.search_page, 1)
+        assertTrue(rule.onAllNodesWithText(fakePage).fetchSemanticsNodes().isEmpty())
+        rule.onNodeWithText("needle in text").performClick()
+        waitFor("go to result") {
+            webView?.goScripts?.any { it.contains("window.trial.go(${JSONObject.quote("epubcfi(/6/4!/2/2:3)")})") } == true
+        }
+    }
+
+    @Test
+    fun externalLinksRequireConfirmationAndIgnoreUnsafeSchemes() {
+        val opened = Collections.synchronizedList(mutableListOf<String>())
+        show(openExternal = { _, url -> opened.add(url) })
+        waitFor("WebView created") { webView != null }
+        waitFor("trial opened") { webView?.openScript != null }
+        setState(state(external = "https://example.org/book?q=1"))
+        waitFor("confirmation shown") { rule.onAllNodesWithTag("trial-external-open").fetchSemanticsNodes().isNotEmpty() }
+        assertTrue("must wait for confirmation", opened.isEmpty())
+        rule.onNodeWithText("https://example.org/book?q=1").assertIsDisplayed()
+        rule.onNodeWithTag("trial-external-open").performClick()
+        waitFor("opened after confirmation") { opened == listOf("https://example.org/book?q=1") }
+        waitFor("external cleared") { webView?.featureScripts?.any { it.contains("clearExternal") } == true }
+        setState(state(external = "javascript:alert(1)"))
+        waitFor("unsafe cleared") {
+            (webView?.featureScripts?.count { it.contains("clearExternal") } ?: 0) >= 2
+        }
+        assertTrue(rule.onAllNodesWithTag("trial-external-open").fetchSemanticsNodes().isEmpty())
+        assertEquals(listOf("https://example.org/book?q=1"), opened)
+    }
+
+    @Test
+    fun readAloudUsesVisibleTrialTextAndDeviceSpeechOnly() {
+        val request = java.util.concurrent.atomic.AtomicReference<SpeechRequest?>(null)
+        show(speechStarter = { _, run -> request.set(run) })
+        waitFor("WebView created") { webView != null }
+        waitFor("trial opened") { webView?.openScript != null }
+        webView?.speechText = "Visible page text"
+        setState(state(menu = 1))
+        waitFor("menu shown") { rule.onAllNodesWithTag("top-bar").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithTag("readAloud").performClick()
+        waitFor("speech requested") {
+            request.get() != null && webView?.speechTextRequests?.isNotEmpty() == true
+        }
+        val run = request.get()!!
+        assertNull(run.externalTts)
+        val span = runBlocking { run.load("0", 2_000) }
+        assertEquals("Visible page text", span?.range?.text)
+        runBlocking {
+            val first = requireNotNull(run.load("0", 8))
+            assertEquals("Visible ", first.range.text)
+            val next = requireNotNull(first.next)
+            assertTrue(run.moveTo(next))
+            assertEquals("0", run.previous(next))
+            assertEquals("page text", run.load(next, 12)?.range?.text)
+            assertNull(run.load("-1", 8))
+        }
+    }
+
     private class FakeTrialWebView(context: Context) : WebView(context) {
         @Volatile
         var stateJson: String = JSONObject()
@@ -269,7 +493,15 @@ class TrialReaderScreenTest {
             .put("toc", JSONArray().put(JSONObject().put("label", "Chapter 1").put("href", "c1.xhtml")))
             .put("fraction", 0.25)
             .put("menu", 0)
+            .put("selection", JSONObject.NULL)
+            .put("canGoBack", false)
+            .put("external", JSONObject.NULL)
+            .put("results", JSONArray())
+            .put("searching", false)
             .toString()
+
+        @Volatile
+        var speechText: String = "Visible page text"
 
         @Volatile
         var openScript: String? = null
@@ -277,6 +509,8 @@ class TrialReaderScreenTest {
         val configureScripts: MutableList<String> = Collections.synchronizedList(mutableListOf())
         val goScripts: MutableList<String> = Collections.synchronizedList(mutableListOf())
         val turnScripts: MutableList<String> = Collections.synchronizedList(mutableListOf())
+        val featureScripts: MutableList<String> = Collections.synchronizedList(mutableListOf())
+        val speechTextRequests: MutableList<String> = Collections.synchronizedList(mutableListOf())
 
         override fun evaluateJavascript(script: String, resultCallback: ValueCallback<String>?) {
             val answer: String? = when {
@@ -288,8 +522,16 @@ class TrialReaderScreenTest {
                     configureScripts.add(script)
                     null
                 }
+                script.contains("speechText") -> {
+                    speechTextRequests.add(script)
+                    JSONObject.quote(speechText)
+                }
                 script.contains("window.trial.go(") -> {
                     goScripts.add(script)
+                    null
+                }
+                script.contains("window.trial.features") -> {
+                    featureScripts.add(script)
                     null
                 }
                 script.contains("window.trial.next(") || script.contains("window.trial.prev(") ||

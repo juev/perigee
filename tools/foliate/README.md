@@ -1,4 +1,4 @@
-# Foliate trial reader assets (stage 1)
+# Foliate trial reader assets (stages 1 and 2)
 
 Owned paths: `app/src/foliate/assets/` (including `index.html` and
 `reader.js`) and `tools/foliate/`.  The Android host serves these files from
@@ -16,7 +16,7 @@ reader needs:
   SHA-256 `4878cd5f04073af5046ea543da73a963a7f9e1a4b30ddc63ac86cea5adf02f38`.
 - Files fetched into the git-ignored paths next to `index.html`:
   `LICENSE`, `view.js`, `epub.js`, `epubcfi.js`, `progress.js`,
-  `overlayer.js`, `text-walker.js`, `paginator.js`, `vendor/zip.js`,
+  `overlayer.js`, `text-walker.js`, `search.js`, `paginator.js`, `vendor/zip.js`,
   `LICENSE.zip.js` and `UPSTREAM.json`.  This matches the earlier standalone
   probe layout, so a host allow-list for root `*.js` and `vendor/*.js` works.
   No `fflate.js`/MOBI, no PDF, no CBZ, no UI modules.
@@ -76,11 +76,11 @@ navigation/`window.open`/`fetch`/parent-bridge attempts).
 ## Host contract and security
 
 - `window.trial` exists synchronously when `reader.js` starts evaluating.
-  `state()` returns `{ready, error, cfi, title, toc: [{label, href}], fraction, menu}`;
+  `state()` returns `{ready, error, cfi, title, toc: [{label, href}], fraction, menu, popupOpen, selection, results, searching, canGoBack, external}`;
   `open(settings, cfi)` opens `/book.epub` once; `configure(settings)`,
   `go(href)`, `next()`, `prev()`, `seek(fraction)` return promises.
 - Settings keys: `font` (`/fonts/<key>` or empty), `size` (CSS px), `fg`,
-  `bg` (CSS colors), `indent` (em), `line` (multiplier), `margin` (CSS px),
+  `bg` (CSS colors), `indent` (em), `line` (multiplier), `spacing` (em), `footnotes` (bool), `margin` (CSS px),
   `align` (CSS), `hyphenate` (bool), `spread` (bool), `css` (owner CSS).
   Partial `configure()` preserves omitted settings.
 - `index.html` has a Content-Security-Policy allowing only same-origin

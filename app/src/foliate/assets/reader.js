@@ -22,6 +22,7 @@ const DEFAULT_SETTINGS = Object.freeze({
     align: 'justify',
     hyphenate: true,
     spread: false,
+    footnotes: true,
     css: '',
 })
 
@@ -40,6 +41,7 @@ const state = {
 
 let view = null
 let passage = null
+let notes = null
 let settings = { ...DEFAULT_SETTINGS }
 let ownerCss = ''
 let opening = null
@@ -115,6 +117,7 @@ function normalizeSettings(input, base = DEFAULT_SETTINGS) {
         align: has('align') && typeof source.align === 'string' && ALIGN.has(source.align)
             ? source.align : base.align,
         hyphenate: has('hyphenate') ? source.hyphenate === true : base.hyphenate,
+        footnotes: has('footnotes') ? source.footnotes === true : base.footnotes,
         spread: has('spread') ? source.spread === true : base.spread,
         css: has('css') && typeof source.css === 'string' ? source.css : base.css,
     }
@@ -301,6 +304,7 @@ async function applySettings(s, rerender = true, restoreCfi = '') {
         try { await view.goTo(restoreCfi) } catch (_) { /* position stays if invalid */ }
         await settle(1)
     }
+    await notes.refresh()
     updateStateFromLocation()
 }
 
@@ -341,7 +345,7 @@ function selectionNonEmpty(doc) {
 }
 
 function onPointerDown(event) {
-    if (event.isPrimary === false) return
+    if (notes?.popupOpen || event.isPrimary === false) return
     if (event.pointerType === 'mouse' && event.button !== 0) return
     if (activeGesture) return
     const { x, y } = eventPoint(event)
@@ -462,6 +466,7 @@ async function open(settingsArg, cfi) {
                 const href = event.detail?.href
                 if (typeof href === 'string') {
                     if (view.book?.isExternal?.(href)) event.preventDefault()
+                    else passage = null
                 }
             })
             view.addEventListener('relocate', event => {
@@ -475,6 +480,10 @@ async function open(settingsArg, cfi) {
                 updateFromLoad(event.detail?.doc)
             })
             await view.open('/book.epub')
+            const { installFeatures } = await import('./features.js')
+            const { installNotes } = await import('./notes.js')
+            notes = installNotes(view, () => settings)
+            api.features = installFeatures(view, go)
             // Deny manifest script resources before any section is loaded.
             view.book?.transformTarget?.addEventListener('load', event => {
                 if (event.detail?.isScript) event.detail.allow = false
@@ -514,6 +523,7 @@ async function open(settingsArg, cfi) {
                 }
                 updateStateFromLocation()
             }
+            await notes.refresh()
             passage = startLocation || null
             state.ready = true
             return true
@@ -626,11 +636,14 @@ const api = {
             toc: state.toc.map(item => ({ label: item.label, href: item.href })),
             fraction: state.fraction,
             menu: state.menu,
+            popupOpen: !!notes?.popupOpen,
+            ...api.features?.state(),
         }
     },
     open,
     configure,
     go,
+    closePopup() { notes?.closePopup() },
     next() { return turn('next') },
     prev() { return turn('prev') },
     seek,

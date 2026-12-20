@@ -1,0 +1,626 @@
+package org.evsyukov.perigee.reader
+
+import android.accessibilityservice.AccessibilityServiceInfo
+import android.app.UiAutomation
+import android.view.accessibility.AccessibilityNodeInfo
+import android.webkit.WebView
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.ComposeTimeoutException
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.runBlocking
+import org.evsyukov.perigee.BuildConfig
+import org.evsyukov.perigee.data.Alignment
+import org.evsyukov.perigee.data.ColorScheme
+import org.evsyukov.perigee.data.ReaderPreferences
+import org.evsyukov.perigee.data.ReaderPrefs
+import org.evsyukov.perigee.ui.PerigeeTheme
+import org.json.JSONObject
+import org.json.JSONTokener
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** Stage 2 features in the real packaged Android WebView, on the public synthetic TestBook. */
+@RunWith(AndroidJUnit4::class)
+class TrialPackagedFeaturesTest {
+    @get:Rule
+    val rule = createAndroidComposeRule<ComponentActivity>()
+
+    private val activity get() = rule.activity
+    private val preferences by lazy { ReaderPreferences.get(activity) }
+    private lateinit var book: File
+
+    @Volatile
+    private var webView: WebView? = null
+
+    @Before
+    fun freshBook() {
+        assumeTrue(BuildConfig.FOLIATE_TRIAL)
+        webView = null
+        runBlocking { preferences.update { ReaderPrefs() } }
+        book = TestBook.epub(
+            File(activity.cacheDir, "packaged-features-${System.nanoTime()}.epub"),
+            title = BOOK_TITLE,
+            note = NOTE_TEXT,
+        )
+    }
+
+    private fun openReader() {
+        rule.setContent {
+            PerigeeTheme {
+                TrialReaderScreen(
+                    file = book,
+                    onClose = {},
+                    webViewFactory = { context, file, fonts ->
+                        trialWebView(context, file, fonts).also { webView = it }
+                    },
+                )
+            }
+        }
+        rule.waitUntil(15_000L) { webView != null }
+        waitForState("the packaged trial reader opens") { it.ready && !it.cfi.isNullOrBlank() }
+    }
+
+    private fun evaluateRaw(script: String, timeoutMillis: Long = 10_000L): String? {
+        val latch = CountDownLatch(1)
+        val result = AtomicReference<String?>()
+        rule.runOnUiThread {
+            val view = webView
+            if (view == null) {
+                latch.countDown()
+                return@runOnUiThread
+            }
+            try {
+                view.evaluateJavascript(script) { value ->
+                    result.set(value)
+                    latch.countDown()
+                }
+            } catch (error: RuntimeException) {
+                result.set(JSONObject.quote("error: ${error.message}"))
+                latch.countDown()
+            }
+        }
+        if (!latch.await(timeoutMillis, TimeUnit.MILLISECONDS)) {
+            throw AssertionError("WebView did not answer in ${timeoutMillis}ms")
+        }
+        return result.get()
+    }
+
+    private fun decode(raw: String?): Any? {
+        if (raw.isNullOrBlank() || raw == "null" || raw == "undefined") return null
+        return JSONTokener(raw).nextValue()
+    }
+
+    private fun evaluateString(script: String, timeoutMillis: Long = 10_000L): String? =
+        decode(evaluateRaw(script, timeoutMillis)) as? String
+
+    private fun evaluateJson(script: String, timeoutMillis: Long = 10_000L): JSONObject? {
+        val text = evaluateString(script, timeoutMillis) ?: return null
+        if (text.isBlank() || text == "null") return null
+        return JSONObject(text)
+    }
+
+    private fun readState(): TrialPageState? {
+        val script = """
+            (function () {
+              try {
+                if (!window.trial || typeof window.trial.state !== 'function') return 'null';
+                return JSON.stringify(window.trial.state());
+              } catch (error) {
+                return 'null';
+              }
+            })()
+        """.trimIndent()
+        val raw = evaluateString(script) ?: return null
+        return parseTrialState(raw)
+    }
+
+    private fun waitForState(
+        what: String,
+        timeoutMillis: Long = 40_000L,
+        accept: (TrialPageState) -> Boolean,
+    ): TrialPageState {
+        val last = AtomicReference<TrialPageState?>()
+        try {
+            rule.waitUntil(timeoutMillis) {
+                val state = readState()
+                if (state != null) last.set(state)
+                state != null && state.error == null && accept(state)
+            }
+        } catch (error: ComposeTimeoutException) {
+            throw AssertionError("$what; last state: ${last.get()}", error)
+        }
+        return checkNotNull(last.get())
+    }
+
+    private fun waitForJs(
+        what: String,
+        timeoutMillis: Long = 20_000L,
+        script: String,
+        accept: (JSONObject) -> Boolean,
+    ): JSONObject {
+        val last = AtomicReference<JSONObject?>()
+        try {
+            rule.waitUntil(timeoutMillis) {
+                val json = evaluateJson(script)
+                if (json != null) last.set(json)
+                json != null && accept(json)
+            }
+        } catch (error: ComposeTimeoutException) {
+            throw AssertionError("$what; last JavaScript result: ${last.get()}", error)
+        }
+        return checkNotNull(last.get())
+    }
+
+    private fun inspectionScript(body: String): String = """
+        (function () {
+          try {
+            const view = document.querySelector('foliate-view');
+            const contents = view && view.renderer && view.renderer.getContents
+              ? view.renderer.getContents() : [];
+            const content = contents && contents.length ? contents[0] : null;
+            const doc = content && content.doc;
+            if (!doc || !doc.body) return JSON.stringify({ ok: false, error: 'no book document' });
+            const lastText = view && view.lastLocation && view.lastLocation.range
+              ? view.lastLocation.range.toString() : '';
+            const speech = window.trial && window.trial.features
+              && typeof window.trial.features.speechText === 'function'
+              ? window.trial.features.speechText() : '';
+            $body
+          } catch (error) {
+            return JSON.stringify({ ok: false, error: String(error) });
+          }
+        })()
+    """.trimIndent()
+
+    @Test
+    fun renderedPageAppliesReaderTypographyAndOwnerCss() {
+        runBlocking {
+            preferences.update {
+                ReaderPrefs(
+                    fontSize = 22,
+                    colorScheme = ColorScheme.Day,
+                    paragraphIndent = true,
+                    lineSpacingPercent = 140,
+                    pageMargins = true,
+                    alignment = Alignment.Left,
+                    hyphenation = false,
+                    userCss = "p { color: rgb(1, 2, 3); }",
+                )
+            }
+        }
+        openReader()
+        val script = inspectionScript(
+            """
+            const p = Array.from(doc.querySelectorAll('body p'))
+              .find(el => (el.textContent || '').trim().startsWith('Paragraph 1.'));
+            if (!p) return JSON.stringify({ ok: false, error: 'Paragraph 1 not rendered' });
+            const ps = doc.defaultView.getComputedStyle(p);
+            const bs = doc.defaultView.getComputedStyle(doc.body);
+            const rs = doc.defaultView.getComputedStyle(doc.documentElement);
+            const owner = doc.querySelector('style[data-trial-owner]');
+            return JSON.stringify({
+              ok: true,
+              bodyColor: bs.color,
+              bodyBackground: bs.backgroundColor,
+              rootColor: rs.color,
+              rootBackground: rs.backgroundColor,
+              fontSize: ps.fontSize,
+              lineHeight: ps.lineHeight,
+              textIndent: ps.textIndent,
+              textAlign: ps.textAlign,
+              hyphens: ps.hyphens || ps.webkitHyphens || '',
+              color: ps.color,
+              ownerPresent: !!owner,
+              ownerText: owner ? owner.textContent : ''
+            });
+            """,
+        )
+        val rendered = waitForJs("reader settings and owner CSS render in the book", script = script) {
+            it.optBoolean("ok") &&
+                it.optString("fontSize") == "22px" &&
+                it.optString("color") == "rgb(1, 2, 3)"
+        }
+        assertEquals("rgb(255, 255, 255)", rendered.getString("bodyBackground"))
+        assertEquals("rgb(0, 0, 0)", rendered.getString("bodyColor"))
+        assertEquals("rgb(0, 0, 0)", rendered.getString("rootColor"))
+        assertEquals("rgb(255, 255, 255)", rendered.getString("rootBackground"))
+        assertEquals(30.8, rendered.getString("lineHeight").removeSuffix("px").toDouble(), 0.6)
+        assertEquals(26.4, rendered.getString("textIndent").removeSuffix("px").toDouble(), 0.6)
+        assertEquals("left", rendered.getString("textAlign"))
+        assertEquals("none", rendered.getString("hyphens"))
+        assertTrue(rendered.getBoolean("ownerPresent"))
+        assertTrue(rendered.getString("ownerText").contains("@layer owner"))
+        assertTrue(rendered.getString("ownerText").contains("rgb(1, 2, 3)"))
+    }
+
+    @Test
+    fun packedNotesRenderCompactlyAndOpenAsPopupOnTap() {
+        openReader()
+        val script = inspectionScript(
+            """
+            const root = doc.documentElement;
+            const slots = Array.from(root.querySelectorAll('[data-notes-slot]')).map(slot => ({
+              leaf: Number(slot.getAttribute('data-notes-leaf')),
+              notes: Array.from(slot.querySelectorAll('[data-notes-note]')).map(note => ({
+                forId: note.getAttribute('data-notes-for') || '',
+                text: note.textContent || ''
+              }))
+            }));
+            const note = doc.getElementById('note');
+            const popup = document.querySelector('[data-notes-popup]');
+            const popupBody = popup ? popup.querySelector('[data-notes-popup-body]') : null;
+            const citation = doc.querySelector('a[href^="#note"]');
+            return JSON.stringify({
+              ok: true,
+              slots: slots,
+              hidden: Array.from(doc.querySelectorAll('[data-notes-hidden]'))
+                .map(el => el.id || ''),
+              reserve: parseFloat(root.style.paddingBottom || '0') || 0,
+              noteHidden: !!(note && note.hasAttribute('data-notes-hidden')),
+              noteParent: note && note.parentElement ? note.parentElement.localName : '',
+              citation: citation ? (citation.getAttribute('href') || '') : '',
+              popupVisible: !!(popup && !popup.hidden),
+              popupText: popupBody ? (popupBody.textContent || '') : '',
+              wrappers: doc.querySelectorAll('.note-page').length,
+              scripts: doc.querySelectorAll('script').length
+            });
+            """,
+        )
+
+        val compact = waitForJs("compact note is placed beside its citation", script = script) {
+            it.optBoolean("ok") &&
+                (it.optJSONArray("slots")?.length() ?: 0) > 0 &&
+                it.optBoolean("noteHidden")
+        }
+        assertTrue(compact.getString("citation").startsWith("#note"))
+        val slots = compact.getJSONArray("slots")
+        assertTrue("a compact note slot is present", slots.length() > 0)
+        var compactText = ""
+        for (index in 0 until slots.length()) {
+            val slot = slots.getJSONObject(index)
+            val notes = slot.getJSONArray("notes")
+            for (noteIndex in 0 until notes.length()) {
+                compactText += notes.getJSONObject(noteIndex).optString("text")
+            }
+        }
+        assertTrue("the compact slot has the note text: $compactText", compactText.contains(NOTE_TOKEN))
+        assertTrue("the original note keeps its place in the body", compact.getString("noteParent") == "body")
+        assertTrue("space is reserved at the bottom of the page", compact.getDouble("reserve") > 0.0)
+        assertTrue("no wrapper elements are added", compact.getInt("wrappers") == 0)
+        assertTrue("no scripts are added", compact.getInt("scripts") == 0)
+
+        runBlocking { preferences.update { it.copy(pageFootnotes = false) } }
+        val popupMode = waitForJs("popup mode removes compact slots and hiding", script = script) {
+            it.optBoolean("ok") &&
+                (it.optJSONArray("slots")?.length() ?: -1) == 0 &&
+                !it.optBoolean("noteHidden") &&
+                it.optDouble("reserve", -1.0) == 0.0
+        }
+        assertFalse(popupMode.getBoolean("popupVisible"))
+
+        val cfiBefore = waitForState("reader ready before popup") { true }.cfi
+        val clicked = evaluateJson(
+            inspectionScript(
+                """
+                const citation = doc.querySelector('a[href^="#note"]');
+                if (!citation) return JSON.stringify({ ok: false, error: 'note citation missing' });
+                const href = citation.getAttribute('href');
+                citation.click();
+                return JSON.stringify({ ok: true, href: href });
+                """,
+            ),
+        )
+        assertNotNull(clicked)
+        assertTrue(clicked!!.getBoolean("ok"))
+
+        waitForState("popup note opens from a citation tap") { it.popupOpen }
+        val opened = waitForJs("popup shows the note text", script = script) {
+            it.optBoolean("popupVisible") && it.optString("popupText").contains(NOTE_TOKEN)
+        }
+        assertTrue(opened.getString("popupText").contains(NOTE_TOKEN))
+        assertEquals(cfiBefore, waitForState("the popup does not move the page") { true }.cfi)
+
+        val closed = evaluateString(
+            """
+            (function () {
+              const button = document.querySelector('[data-notes-popup-close]');
+              if (!button) return 'missing';
+              button.click();
+              return 'clicked';
+            })()
+            """.trimIndent(),
+        )
+        assertEquals("clicked", closed)
+        waitForState("the popup closes") { !it.popupOpen }
+        waitForJs("the popup overlay is hidden", script = script) { !it.optBoolean("popupVisible") }
+
+        runBlocking { preferences.update { it.copy(pageFootnotes = true) } }
+        waitForJs("compact notes return after switching back", script = script) {
+            it.optBoolean("ok") &&
+                (it.optJSONArray("slots")?.length() ?: 0) > 0 &&
+                it.optBoolean("noteHidden")
+        }
+    }
+
+    @Test
+    fun realSelectionProducesDistinctNavigableEndpoints() {
+        openReader()
+        val phrase = "quick brown fox jumps over the lazy dog"
+        val selectionResult = evaluateJson(
+            inspectionScript(
+                """
+                const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT, {
+                  acceptNode(node) {
+                    const parent = node.parentElement;
+                    if (!parent) return NodeFilter.FILTER_REJECT;
+                    const name = parent.localName.toLowerCase();
+                    if (name === 'script' || name === 'style' || name === 'noscript') {
+                      return NodeFilter.FILTER_REJECT;
+                    }
+                    return NodeFilter.FILTER_ACCEPT;
+                  }
+                });
+                for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+                  if (!(node.nodeValue || '').includes('Paragraph 30.')) continue;
+                  const at = node.nodeValue.indexOf(${JSONObject.quote(phrase)});
+                  if (at < 0) continue;
+                  const range = doc.createRange();
+                  range.setStart(node, at);
+                  range.setEnd(node, at + ${phrase.length});
+                  const selection = doc.defaultView.getSelection();
+                  selection.removeAllRanges();
+                  selection.addRange(range);
+                  return JSON.stringify({
+                    ok: true,
+                    text: range.toString(),
+                    selectionText: selection.toString(),
+                    nodeText: node.nodeValue.slice(0, 40)
+                  });
+                }
+                return JSON.stringify({ ok: false, error: 'passage not found' });
+                """,
+            ),
+        )
+        assertNotNull(selectionResult)
+        assertTrue(selectionResult!!.getBoolean("ok"))
+        assertEquals(phrase, selectionResult.getString("text"))
+        assertEquals(phrase, selectionResult.getString("selectionText"))
+
+        val state = waitForState("the real WebView selection reaches the host contract") {
+            it.selection?.text == phrase
+        }
+        val selection = state.selection!!
+        assertTrue("start is a CFI: ${selection.start}", selection.start.startsWith("epubcfi("))
+        assertTrue("end is a CFI: ${selection.end}", selection.end.startsWith("epubcfi("))
+        assertNotEquals("selection endpoints are distinct", selection.start, selection.end)
+
+        val endpoints = evaluateJson(
+            inspectionScript(
+                """
+                const startNavigation = view.resolveNavigation(${JSONObject.quote(selection.start)});
+                const endNavigation = view.resolveNavigation(${JSONObject.quote(selection.end)});
+                if (!startNavigation || !endNavigation) {
+                  return JSON.stringify({ ok: false, error: 'unresolved endpoint CFI' });
+                }
+                if (startNavigation.index !== endNavigation.index) {
+                  return JSON.stringify({ ok: false, error: 'endpoints in different sections' });
+                }
+                const loaded = view.renderer.getContents()
+                  .find(item => item.index === startNavigation.index);
+                if (!loaded) return JSON.stringify({ ok: false, error: 'section is not loaded' });
+                const startAnchor = startNavigation.anchor(doc);
+                const endAnchor = endNavigation.anchor(doc);
+                const reconstructed = doc.createRange();
+                reconstructed.setStart(startAnchor.startContainer, startAnchor.startOffset);
+                reconstructed.setEnd(endAnchor.endContainer, endAnchor.endOffset);
+                return JSON.stringify({
+                  ok: true,
+                  text: reconstructed.toString(),
+                  startCollapsed: startAnchor.collapsed,
+                  endCollapsed: endAnchor.collapsed
+                });
+                """,
+            ),
+        )
+        assertNotNull(endpoints)
+        assertTrue(endpoints!!.getBoolean("ok"))
+        assertEquals("both endpoint CFIs reconstruct the selected text", phrase, endpoints.getString("text"))
+        assertTrue(endpoints.getBoolean("startCollapsed"))
+        assertTrue(endpoints.getBoolean("endCollapsed"))
+
+        evaluateString(
+            """
+            (function () {
+              if (!window.trial || !window.trial.features) return 'missing';
+              window.trial.go(${JSONObject.quote(selection.start)});
+              return JSON.stringify('started');
+            })()
+            """.trimIndent(),
+        )
+        waitForJs(
+            "the selection start CFI navigates to the passage",
+            script = inspectionScript(
+                "return JSON.stringify({ ok: true, speech: speech, lastText: lastText });",
+            ),
+        ) {
+            it.optString("speech").contains("Paragraph 30.") ||
+                it.optString("lastText").contains("Paragraph 30.")
+        }
+        evaluateString(
+            """
+            (function () {
+              window.trial.go(${JSONObject.quote(selection.end)});
+              return JSON.stringify('started');
+            })()
+            """.trimIndent(),
+        )
+        waitForJs(
+            "the selection end CFI navigates to the passage",
+            script = inspectionScript(
+                "return JSON.stringify({ ok: true, speech: speech, lastText: lastText });",
+            ),
+        ) {
+            it.optString("speech").contains("Paragraph 30.") ||
+                it.optString("lastText").contains("Paragraph 30.")
+        }
+
+        evaluateString(
+            "(function () { window.trial.features.clearSelection(); return JSON.stringify('cleared'); })()",
+        )
+        waitForState("the selection clears") { it.selection == null }
+        val cleared = evaluateJson(
+            inspectionScript(
+                """
+                const selection = doc.defaultView.getSelection();
+                return JSON.stringify({
+                  ok: true,
+                  ranges: selection ? selection.rangeCount : -1
+                });
+                """,
+            ),
+        )
+        assertNotNull(cleared)
+        assertEquals(0, cleared!!.getInt("ranges"))
+    }
+
+    @Test
+    fun searchFindsSyntheticTextAndKeepsTheRenderedDom() {
+        openReader()
+        val before = evaluateString(
+            inspectionScript("return JSON.stringify(doc.body.innerHTML);"),
+        )
+        assertNotNull(before)
+
+        val query = "Paragraph 37."
+        val started = evaluateJson(
+            """
+            (function () {
+              try {
+                if (!window.trial || !window.trial.features) {
+                  return JSON.stringify({ ok: false, error: 'features missing' });
+                }
+                window.__packagedSearch = window.trial.features.search(${JSONObject.quote(query)});
+                return JSON.stringify({ ok: true, state: window.trial.features.state() });
+              } catch (error) {
+                return JSON.stringify({ ok: false, error: String(error) });
+              }
+            })()
+            """.trimIndent(),
+        )
+        assertNotNull(started)
+        assertTrue(started!!.getBoolean("ok"))
+        assertTrue("searching is true before the first await", started.getJSONObject("state").getBoolean("searching"))
+
+        val found = waitForState("the search returns a result and finishes") {
+            !it.searching && it.results.isNotEmpty()
+        }
+        assertEquals("one synthetic paragraph matches", 1, found.results.size)
+        val result = found.results.single()
+        assertTrue("the result is a CFI: ${result.cfi}", result.cfi.startsWith("epubcfi("))
+        assertTrue("the excerpt names the paragraph: ${result.text}", result.text.contains(query))
+
+        val after = evaluateString(
+            inspectionScript("return JSON.stringify(doc.body.innerHTML);"),
+        )
+        assertEquals("search leaves the rendered book DOM untouched", before, after)
+
+        val cfiBefore = found.cfi
+        evaluateString(
+            "(function () { window.trial.go(${JSONObject.quote(result.cfi)}); return JSON.stringify('started'); })()",
+        )
+        waitForJs(
+            "the search result CFI navigates to the match",
+            script = inspectionScript(
+                "return JSON.stringify({ ok: true, speech: speech, lastText: lastText, cfi: window.trial.state().cfi });",
+            ),
+        ) {
+            it.optString("speech").contains("Paragraph 37.") ||
+                it.optString("lastText").contains("Paragraph 37.")
+        }
+        assertNotEquals(cfiBefore, waitForState("the reader moved to the search result") { true }.cfi)
+    }
+
+    @Test
+    fun accessibilityExposesRegionFrameLabelAndBookText() {
+        openReader()
+        val attrs = evaluateJson(
+            inspectionScript(
+                """
+                const frame = doc.defaultView.frameElement;
+                const heading = doc.querySelector('h1');
+                return JSON.stringify({
+                  ok: true,
+                  role: view.getAttribute('role') || '',
+                  label: view.getAttribute('aria-label') || '',
+                  frameTitle: frame ? (frame.getAttribute('title') || '') : '',
+                  frameLabel: frame ? (frame.getAttribute('aria-label') || '') : '',
+                  heading: heading ? (heading.textContent || '').trim() : ''
+                });
+                """,
+            ),
+        )
+        assertNotNull(attrs)
+        attrs!!
+        assertEquals("region", attrs.getString("role"))
+        assertEquals(BOOK_TITLE, attrs.getString("label"))
+        assertEquals(BOOK_TITLE, attrs.getString("frameTitle"))
+        assertEquals(BOOK_TITLE, attrs.getString("frameLabel"))
+        assertEquals(BOOK_TITLE, attrs.getString("heading"))
+
+        waitForAndroidAccessibilityText()
+    }
+
+    private fun waitForAndroidAccessibilityText(timeoutMillis: Long = 20_000L) {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val automation = instrumentation.getUiAutomation(
+            UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES,
+        )
+        val previousFlags = automation.serviceInfo.flags
+        fun containsVisible(node: AccessibilityNodeInfo, match: (AccessibilityNodeInfo) -> Boolean): Boolean {
+            if (node.isVisibleToUser && match(node)) return true
+            for (index in 0 until node.childCount) {
+                val child = node.getChild(index) ?: continue
+                if (containsVisible(child, match)) return true
+            }
+            return false
+        }
+        try {
+            automation.serviceInfo = automation.serviceInfo.apply {
+                flags = previousFlags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+            }
+            rule.waitUntil(timeoutMillis) {
+                automation.windows.asSequence().mapNotNull { it.root }
+                    .filter { it.packageName?.toString() == activity.packageName }
+                    .any { root ->
+                        containsVisible(root) { node ->
+                            val text = node.text?.toString().orEmpty()
+                            val description = node.contentDescription?.toString().orEmpty()
+                            text.contains("Paragraph 1.") || description.contains(BOOK_TITLE)
+                        }
+                    }
+            }
+        } finally {
+            automation.serviceInfo = automation.serviceInfo.apply { flags = previousFlags }
+        }
+    }
+
+    private companion object {
+        const val BOOK_TITLE = "Packaged Stage Two Fixture"
+        const val NOTE_TOKEN = "NOTE_PACKAGED_TOKEN"
+        const val NOTE_TEXT = "NOTE_PACKAGED_TOKEN: a short synthetic note beside the citing line."
+    }
+}

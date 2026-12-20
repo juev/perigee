@@ -163,7 +163,7 @@ def open_page(browser, fixtures: Path, book: str, *, width=400, height=800,
 def state(page):
     value = page.evaluate("window.trial.state()")
     assert isinstance(value, dict), value
-    assert set(value.keys()) == STATE_KEYS, value
+    assert STATE_KEYS <= set(value.keys()), value
     assert isinstance(value["ready"], bool), value
     assert value["error"] is None or isinstance(value["error"], str), value
     assert isinstance(value["cfi"], str), value

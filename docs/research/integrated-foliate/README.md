@@ -101,3 +101,99 @@ indent, spacing, margin, alignment and hyphenation. Compare the actual paragraph
 not the settings display. Rotate to a spread and back, close and reopen, then kill
 the background process and resume. Record first and last words, blanks and repeats.
 Use copies only. Do not connect an account. A single session is not sustained reading.
+
+### Why the first APK was larger (not a matched benchmark)
+
+`python3 docs/research/integrated-foliate/apk_size.py perigee-0.8.0-rc6.apk perigee-foliate.apk`
+compares the [release control](https://github.com/juev/perigee/releases/tag/v0.8.0-rc6)
+(SHA-256 `8370b55eb387181984b5a7386978f2a206a8c8b464c6cd48c1b4066d8e845662`)
+with the signed stage 1 artifact below. Both published checksums passed.
+
+| APK bytes | RC6 release | Trial debug |
+|---|---:|---:|
+| DEX | 3,858,924 | 37,984,332 |
+| Native reader | 11,346,900 | 15,470,400 |
+| Fonts | 1,719,551 | 1,826,770 |
+| Web assets including notices | 0 | 69,670 |
+| Other entries | 2,212,033 | 2,756,936 |
+| Packaging | 101,907 | 94,007 |
+| Total | 19,239,315 | 58,202,115 |
+
+DEX accounts for 87.58% of the difference. Shrinking is enabled for release,
+not debug. Both include crengine, with arm64 plus ARMv7 in RC6 versus arm64
+plus x86_64 for the trial emulator. All six TTF payloads compared byte-identical
+after extraction. This breakdown is not the incremental cost of Foliate: compare
+matching variants, ABIs and build settings in stage 4.
+
+### Stage 1 verdict — usable for fixture testing, not a migration
+
+[Source c130504](https://github.com/juev/perigee/tree/c130504a63eddb643618233af56033b2ff6233ef) · [Actions run](https://github.com/juev/perigee/actions/runs/50554630753) · [APK artifact](https://github.com/juev/perigee/actions/runs/50554630753/artifacts/17336955444) · [XML reports](https://github.com/juev/perigee/actions/runs/50554630753/artifacts/17337240470).
+
+`perigee-foliate.apk`: 58,202,115 bytes, SHA-256
+`2a853e08b670f7496ed01fb15eb47d724ae209ff2ee391212f26d6b17e6df149`.
+Debug certificate SHA-256 `02734e207926a3d312622eba76c3e4cfdff288433e064f98129760d3488bf9ce`.
+The downloaded APK passed `verify.py`, `sha256sum -c` and v2 signature verification.
+Package, label and all three provider prefixes matched; no INTERNET or OIDC callback.
+Both arm64-v8a and x86_64 include the native library. The packaged HTML, reader,
+paginator, view, EPUB loader and ZIP module matched the prepared source bytes.
+
+The retained XML shows 13 archive and 9 WebView JVM tests and 8 API 36 emulator
+tests without skips or failures. One test used the packaged WebView, turned a
+page, waited for persistence and recreated the Compose subtree. The other screen
+contract tests did not independently render every setting on Android. The import
+test used injected streams, not a third-party provider. Recreate the phone sample
+with `python3 tools/foliate/make_fixtures.py OUTPUT_DIR` at that source revision;
+`trial.epub` SHA-256 `090cb32c8da55184198037332f07ba32a5a375484ff4c367fce4e16fbee0892a`.
+
+[Ordinary PR CI](https://github.com/juev/perigee/actions/runs/50554666321) passed
+build/lint/JVM, app, modules with bookOrbit 3.3.0 and the latest-server probe.
+The ordinary app XML contained 219 cases, five skipped (three diagnostic and
+two trial-only). No failed-attempt artifact was listed. This is control coverage,
+not proof that a web locator syncs to a second client.
+
+No physical device was attached. Real-book coverage, process death, page fill,
+actual phone typography and sustained comfort remain open. Next: exercise reading
+features against the same isolated host; keep the phone evidence separate.
+
+## 2. Reading features
+
+[Footnotes and coverage](notes.md) · [Search, selection, links, speech and accessibility](features.md).
+The same desktop run loaded both modules. The public `notes.epub` also passed
+the standalone Kotlin archive validator. The initial Chromium replay reported 56 pages, switched modes and checked
+rotation. Review invalidated its no-loss claim: the test counted main-text
+markers in whole chapter documents, not the text drawn on each leaf, and
+could stop early on a repeated page. Do not treat this count as coverage.
+
+The corrected Chromium replay (`tools/foliate/test_notes.py`, 400 × 800)
+reached the terminal leaf after 56 contiguous pages. Concatenated visible ranges
+matched the fixture in order, ignoring whitespace, including the full long note.
+Separate overlay checks passed. Mutating the collected records to skip or repeat
+a leaf, stop early or truncate a sentence failed as intended. These are range
+checks, not pixel or phone evidence.
+
+The first indexing test used distinct IDs only. Repeating each href twice in
+`tools/foliate/test_notes_edges.py` exposed 256 parses for just 128 resources.
+Deduplicating on the pinned reader's section ID yielded 256 unique parses from
+600 entries, unchanged on refresh, zero surviving document weak references in
+this run. Only the first occurrence is indexed; later copies need ordinary
+navigation. Marked notes are excluded from search, even in popup mode. A second
+pass used text only for the host popup to keep publisher markup inside sandboxed
+frames. The Android host requests popup dismissal on Back and disables volume
+turns while it is open. External handoff requires confirmation.
+
+The trial stores both quote endpoints but does not paint persistent quote
+highlights. Bookmarks match exact CFIs. Page numbers are not computed for search
+results; the sheet now omits the label rather than claiming page 1. The
+navigation tests compare JSON-quoted CFIs rather than assuming literal slashes.
+
+An isolated Kotlin replay of the speech callbacks failed with an eight-unit
+limit: the old loader returned the whole input. With linked UTF-16 offsets,
+limits of 2, 8, 18 and 2000 passed round-trip reconstruction and previous/next
+checks on `Visible page text🌍` repeated 350 times without splitting surrogate
+pairs. The Android regression in `TrialReaderScreenTest` requests a shorter
+first span and checks navigation. This is not an audio playback measurement.
+Speech is limited to visible text or a selection; the Android speech
+request disables the external provider. A request or a browser accessibility tree
+is not proof of audible playback, accurate timing or TalkBack behavior. Compact
+footnotes reserve space across a section, even on unaffected pages. A long note
+falls back to authored end matter; this does not match native splitting.

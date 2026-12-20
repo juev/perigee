@@ -631,4 +631,5 @@
     <string name="backup_restore_failed">Não foi possível restaurar a biblioteca. Nada foi alterado.</string>
     <string name="backup_restore_pending">Os registros da biblioteca foram restaurados. O Perigee vai terminar de restaurar as configurações e as capas na próxima vez que for aberto.</string>
     <string name="backup_unsupported">Este backup foi criado com uma versão mais recente do Perigee</string>
+    <string name="trial_open_link">Abrir este link em outro aplicativo?</string>
 </resources>

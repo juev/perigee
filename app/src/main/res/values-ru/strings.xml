@@ -642,4 +642,5 @@
     <string name="backup_restore_failed">Не удалось восстановить библиотеку. Данные не изменены.</string>
     <string name="backup_restore_pending">Записи библиотеки восстановлены. При следующем запуске Perigee закончит перенос настроек и обложек.</string>
     <string name="backup_unsupported">Резервная копия создана более новой версией Perigee</string>
+    <string name="trial_open_link">Открыть ссылку в другом приложении?</string>
 </resources>
