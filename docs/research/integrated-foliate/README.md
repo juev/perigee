@@ -280,6 +280,9 @@ is 58,322,566 bytes, SHA-256 `4c4cab208064b4a0fe05ae3e76fb7f966ff00683dcb9a30270
 Signature and manifest verified; debug signer differs from stage 2.
 
 [PR CI](https://github.com/juev/perigee/actions/runs/50563090250) passed all four jobs.
+The ordinary app XML recorded 244 cases, including 22 expected diagnostic
+or trial skips and no failures; the separate trial run above exercised the
+experimental build.
 Five Foliate contract cases passed on each disposable server leg
 ([3.3.0](https://github.com/juev/perigee/actions/runs/50563090250/artifacts/17340328366),
 [latest](https://github.com/juev/perigee/actions/runs/50563090250/artifacts/17340501965)).
@@ -293,6 +296,25 @@ Proceed to matched comparison, not migration.
 Owner observations on an earlier trial APK (exact build not established).
 These are not emulator results or fixes in `173f624`.
 
+- **Reader unresponsive after switching apps and returning.** Blocking phone
+  report. Test touch before backgrounding, stop/resume, focus, unchanged CFI,
+  a second turn and the Compose menu. An activity lifecycle test is not an
+  actual task switch or a process-death test. No cause established yet.
+- **Literata at 100% is too tight.** Owner-selected family; actual glyph source
+  not verified. Median row pitch was 63 screenshot pixels: count pixels above
+  gray 160 per row excluding 20 px sides, 110 top, 90 bottom; take start deltas
+  of runs longer than 18 rows with over 50 bright pixels per row. Thresholds
+  80 and 100 gave the same median. Trial maps 100% to 1 em, but compact to
+  1.3 em. For normal line height crengine uses the font height (`lvrend.cpp`),
+  not necessarily 1 em. No paired phone control yet; do not infer a scaling
+  factor from a single capture.
+- **Missing page footnote.** A phone capture shows a linked superscript [2]
+  but no note below the text. It also confirms that status icons overlap the
+  first line. The exact build, placement preference, note length and target
+  markup are unknown. Stage 1 had no page-note module. For stage 2 or later,
+  compare a short marked note in `notes.epub` with a legacy numeric link and
+  inspect tap behavior. Do not treat ordinary numeric links as notes solely
+  by appearance. Recheck in dark mode with the page-note setting enabled.
 - **System bars remain visible while reading.** The trial does not call the
   ordinary `ReaderSystemBars` controller. Check reading, menu, dismissal,
   status-bar preference and exit back to the library.
@@ -305,3 +327,12 @@ These are not emulator results or fixes in `173f624`.
   text change after switching and reopening, not just TTF presence in the APK.
 
 Retest on the final phone build before accepting any of these findings as fixed.
+
+## 4. Matched comparison — preparatory checks
+
+The first APK measurement script rejected the verified stage 3 artifact:
+`apksigner` printed `V2 Signer: certificate DN:` rather than the assumed
+`Signer #1 certificate DN:`. After correcting the parser, the same signed APK
+passed (58,322,566 bytes, both native ABIs). A separate negative test exposed
+removal of existing output; the harness now refuses non-empty destinations.
+All 25 comparison self-checks passed locally. These are not build timings.

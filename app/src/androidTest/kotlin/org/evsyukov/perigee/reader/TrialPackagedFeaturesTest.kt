@@ -5,20 +5,31 @@ import android.app.UiAutomation
 import android.view.accessibility.AccessibilityNodeInfo
 import android.webkit.WebView
 import androidx.activity.ComponentActivity
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.ComposeTimeoutException
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performTouchInput
+import androidx.lifecycle.Lifecycle
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.math.abs
 import kotlinx.coroutines.runBlocking
 import org.evsyukov.perigee.BuildConfig
 import org.evsyukov.perigee.data.Alignment
 import org.evsyukov.perigee.data.ColorScheme
 import org.evsyukov.perigee.data.ReaderPreferences
 import org.evsyukov.perigee.data.ReaderPrefs
+import org.evsyukov.perigee.library.ImmersiveNoticeSeen
 import org.evsyukov.perigee.ui.PerigeeTheme
 import org.json.JSONObject
 import org.json.JSONTokener
@@ -36,7 +47,11 @@ import org.junit.runner.RunWith
 /** Stage 2 features in the real packaged Android WebView, on the public synthetic TestBook. */
 @RunWith(AndroidJUnit4::class)
 class TrialPackagedFeaturesTest {
-    @get:Rule
+    // Hiding the system bars triggers SystemUI's first-run immersive notice, which would take input.
+    @get:Rule(order = 0)
+    val noticeSeen = ImmersiveNoticeSeen(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES)
+
+    @get:Rule(order = 1)
     val rule = createAndroidComposeRule<ComponentActivity>()
 
     private val activity get() = rule.activity
@@ -72,6 +87,179 @@ class TrialPackagedFeaturesTest {
         }
         rule.waitUntil(15_000L) { webView != null }
         waitForState("the packaged trial reader opens") { it.ready && !it.cfi.isNullOrBlank() }
+    }
+
+    /** As in the app: the trial page is laid out edge to edge under the system bars. */
+    private fun edgeToEdge() = rule.runOnUiThread { activity.enableEdgeToEdge() }
+
+    private fun insetsSummary(insets: WindowInsetsCompat): String =
+        "status=${insets.isVisible(WindowInsetsCompat.Type.statusBars())} " +
+            "navigation=${insets.isVisible(WindowInsetsCompat.Type.navigationBars())} " +
+            "cutout=${insets.getInsets(WindowInsetsCompat.Type.displayCutout())}"
+
+    private fun waitForInsets(
+        what: String,
+        timeoutMillis: Long = 10_000L,
+        accept: (WindowInsetsCompat) -> Boolean,
+    ): WindowInsetsCompat {
+        val last = AtomicReference<WindowInsetsCompat?>()
+        try {
+            rule.waitUntil(timeoutMillis) {
+                val insets = rule.runOnUiThread { ViewCompat.getRootWindowInsets(activity.window.decorView) }
+                if (insets != null) last.set(insets)
+                insets != null && accept(insets)
+            }
+        } catch (error: ComposeTimeoutException) {
+            throw AssertionError("$what; last insets: ${last.get()?.let(::insetsSummary)}", error)
+        }
+        return checkNotNull(last.get())
+    }
+
+    private fun visibleLineGeometryScript(): String = inspectionScript(
+        """
+        const range = view.lastLocation && view.lastLocation.range;
+        if (!range) return JSON.stringify({ ok: false, error: 'no visible range' });
+        const frame = doc.defaultView.frameElement;
+        if (!frame) return JSON.stringify({ ok: false, error: 'book frame missing' });
+        const frameRect = frame.getBoundingClientRect();
+        const rects = [];
+        const lines = Array.from(range.getClientRects());
+        for (const note of doc.querySelectorAll('[data-notes-slot] [data-notes-note]')) {
+          const noteRange = doc.createRange();
+          noteRange.selectNodeContents(note);
+          lines.push(...noteRange.getClientRects());
+        }
+        for (const rect of lines) {
+          if (rect.width <= 0 || rect.height <= 0) continue;
+          const left = frameRect.left + rect.left;
+          const top = frameRect.top + rect.top;
+          const right = left + rect.width;
+          const bottom = top + rect.height;
+          if (right <= 0 || left >= window.innerWidth || bottom <= 0 || top >= window.innerHeight) continue;
+          rects.push({ left: left, top: top, right: right, bottom: bottom });
+        }
+        if (!rects.length) return JSON.stringify({ ok: false, error: 'no visible line rects' });
+        return JSON.stringify({
+          ok: true,
+          minLeft: Math.min(...rects.map(rect => rect.left)),
+          maxRight: Math.max(...rects.map(rect => rect.right)),
+          firstTop: Math.min(...rects.map(rect => rect.top)),
+          lastBottom: Math.max(...rects.map(rect => rect.bottom)),
+          viewportWidth: window.innerWidth,
+          viewportHeight: window.innerHeight,
+          margin: view.renderer.getAttribute('margin') || ''
+        });
+        """,
+    )
+
+    private fun assertVisibleLinesInsideSafeMargins(marginCss: Int) {
+        val geometry = waitForJs(
+            what = "the real WebView lays out visible lines with a $marginCss px page margin",
+            script = visibleLineGeometryScript(),
+        ) {
+            it.optBoolean("ok") &&
+                it.optString("margin") == "${marginCss}px"
+        }
+        val view = checkNotNull(webView) { "trial WebView is missing" }
+        val location = IntArray(2)
+        var width = 0
+        var height = 0
+        rule.runOnUiThread {
+            view.getLocationInWindow(location)
+            width = view.width
+            height = view.height
+        }
+        val viewportWidth = geometry.getDouble("viewportWidth")
+        val viewportHeight = geometry.getDouble("viewportHeight")
+        assertTrue("WebView viewport is ${viewportWidth}x$viewportHeight", viewportWidth > 0.0 && viewportHeight > 0.0)
+        val scaleX = width / viewportWidth
+        val scaleY = height / viewportHeight
+        val insets = waitForInsets("the window reports its safe-area insets") { true }
+        val cutout = insets.getInsets(WindowInsetsCompat.Type.displayCutout())
+        val statusVisible = insets.isVisible(WindowInsetsCompat.Type.statusBars())
+        val navigationVisible = insets.isVisible(WindowInsetsCompat.Type.navigationBars())
+        val status = insets.getInsets(WindowInsetsCompat.Type.statusBars())
+        val navigation = insets.getInsets(WindowInsetsCompat.Type.navigationBars())
+        val (windowWidth, windowHeight) = rule.runOnUiThread {
+            activity.window.decorView.run { this.width to this.height }
+        }
+        val safeTop = maxOf(cutout.top, if (statusVisible) status.top else 0)
+        val safeBottomInset = maxOf(cutout.bottom, if (navigationVisible) navigation.bottom else 0)
+        val firstTop = location[1] + geometry.getDouble("firstTop") * scaleY
+        val lastBottom = location[1] + geometry.getDouble("lastBottom") * scaleY
+        val minLeft = location[0] + geometry.getDouble("minLeft") * scaleX
+        val maxRight = location[0] + geometry.getDouble("maxRight") * scaleX
+        val verticalMargin = marginCss * scaleY
+        val horizontalMargin = marginCss * scaleX
+        val tolerance = 3.0
+        assertTrue(
+            "the first visible line starts below the safe top and page margin: " +
+                "firstTop=$firstTop, safeTop=$safeTop, margin=$verticalMargin",
+            firstTop >= safeTop + verticalMargin - tolerance,
+        )
+        assertTrue(
+            "the last visible line stays above the safe bottom and page margin: " +
+                "lastBottom=$lastBottom, safeBottom=${windowHeight - safeBottomInset}, margin=$verticalMargin",
+            lastBottom <= windowHeight - safeBottomInset - verticalMargin + tolerance,
+        )
+        assertTrue(
+            "the visible lines stay inside the left safe edge and page margin: " +
+                "minLeft=$minLeft, safeLeft=${cutout.left}, margin=$horizontalMargin",
+            minLeft >= cutout.left + horizontalMargin - tolerance,
+        )
+        assertTrue(
+            "the visible lines stay inside the right safe edge and page margin: " +
+                "maxRight=$maxRight, safeRight=${windowWidth - cutout.right}, margin=$horizontalMargin",
+            maxRight <= windowWidth - cutout.right - horizontalMargin + tolerance,
+        )
+    }
+
+    private fun fontStateScript(): String = inspectionScript(
+        """
+        const family = 'PerigeeTrialFont';
+        const style = doc.defaultView.getComputedStyle(doc.body);
+        const faces = [];
+        try {
+          doc.fonts.forEach(face => faces.push({
+            family: String(face.family || '').replace(/^["']|["']$/g, ''),
+            status: String(face.status || '')
+          }));
+        } catch (error) {
+          return JSON.stringify({ ok: false, error: 'document.fonts unavailable: ' + error });
+        }
+        const probe = doc.createElement('span');
+        probe.textContent = 'The quick brown fox jumps over the lazy dog';
+        probe.style.cssText = 'position:absolute;left:-10000px;top:0;white-space:nowrap;visibility:hidden;';
+        doc.body.appendChild(probe);
+        const width = probe.getBoundingClientRect().width;
+        probe.remove();
+        return JSON.stringify({
+          ok: true,
+          bodyFamily: style.fontFamily,
+          fontSize: style.fontSize,
+          loaded: faces.filter(face => face.family === family && face.status === 'loaded').length,
+          faces: faces,
+          check: doc.fonts.check(style.fontSize + ' "' + family + '"'),
+          width: width
+        });
+        """,
+    )
+
+    private fun waitForFont(
+        what: String,
+        timeoutMillis: Long = 20_000L,
+        accept: (JSONObject) -> Boolean = { true },
+    ): JSONObject = waitForJs(
+        what = what,
+        timeoutMillis = timeoutMillis,
+        script = fontStateScript(),
+    ) {
+        it.optBoolean("ok") &&
+            it.optString("bodyFamily").contains("PerigeeTrialFont") &&
+            it.optInt("loaded", 0) > 0 &&
+            it.optBoolean("check") &&
+            it.optDouble("width", 0.0) > 0.0 &&
+            accept(it)
     }
 
     private fun evaluateRaw(script: String, timeoutMillis: Long = 10_000L): String? {
@@ -582,6 +770,132 @@ class TrialPackagedFeaturesTest {
         assertEquals(BOOK_TITLE, attrs.getString("heading"))
 
         waitForAndroidAccessibilityText()
+    }
+
+    @Test
+    fun pageTurnsAndMenuStillRespondAfterStopAndResume() {
+        openReader()
+        val host = activity
+        fun turn(from: String, phase: String): String {
+            rule.onNodeWithTag("trial-webview").performTouchInput {
+                click(Offset(width * 0.85f, height * 0.5f))
+            }
+            return checkNotNull(waitForState("page turn $phase", 10_000L) {
+                it.ready && !it.cfi.isNullOrBlank() && it.cfi != from
+            }.cfi)
+        }
+        val before = turn(checkNotNull(readState()?.cfi), "before backgrounding")
+        val scenario = rule.activityRule.scenario
+        scenario.moveToState(Lifecycle.State.CREATED)
+        scenario.moveToState(Lifecycle.State.RESUMED)
+        rule.waitUntil(10_000L) { rule.runOnIdle { host.hasWindowFocus() } }
+        waitForState("same passage after resume", 10_000L) { it.ready && it.cfi == before }
+        turn(before, "after resume")
+        rule.onNodeWithTag("trial-webview").performTouchInput { click() }
+        rule.waitUntil(10_000L) {
+            rule.onAllNodesWithTag("top-bar").fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    @Test
+    fun systemBarsAreHiddenWhileReadingWithStatusBarPreferenceOff() {
+        runBlocking {
+            preferences.update { ReaderPrefs(showReadingStatusBar = false) }
+        }
+        edgeToEdge()
+        waitForInsets("the system bars are visible before the reader opens") {
+            it.isVisible(WindowInsetsCompat.Type.statusBars())
+        }
+        openReader()
+        val hidden = waitForInsets("the reading screen hides the status and navigation bars") {
+            !it.isVisible(WindowInsetsCompat.Type.statusBars()) &&
+                !it.isVisible(WindowInsetsCompat.Type.navigationBars())
+        }
+        assertFalse(hidden.isVisible(WindowInsetsCompat.Type.statusBars()))
+        assertFalse(hidden.isVisible(WindowInsetsCompat.Type.navigationBars()))
+    }
+
+    @Test
+    fun visibleLinesStayInsideSafeMarginsInRealWebView() {
+        runBlocking {
+            preferences.update {
+                ReaderPrefs(
+                    fontSize = 22,
+                    pageMargins = true,
+                    showReadingStatusBar = true,
+                )
+            }
+        }
+        edgeToEdge()
+        openReader()
+        waitForInsets("the reading status bar is visible for the margin measurement") {
+            it.isVisible(WindowInsetsCompat.Type.statusBars())
+        }
+        assertVisibleLinesInsideSafeMargins(34)
+        runBlocking { preferences.update { it.copy(pageMargins = false) } }
+        assertVisibleLinesInsideSafeMargins(8)
+    }
+
+    @Test
+    fun bundledFontsLoadAndApplyToBodyWhenSwitching() {
+        runBlocking {
+            preferences.update {
+                ReaderPrefs(
+                    fontFace = "Literata",
+                    fontSize = 22,
+                )
+            }
+        }
+        val fonts = runBlocking { prepareTrialFonts(activity) }
+        assertTrue("bundled Literata is offered: ${fonts.choices.available}", "Literata" in fonts.choices.available)
+        assertTrue("bundled PT Serif is offered: ${fonts.choices.available}", "PT Serif" in fonts.choices.available)
+        val literataPath = fonts.paths["Literata"]
+        val ptSerifPath = fonts.paths["PT Serif"]
+        assertNotNull("bundled Literata has a served font file", literataPath)
+        assertNotNull("bundled PT Serif has a served font file", ptSerifPath)
+        assertNotEquals("Literata and PT Serif use different files", literataPath, ptSerifPath)
+        val literataFile = fonts.files[literataPath!!.removePrefix("/fonts/")]
+        val ptSerifFile = fonts.files[ptSerifPath!!.removePrefix("/fonts/")]
+        assertNotNull("bundled Literata file is mapped", literataFile)
+        assertNotNull("bundled PT Serif file is mapped", ptSerifFile)
+        fun assertBundled(name: String, file: File) {
+            val expected = activity.assets.open("crengine/fonts/$name").use { it.readBytes() }
+            assertTrue("wrong bundled face for $name", expected.contentEquals(file.readBytes()))
+        }
+        assertBundled("Literata-Variable.ttf", checkNotNull(literataFile))
+        assertBundled("PTSerif-Regular.ttf", checkNotNull(ptSerifFile))
+        openReader()
+        val literata = waitForFont("the real bundled Literata face is loaded and applied to the body")
+        assertTrue(
+            "the body names the trial font face: ${literata.optString("bodyFamily")}",
+            literata.getString("bodyFamily").contains("PerigeeTrialFont"),
+        )
+        assertEquals("22px", literata.getString("fontSize"))
+        assertTrue("document.fonts has loaded Literata", literata.getInt("loaded") > 0)
+        val literataWidth = literata.getDouble("width")
+        assertTrue("Literata rendered text has a width", literataWidth > 0.0)
+
+        runBlocking { preferences.update { it.copy(fontFace = "PT Serif") } }
+        val ptSerif = waitForFont("the real bundled PT Serif face loads after switching") {
+            abs(it.optDouble("width", 0.0) - literataWidth) > 1.0
+        }
+        assertTrue(
+            "the body still names the trial font face: ${ptSerif.optString("bodyFamily")}",
+            ptSerif.getString("bodyFamily").contains("PerigeeTrialFont"),
+        )
+        assertTrue("document.fonts has loaded PT Serif", ptSerif.getInt("loaded") > 0)
+        assertTrue("document.fonts.check reports the face ready", ptSerif.getBoolean("check"))
+        val ptSerifWidth = ptSerif.getDouble("width")
+        assertTrue(
+            "switching faces changes the rendered text width: Literata=$literataWidth, PT Serif=$ptSerifWidth",
+            abs(ptSerifWidth - literataWidth) > 1.0,
+        )
+
+        runBlocking { preferences.update { it.copy(fontFace = "Literata") } }
+        val back = waitForFont("switching back restores the real bundled Literata face") {
+            abs(it.optDouble("width", 0.0) - literataWidth) < 0.5
+        }
+        assertEquals(literataWidth, back.getDouble("width"), 0.5)
     }
 
     private fun waitForAndroidAccessibilityText(timeoutMillis: Long = 20_000L) {
