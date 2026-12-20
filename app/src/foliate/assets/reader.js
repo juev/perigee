@@ -44,6 +44,8 @@ let passage = null
 let notes = null
 let settings = { ...DEFAULT_SETTINGS }
 let ownerCss = ''
+let readerCss = ''
+const fallbackStyles = new WeakMap()
 let opening = null
 let chain = Promise.resolve()
 let activeGesture = null
@@ -277,8 +279,19 @@ function promoteOwnerRules(rules) {
     }
 }
 
-function applyOwnerCss(doc) {
-    if (!doc?.head) return
+function applyChapterCss(doc) {
+    if (!doc?.body) return
+    // Foliate skips its stylesheet slots on headless XHTML. Append after
+    // body so the original body index (and every existing CFI) stays put.
+    if (!doc.head) {
+        const head = doc.createElementNS('http://www.w3.org/1999/xhtml', 'head')
+        const style = doc.createElementNS(head.namespaceURI, 'style')
+        head.append(style)
+        doc.documentElement.append(head)
+        fallbackStyles.set(doc, style)
+    }
+    const fallback = fallbackStyles.get(doc)
+    if (fallback) fallback.textContent = readerCss
     let element = doc.querySelector('style[data-trial-owner]')
     if (!element) {
         element = doc.createElement('style')
@@ -318,10 +331,10 @@ async function applySettings(s, rerender = true, restoreCfi = '') {
     if (!view) return
     const fontUrl = await resolveFontUrl(s.font)
     updateLayout(s, rerender)
-    const css = await buildSettingsCss(s, fontUrl)
-    view.renderer.setStyles(css)
+    readerCss = await buildSettingsCss(s, fontUrl)
+    view.renderer.setStyles(readerCss)
     for (const content of view.renderer.getContents?.() ?? []) {
-        if (content?.doc) applyOwnerCss(content.doc)
+        if (content?.doc) applyChapterCss(content.doc)
     }
     await settle()
     if (restoreCfi) {
@@ -334,8 +347,16 @@ async function applySettings(s, rerender = true, restoreCfi = '') {
 
 function updateFromLoad(doc) {
     if (!doc) return
+    // Inline !important outranks even the reader and owner layers. Keep the
+    // book values as fallbacks, without flattening emphasis or changing CFIs.
+    for (const el of doc.querySelectorAll('html[style], body[style], body [style]')) {
+        for (const prop of ['background-color', 'color', 'font-family']) {
+            if (el.style?.getPropertyPriority(prop) === 'important')
+                el.style.setProperty(prop, el.style.getPropertyValue(prop))
+        }
+    }
     attachGestures(doc)
-    applyOwnerCss(doc)
+    applyChapterCss(doc)
 }
 
 function eventPoint(event) {
@@ -504,6 +525,13 @@ async function open(settingsArg, cfi) {
                 updateFromLoad(event.detail?.doc)
             })
             await view.open('/book.epub')
+            // The pinned paginator can receive a resize before the iframe has
+            // a body. Its load handler performs the initial layout itself.
+            const renderer = view.renderer
+            const render = renderer.render.bind(renderer)
+            renderer.render = () => {
+                if (renderer.getContents()[0]?.doc?.body) render()
+            }
             const { installFeatures } = await import('./features.js')
             const { installNotes } = await import('./notes.js')
             notes = installNotes(view, () => settings)
@@ -516,7 +544,8 @@ async function open(settingsArg, cfi) {
             state.toc = flattenToc(view.book?.toc)
             const fontUrl = await resolveFontUrl(settings.font)
             updateLayout(settings, true)
-            view.renderer.setStyles(await buildSettingsCss(settings, fontUrl))
+            readerCss = await buildSettingsCss(settings, fontUrl)
+            view.renderer.setStyles(readerCss)
             let startLocation = target || undefined
             if (startLocation) {
                 try {
@@ -533,7 +562,6 @@ async function open(settingsArg, cfi) {
             await view.init({ lastLocation: startLocation, showTextStart: true })
             for (const content of view.renderer.getContents?.() ?? []) {
                 if (content?.doc) updateFromLoad(content.doc)
-                if (content?.doc) applyOwnerCss(content.doc)
             }
             // A restored CFI may fail to render; fall back to text start.
             await settle()
@@ -543,7 +571,6 @@ async function open(settingsArg, cfi) {
                 await settle()
                 for (const content of view.renderer.getContents?.() ?? []) {
                     if (content?.doc) updateFromLoad(content.doc)
-                    if (content?.doc) applyOwnerCss(content.doc)
                 }
                 updateStateFromLocation()
             }

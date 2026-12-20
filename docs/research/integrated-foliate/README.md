@@ -478,6 +478,64 @@ Leave the regular app installed. The standalone archive validator accepted
 four for reciprocal links and chapter five for overflow. Next: run the physical
 protocol below. No acceptance on a physical device is inferred from CI.
 
+### Phone follow-up: theme and face changes do not reach the chapter
+
+The owner reported no visible change after selecting another theme and font.
+The upper strip was beige, but the page remained white with black sans-serif
+text. This is one observation, not evidence of the book's markup, exact build
+or provider version. The earlier font probe measured a body-level sample;
+it could pass while nested text ignored the settings.
+
+`tools/foliate/test_reader.py` now opens a synthetic EPUB with inline
+`!important` paper, ink and face declarations. Before the fix Chromium 158
+returned white body and paragraph, black ink and `sans-serif` after a dark
+switch. Inline important declarations outranked the reader's layered CSS.
+Demoting those three properties on chapter load leaves them as fallbacks
+and preserves italic emphasis. No book file or text node is rewritten.
+The same live dark/light switches passed with transparent paragraph paper,
+matching text and body colors, and italic Cyrillic text widths of 217.58 px
+(Literata) and 192.55 px (PT Serif) at 18 px. All four desktop suites passed, including the 56-page text walk,
+legacy note fallback, search, selection, CFI round trips and speech text.
+
+A second regression, exposed by review after the inline fix, produced the
+same white page and black sans-serif text for a chapter with no `head`.
+`configure()` returned true but the pinned paginator never created its style
+slots. The host now supplies a fallback stylesheet only in this case, appending
+a head after the body in the live document so its element index stays fixed.
+Both chapters passed both theme and font switches. CFIs generated from the
+original detached chapters resolved to the same italic text after each switch.
+A later run failed during the pitch test and another during the styled test.
+Capturing the full error stack traced a resize to `paginator.js:430` →
+`render` → `columnize` → `setStylesImportant(doc.body, …)` with a null body.
+The regression detaches and restores the synthetic body synchronously while
+calling the same render entry point. It reproduced the error. The trial now
+skips only body-less renders; upstream still performs its own initial layout
+on load. A 24-iteration alternating Chromium replay passed after the guard.
+This is not proof of the cause on the phone. The Android probe now reads the
+actual italic range instead of a temporary body sample. Its JavaScript in
+Chromium measured 253.89 → 234.36 → 253.89 px for Literata → PT Serif →
+Literata. This is not Android evidence. Pinned asset verification and all four
+Chromium suites passed together after the resize guard.
+
+Rebuild the public probes from the repository root with Playwright installed:
+
+```sh
+PYTHONPATH=tools/foliate python3 - <<'PY'
+from pathlib import Path
+from test_reader import make_spacing_fixture
+out = Path('theme-fixtures')
+out.mkdir()
+for missing in (False, True):
+    make_spacing_fixture(out, styled=True, headless=missing)
+PY
+```
+
+`styled.epub` SHA-256 `aa1dd18f5eb46786700fabaa0ab7bf380f09fe381191136d35c0f4981945b84e`
+and `no-head.epub` SHA-256 `9035f51e719a5f9ea391d310413df21cebf9be4b4709c7ff6366e317defabfa6`
+passed the standalone archive validator. On hardware compare both probes and
+the plain fixture before retesting the affected book. The cause on that book
+remains unverified. Explicit reader custom CSS can still override the theme.
+
 ### Matched result — no demonstrated speedup
 
 [All eight timed builds, methods, signed hashes and artifacts](matched-builds.md)

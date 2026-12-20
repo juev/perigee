@@ -219,6 +219,8 @@ class TrialPackagedFeaturesTest {
         """
         const family = 'PerigeeTrialFont';
         const style = doc.defaultView.getComputedStyle(doc.body);
+        const sample = doc.getElementById('sample');
+        const ink = doc.defaultView.getComputedStyle(sample);
         const faces = [];
         try {
           doc.fonts.forEach(face => faces.push({
@@ -228,14 +230,16 @@ class TrialPackagedFeaturesTest {
         } catch (error) {
           return JSON.stringify({ ok: false, error: 'document.fonts unavailable: ' + error });
         }
-        const probe = doc.createElement('span');
-        probe.textContent = 'The quick brown fox jumps over the lazy dog';
-        probe.style.cssText = 'position:absolute;left:-10000px;top:0;white-space:nowrap;visibility:hidden;';
-        doc.body.appendChild(probe);
-        const width = probe.getBoundingClientRect().width;
-        probe.remove();
+        const range = doc.createRange();
+        range.selectNodeContents(sample);
+        const width = Array.from(range.getClientRects()).reduce((sum, rect) => sum + rect.width, 0);
         return JSON.stringify({
           ok: true,
+          paper: style.backgroundColor,
+          paragraph: doc.defaultView.getComputedStyle(sample.parentNode).backgroundColor,
+          ink: ink.color,
+          sampleFamily: ink.fontFamily,
+          emphasis: ink.fontStyle,
           bodyFamily: style.fontFamily,
           fontSize: style.fontSize,
           loaded: faces.filter(face => face.family === family && face.status === 'loaded').length,
@@ -257,6 +261,9 @@ class TrialPackagedFeaturesTest {
     ) {
         it.optBoolean("ok") &&
             it.optString("bodyFamily").contains("PerigeeTrialFont") &&
+            it.optString("sampleFamily").contains("PerigeeTrialFont") &&
+            it.optString("emphasis") == "italic" &&
+            it.optString("paragraph") == "rgba(0, 0, 0, 0)" &&
             it.optInt("loaded", 0) > 0 &&
             it.optBoolean("check") &&
             it.optDouble("width", 0.0) > 0.0 &&
@@ -860,10 +867,12 @@ class TrialPackagedFeaturesTest {
 
     @Test
     fun bundledFontsLoadAndApplyToBodyWhenSwitching() {
+        book = TestBook.epub(File(activity.cacheDir, "styled-${System.nanoTime()}.epub"), BOOK_TITLE, styled = true)
         runBlocking {
             preferences.update {
                 ReaderPrefs(
                     fontFace = "Literata",
+                    colorScheme = ColorScheme.Day,
                     fontSize = 22,
                 )
             }
@@ -898,6 +907,11 @@ class TrialPackagedFeaturesTest {
         val literataWidth = literata.getDouble("width")
         assertTrue("Literata rendered text has a width", literataWidth > 0.0)
 
+        assertEquals("rgb(255, 255, 255)", literata.getString("paper"))
+        runBlocking { preferences.update { it.copy(colorScheme = ColorScheme.Night) } }
+        waitForFont("live night theme on nested text") {
+            it.optString("paper") == "rgb(30, 30, 30)" && it.optString("ink") == "rgb(200, 200, 200)"
+        }
         runBlocking { preferences.update { it.copy(fontFace = "PT Serif") } }
         val ptSerif = waitForFont("the real bundled PT Serif face loads after switching") {
             abs(it.optDouble("width", 0.0) - literataWidth) > 1.0
@@ -906,6 +920,7 @@ class TrialPackagedFeaturesTest {
             "the body still names the trial font face: ${ptSerif.optString("bodyFamily")}",
             ptSerif.getString("bodyFamily").contains("PerigeeTrialFont"),
         )
+        assertEquals("rgb(30, 30, 30)", ptSerif.getString("paper"))
         assertTrue("document.fonts has loaded PT Serif", ptSerif.getInt("loaded") > 0)
         assertTrue("document.fonts.check reports the face ready", ptSerif.getBoolean("check"))
         val ptSerifWidth = ptSerif.getDouble("width")

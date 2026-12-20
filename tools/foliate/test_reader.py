@@ -104,9 +104,9 @@ SPACING_SENTENCE = (
 SPACING_ZIP_TIME = (2020, 1, 1, 0, 0, 0)
 
 
-def make_spacing_fixture(out: Path) -> str:
+def make_spacing_fixture(out: Path, *, styled=False, headless=False) -> str:
     """Write a one-paragraph EPUB whose text is only for pitch measurement."""
-    name = "spacing.epub"
+    name = "styled.epub" if styled else "spacing.epub"
     text = SPACING_SENTENCE * 4
     opf = """<?xml version="1.0" encoding="UTF-8"?>
 <package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id">
@@ -137,6 +137,13 @@ def make_spacing_fixture(out: Path) -> str:
 <body><p id="measure">{html.escape(text)}</p></body>
 </html>
 """
+    if headless:
+        name = "no-head.epub"
+        chapter = chapter[:chapter.index("<head>")] + chapter[chapter.index("<body>"):]
+    if styled:
+        chapter = chapter.replace('<body>', '<body style="background:white!important">').replace(
+            '<p id="measure">', '<p id="measure" style="color:black!important;background:white!important">'
+            '<em style="font-family:sans-serif!important;color:black!important">Проверка оформления</em> ')
     files = {
         "mimetype": b"application/epub+zip",
         "META-INF/container.xml": (
@@ -225,7 +232,7 @@ def open_page(browser, fixtures: Path, book: str, *, width=400, height=800,
     )
     page = context.new_page()
     errors: list[str] = []
-    page.on("pageerror", lambda error: errors.append("pageerror: " + str(error)))
+    page.on("pageerror", lambda error: errors.append("pageerror: " + (error.stack or str(error))))
     page.route("**/*", host)
     page.goto(ORIGIN + "index.html")
     page.wait_for_function("window.trial && typeof window.trial.state === 'function'",
@@ -706,6 +713,60 @@ def assert_spacing_pitch(page, label, expected, *, allow_normal=False, tolerance
     return metrics
 
 
+def test_styled_chapter(browser, fixtures, *, headless=False):
+    book = make_spacing_fixture(fixtures, styled=True, headless=headless)
+    context, page, host, errors = open_page(browser, fixtures, book)
+    assert page.evaluate("s => window.trial.open(s, '')", BASE_SETTINGS) is True
+    wait_ready(page)
+    # Replay the resize observer entry point during the body-less load window.
+    assert page.evaluate("""() => {
+        const renderer = document.querySelector('foliate-view').renderer
+        const doc = renderer.getContents()[0].doc
+        const body = doc.body, next = body.nextSibling
+        body.remove()
+        try { renderer.render(); return true }
+        finally { doc.documentElement.insertBefore(body, next) }
+    }""")
+    original = page.evaluate("""async () => {
+        const view = document.querySelector('foliate-view')
+        const doc = await view.book.sections[0].createDocument()
+        const range = doc.createRange()
+        range.selectNodeContents(doc.querySelector('#measure em').firstChild)
+        return view.getCFI(0, range)
+    }""")
+    assert original and original.startswith("epubcfi("), original
+    widths = []
+    for font, bg, fg in [("literata", "rgb(17, 34, 51)", "rgb(240, 224, 192)"),
+                         ("ptserif", "rgb(240, 224, 192)", "rgb(17, 34, 51)")]:
+        options = dict(font="/fonts/" + font, bg=bg, fg=fg)
+        assert page.evaluate("s => window.trial.configure(s)", options) is True
+        wait_ready(page)
+        result = page.evaluate("""async () => {
+            const doc = document.querySelector('foliate-view').renderer.getContents()[0].doc
+            const el = doc.querySelector('#measure em')
+            const computed = node => doc.defaultView.getComputedStyle(node)
+            const style = computed(el)
+            const range = doc.createRange()
+            range.selectNodeContents(el)
+            el.getBoundingClientRect()
+            await doc.fonts.ready
+            return [computed(doc.body).backgroundColor, computed(el.parentNode).backgroundColor,
+                    style.color, style.fontFamily, style.fontStyle, range.getBoundingClientRect().width]
+        }""")
+        assert result[:3] == [bg, "rgba(0, 0, 0, 0)", fg], result
+        assert "PerigeeTrialFont" in result[3] and result[4] == "italic", result
+        assert page.evaluate("""cfi => {
+            const view = document.querySelector('foliate-view')
+            const doc = view.renderer.getContents()[0].doc
+            return view.resolveCFI(cfi).anchor(doc).toString()
+        }""", original) == "Проверка оформления"
+        widths.append(result[-1])
+    assert min(widths) > 0 and abs(widths[0] - widths[1]) > 1, widths
+    assert not errors and not host.rejected, (errors, host.rejected)
+    context.close()
+    print("styled chapter: live theme and nested italic font widths OK", widths)
+
+
 def test_natural_line_percent(browser, fixtures: Path) -> None:
     # Bundled font metrics at 26px, from hhea/OS2 and FreeType's rounded
     # font->getHeight() (also Chromium line-height: normal):
@@ -813,6 +874,8 @@ def main() -> int:
             browser = launch_browser(playwright)
             print("Chromium", browser.version)
             try:
+                test_styled_chapter(browser, fixtures)
+                test_styled_chapter(browser, fixtures, headless=True)
                 test_regular_reader(browser, fixtures)
                 test_restore_and_partial_settings(browser, fixtures)
                 test_natural_line_percent(browser, fixtures)
