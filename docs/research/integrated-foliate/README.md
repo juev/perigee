@@ -415,6 +415,15 @@ revised harness checks every path before cleanup and requires both per-ABI
 build execution and fresh libraries. All 32 comparison self-checks passed
 locally. These are not build timings.
 
+### Matched result — no demonstrated speedup
+
+[All eight timed builds, methods, signed hashes and artifacts](matched-builds.md)
+from `1d46b0a`: the control and trial both rebuilt crengine for both ABIs.
+Cold medians were 249.322 vs 249.997 s and incremental medians 22.363 vs
+22.956 s. The trial added 92,699 bytes to the signed debug APK. The cold
+difference changed sign across repeats. Do not extrapolate to a build that
+removes the native engine, or to reading performance.
+
 ### Decision: retain crengine
 
 Even a faster debug build would not justify switching. The trial can only
