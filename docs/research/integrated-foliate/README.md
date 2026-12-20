@@ -258,3 +258,50 @@ CFI and xpointer parsers resolved chapter 4, paragraph 16, text node 4, offsets
 45–56. Deliberately wrong chapter, paragraph and offset inputs were distinguished
 for both grammars. The server tests use a separate synthetic title and restrict
 provisioning to the disposable test origin. This is not production sync.
+
+[Stage 3 Android attempt 1](https://github.com/juev/perigee/actions/runs/50563084506/attempts/1)
+(`173f624`): assembly and binary checks succeeded. XML contained 13 archive and
+9 WebView JVM passes. No Android test result: Maven Central returned HTTP 429
+for JUnit Platform engine and launcher 1.13.3 before instrumentation. Retried
+only the affected job on unchanged sources.
+
+### Stage 3 verdict — keep the original records; no automatic migration
+
+Both attempts restored the same Gradle dependencies cache in read-only mode
+and hit the native dependency cache. The first failure was resolution of POMs
+for `:app:unified-test-platform-gradle-work-action`, not a Robolectric SDK
+fetch. Restoring a cache did not make this configuration offline-complete.
+
+[Attempt 2](https://github.com/juev/perigee/actions/runs/50563084506/attempts/2)
+on `173f624` passed [55 tests](https://github.com/juev/perigee/actions/runs/50563084506/artifacts/17340816692):
+22 JVM and 33 emulator, including 9 format and 2 native/WebView locator cases.
+The [offline APK](https://github.com/juev/perigee/actions/runs/50563084506/artifacts/17339899858)
+is 58,322,566 bytes, SHA-256 `4c4cab208064b4a0fe05ae3e76fb7f966ff00683dcb9a30270080b8c889947c6`.
+Signature and manifest verified; debug signer differs from stage 2.
+
+[PR CI](https://github.com/juev/perigee/actions/runs/50563090250) passed all four jobs.
+Five Foliate contract cases passed on each disposable server leg
+([3.3.0](https://github.com/juev/perigee/actions/runs/50563090250/artifacts/17340328366),
+[latest](https://github.com/juev/perigee/actions/runs/50563090250/artifacts/17340501965)).
+These include negative results: a local CFI bookmark was rejected, device
+progress and server CFI were distinct, and the web quote endpoint did not
+supply CFI. Passing these assertions does not mean interchangeable locators.
+Proceed to matched comparison, not migration.
+
+### Phone review — open findings before the matched comparison
+
+Owner observations on an earlier trial APK (exact build not established).
+These are not emulator results or fixes in `173f624`.
+
+- **System bars remain visible while reading.** The trial does not call the
+  ordinary `ReaderSystemBars` controller. Check reading, menu, dismissal,
+  status-bar preference and exit back to the library.
+- **Margins not respected.** Check the visible first and last lines against
+  status/navigation bars and cutouts, both margin settings and orientations.
+  CSS column measurements alone do not cover Android window insets.
+- **Fonts do not load.** Distinguish bundled faces, local folder fonts and
+  downloads. The offline package lacks INTERNET but still offers a download
+  action. Do not grant network access. Verify actual font load and rendered
+  text change after switching and reopening, not just TTF presence in the APK.
+
+Retest on the final phone build before accepting any of these findings as fixed.
