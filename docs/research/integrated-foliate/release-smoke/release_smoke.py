@@ -165,7 +165,7 @@ def find_epub_node(nodes, filename):
     needle = filename.casefold()
     found = []
     for node in nodes:
-        if any(needle in value.casefold() or value.casefold() == stem for value in _labels(node)):
+        if any(value.casefold() in (needle, stem) for value in _labels(node)):
             found.append(node)
     for node in found:
         if node.get("clickable") == "true":

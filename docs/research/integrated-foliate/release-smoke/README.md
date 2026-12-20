@@ -80,6 +80,18 @@ Exit codes: `0` passed, `1` smoke check failed, `2` missing input/tool/usage.
      copied.
    - Any known import/reader error text fails immediately.
 
+## DocumentsUI regression
+
+[First run](https://github.com/juev/perigee/actions/runs/50599708092): the
+x86_64 R8 build without a crengine checkout, installation and launch succeeded.
+The 120-second reader wait expired in Downloads. Replaying the archived
+`picker-file.xml` showed that substring matching selected the clickable
+`Preview the file trial.epub` icon over the non-clickable filename inside
+the clickable tile. This was not an observed reader crash. Match the whole
+filename or stem instead. A regression failed on the old selector; the new
+one selected `android:id/title` on that dump and all 17 harness tests passed.
+A fresh emulator run is required to establish opening.
+
 ## Evidence
 
 `evidence.json` records: APK path/sha256/bytes/version/launcher/kept-class

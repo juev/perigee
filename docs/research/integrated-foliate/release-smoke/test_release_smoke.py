@@ -260,6 +260,12 @@ class ParsingTest(unittest.TestCase):
         nodes = [{"text": "trial", "content-desc": "EPUB document", "clickable": "true"}]
         self.assertIsNotNone(smoke.find_epub_node(nodes, "trial.epub"))
 
+    def test_documentsui_selects_the_filename_not_the_preview_action(self):
+        preview = {"content-desc": "Preview the file trial.epub", "clickable": "true"}
+        title = {"text": "trial.epub", "clickable": "false"}
+        self.assertIs(smoke.find_epub_node([preview, title], "trial.epub"), title)
+        self.assertIsNone(smoke.find_epub_node([preview], "trial.epub"))
+
     def test_webview_must_belong_to_trial_package(self):
         nodes = smoke.parse_ui(READER_XML)
         self.assertIsNotNone(smoke.find_webview(nodes))
