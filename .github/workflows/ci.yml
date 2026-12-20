@@ -168,7 +168,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         # The app suite also has capability-based skips (e.g. TTS voice provisioning).
         # Keep the successful report so a skipped device check is not mistaken for a pass.
-        if: failure() || matrix.name == 'app'
+        if: always()
         with:
           name: device-reports-${{ strategy.job-index }}
           path: |

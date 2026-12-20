@@ -207,3 +207,54 @@ Verified checksum, signature, isolated manifest and packaged reader, notes, sear
 The debug signer differs from stage 1. Do not uninstall the old trial unless its local data can be discarded.
 
 Actions XML: 13 archive and 9 WebView JVM tests, 21 API 36 emulator tests, no skips or failures. Five real packaged WebView tests exercised CSS, footnote modes, selection endpoints, search and accessibility exposure. Desktop range replay reached all 56 fixture pages and rejected skipped, repeated and truncated records. The separate [PR build](https://github.com/juev/perigee/actions/runs/50559591451/job/156006880163) failed Compose lint on resource lookup; the follow-up resolves the copy and translate labels with stringResource before semantics. No Builder or physical-device result. Remaining: phone playback, TalkBack, long reading and layout limitations in the report. Next: compatibility and rollback on copies only.
+
+The [selection label fix](https://github.com/juev/perigee/actions/runs/50561377474)
+(`8ad8e87`) passed the same 43 trial cases without skips. The downloaded APK
+passed offline manifest, signature and digest checks (SHA-256
+`e987faf0bf247d4d133f1ddc8f616f1e463b227dab7c486e798ad5e4855be0b9`).
+Its debug signer differs again. This is a regression check, not a required
+reinstall or a result for the separate lint job.
+
+[Ordinary CI on the fix](https://github.com/juev/perigee/actions/runs/50561381492)
+passed lint and both server jobs. The app suite passed **on retry**: the first
+attempt crashed in Compose `SlotWriter.moveSlotGapTo` with an array index error
+during `correctedDetailsAreSearchableAndCanBeResetWithoutChangingTheFileValues`.
+The same method passed in the final XML. No cause or fix is established here.
+
+## 3. Compatibility and rollback
+
+- [Formats and offline import](formats/README.md): the inventory found 15
+  extensions. Only EPUB enters this experiment. The independent JVM run passed
+  13 archive tests and 41 fixture expectations including the optional large
+  input. The archive parser accepted that valid EPUB; this does **not** prove
+  that the importer enforces its separate 32 MiB limit.
+- [Local locators](locators/README.md): desktop Chromium resolved five points
+  and two quote ranges before and after reflow. The test retained original data
+  on conflicts and rollback. Desktop xpointers are constructed, not emitted by
+  crengine. The Android test exercises both engines on fixture copies.
+- [Isolated bookOrbit](sync/README.md): the offline probe matched the same
+  passage in both fixtures. It did not contact a server. Server behavior must
+  be read from the separate contract jobs, not from the offline reader APK.
+
+### Corrections after the first stage 3 review
+
+The initial sync probe read the same hard-coded slice twice. Its matching
+phrase does not establish locator identity; it is excluded from the verdict.
+The first format probe checked accept/reject only, not the rejection category.
+
+A standalone Kotlin replay with the archive validator accepted a different,
+valid EPUB at the same path. The reader now checks the SHA-256 of indexed trial
+files before reopening the saved row. The same replay refused `changed.epub`
+and accepted `valid.epub` with the original ID. `TrialFormatsTest` exercises
+this comparison separately from the first copy and from later changes in the
+source folder. This checks identity on open, not concurrent file replacement.
+The duplicate-import tests now reopen the existing imported row rather than
+creating a second partial-MD5 identity. Cache checks compare snapshots to avoid
+counting other tests' files.
+
+On the corrected replay, all 41 outcomes, categories, reason substrings and
+hashes matched. Six formats still have signature-only coverage. The independent
+CFI and xpointer parsers resolved chapter 4, paragraph 16, text node 4, offsets
+45–56. Deliberately wrong chapter, paragraph and offset inputs were distinguished
+for both grammars. The server tests use a separate synthetic title and restrict
+provisioning to the disposable test origin. This is not production sync.

@@ -69,6 +69,7 @@ import org.evsyukov.perigee.engine.ReadAloudSpan
 import org.evsyukov.perigee.engine.SearchHit
 import org.evsyukov.perigee.engine.TextRange
 import org.evsyukov.perigee.engine.TocEntry
+import org.evsyukov.perigee.library.trialBookMatches
 import org.json.JSONObject
 import org.json.JSONTokener
 
@@ -219,11 +220,14 @@ internal fun TrialReaderScreen(
     LaunchedEffect(file) {
         try {
             book = withContext(Dispatchers.IO) {
-                TrialArchive.validate(file)
-                // Trial imports keep their own SHA-256 identity; find that row by path instead of
-                // letting Library.open create a second row under its partial-MD5 fingerprint.
-                library.books().first().firstOrNull { it.path == file.path || it.path == file.absolutePath }
-                    ?.also { library.reopen(it) } ?: library.open(file, "", "")
+                val saved = library.books().first().firstOrNull { it.path == file.path || it.path == file.absolutePath }
+                // Trial imports use SHA-256. Standalone fixtures can have a legacy partial-MD5 row.
+                if (saved != null && saved.id.length == 64) {
+                    if (!trialBookMatches(file, saved.id)) throw IOException("Changed trial book")
+                } else {
+                    TrialArchive.validate(file)
+                }
+                saved?.also { library.reopen(it) } ?: library.open(file, "", "")
             }
         } catch (_: IOException) {
             loadFailed = true

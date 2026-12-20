@@ -3,6 +3,7 @@ package org.evsyukov.perigee.contract
 import java.io.File
 import java.io.RandomAccessFile
 import java.net.HttpURLConnection
+import java.net.Proxy
 import java.net.URL
 import java.security.MessageDigest
 import org.json.JSONArray
@@ -90,8 +91,9 @@ internal class BookOrbitServer(private val baseUrl: String) {
     }
 
     private fun open(method: String, path: String, headers: Map<String, String>): HttpURLConnection {
-        val connection = URL("$baseUrl/api/v1$path").openConnection() as HttpURLConnection
+        val connection = URL("$baseUrl/api/v1$path").openConnection(Proxy.NO_PROXY) as HttpURLConnection
         connection.requestMethod = method
+        connection.instanceFollowRedirects = false
         connection.connectTimeout = 10_000
         connection.readTimeout = 30_000
         headers.forEach(connection::setRequestProperty)

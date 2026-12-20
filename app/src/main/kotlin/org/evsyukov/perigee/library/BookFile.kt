@@ -38,6 +38,12 @@ private fun copyTrial(input: InputStream, output: OutputStream) {
     }
 }
 
+private fun trialTitle(name: String): String {
+    val dot = name.lastIndexOf('.')
+    if (dot <= 0) return name
+    return name.substring(0, dot).ifBlank { name }
+}
+
 private fun trialIdentity(file: File): String? {
     try {
         TrialArchive.validate(file)
@@ -57,6 +63,8 @@ private fun trialIdentity(file: File): String? {
     }
     return digest.digest().joinToString("") { "%02x".format(it) }
 }
+
+internal fun trialBookMatches(file: File, id: String): Boolean = trialIdentity(file) == id
 
 /** The format of an FB2 kept in a zip archive, as file names end. */
 internal const val ARCHIVE = "fb2.zip"
@@ -176,15 +184,21 @@ internal suspend fun readBook(
     if (BuildConfig.FOLIATE_TRIAL) {
         if (format != "epub") return null
         // Inspect a bounded snapshot, never pass untrusted trial imports to native metadata extraction.
-        val snapshot = File.createTempFile("trial", ".epub", context.cacheDir)
+        var snapshot: File? = null
         try {
+            val target = File.createTempFile("trial", ".epub", context.cacheDir)
+            snapshot = target
             ParcelFileDescriptor.AutoCloseInputStream(ParcelFileDescriptor.dup(file.fileDescriptor)).use { input ->
-                snapshot.outputStream().use { output -> copyTrial(input, output) }
+                target.outputStream().use { output -> copyTrial(input, output) }
             }
-            val id = trialIdentity(snapshot) ?: return null
-            return LocalBook(id, format, name.dropLast(5), emptyList(), "", "", "", false)
+            val id = trialIdentity(target) ?: return null
+            return LocalBook(id, format, trialTitle(name), emptyList(), "", "", "", false)
+        } catch (_: IOException) {
+            return null
+        } catch (_: IllegalArgumentException) {
+            return null
         } finally {
-            snapshot.delete()
+            snapshot?.delete()
         }
     }
     // Not closed here: the stream shares the descriptor, which the caller closes.
@@ -238,7 +252,7 @@ internal suspend fun localCopy(context: Context, library: Library, book: Book): 
         input.use { from -> partial.outputStream().use {
             if (BuildConfig.FOLIATE_TRIAL) copyTrial(from, it) else from.copyTo(it)
         } }
-        if (BuildConfig.FOLIATE_TRIAL && trialIdentity(partial) != book.id) throw IOException("Changed trial book")
+        if (BuildConfig.FOLIATE_TRIAL && !trialBookMatches(partial, book.id)) throw IOException("Changed trial book")
         if (book.format == "fb2" && Fb2Archive.isZip(partial)) {
             // The book lies in an archive; what is read, and sent to a server, is the book itself.
             val unpacked = partial.inputStream().use { Fb2Archive.unpack(it, target) }

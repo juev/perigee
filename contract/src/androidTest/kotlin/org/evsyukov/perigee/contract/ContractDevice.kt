@@ -20,6 +20,7 @@ internal class ContractDevice(context: Context, sharedAccounts: Accounts? = null
     /** The server takes five sign-ins a minute, and a run of the tests may ask for more. */
     suspend fun signIn(password: String = BookOrbitServer.PASSWORD): DeviceChannel {
         val url = checkNotNull(InstrumentationRegistry.getArguments().getString("bookorbitUrl"))
+        ContractServer.requireDisposableOrigin(url)
         repeat(8) {
             try {
                 return orbit.signIn(url, BookOrbitServer.USERNAME, password)

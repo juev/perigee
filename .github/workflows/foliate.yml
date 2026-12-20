@@ -94,7 +94,7 @@ jobs:
           profile: pixel_6
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader -no-snapshot -noaudio -no-boot-anim
-          script: ./gradlew :app:connectedFdroidDebugAndroidTest $GRADLE_PROPERTIES -Pandroid.testInstrumentationRunnerArguments.class=org.evsyukov.perigee.library.TrialImportTest,org.evsyukov.perigee.reader.TrialReaderScreenTest,org.evsyukov.perigee.reader.TrialPackagedFeaturesTest
+          script: ./gradlew :app:connectedFdroidDebugAndroidTest $GRADLE_PROPERTIES -Pandroid.testInstrumentationRunnerArguments.class=org.evsyukov.perigee.library.TrialImportTest,org.evsyukov.perigee.reader.TrialReaderScreenTest,org.evsyukov.perigee.reader.TrialPackagedFeaturesTest,org.evsyukov.perigee.reader.TrialLocatorTest,org.evsyukov.perigee.library.TrialFormatsTest
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

@@ -20,7 +20,17 @@ HERE = Path(__file__).resolve().parent
 BASE = "http://127.0.0.1:3070/api/v1"
 SETUP_TOKEN = "contract-test-setup-token"
 USER = {"username": "reader", "name": "Reader", "email": "reader@example.invalid", "password": "Contract-Test-1"}
-BOOKS = 5
+BOOKS = 6
+
+
+class NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise urllib.error.HTTPError(req.full_url, code, "redirects are refused", headers, fp)
+
+
+def open_without_redirect_or_proxy(request, timeout=30):
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirectHandler())
+    return opener.open(request, timeout=timeout)
 
 
 def call(method, path, body=None, headers=None):
@@ -30,7 +40,7 @@ def call(method, path, body=None, headers=None):
     for k, v in (headers or {}).items():
         req.add_header(k, v)
     try:
-        with urllib.request.urlopen(req, timeout=30) as resp:
+        with open_without_redirect_or_proxy(req, timeout=30) as resp:
             text = resp.read().decode()
             return resp.status, json.loads(text) if text else None
     except urllib.error.HTTPError as e:
