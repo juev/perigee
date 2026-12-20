@@ -248,6 +248,12 @@ internal fun TrialReaderScreen(
     val minute by minuteOfDay()
     val (windowBrightness, _) = Dimming.split(prefs.brightness, prefs.dimBelowFlicker, MIN_BRIGHTNESS)
     TrialScreenBrightness(windowBrightness)
+    ReaderSystemBars(
+        menu = panel == TrialPanel.Menu,
+        readingStatusBar = prefs.showReadingStatusBar && panel == TrialPanel.None,
+        pageBackground = paper,
+    )
+    val pageInsets = readerPageInsets(prefs.showReadingStatusBar)
 
     val settingsJson = remember(prefs, fontSetup) {
         val fontPath = fontSetup?.paths?.get(face).orEmpty()
@@ -584,7 +590,7 @@ internal fun TrialReaderScreen(
                             session.webView = view
                         }
                     },
-                    modifier = Modifier.fillMaxSize().testTag("trial-webview"),
+                    modifier = Modifier.fillMaxSize().padding(pageInsets).testTag("trial-webview"),
                 )
             }
         }
@@ -667,7 +673,7 @@ internal fun TrialReaderScreen(
                 panel = TrialPanel.Settings
             },
             onFolder = { folder -> changeFonts(R.string.font_folder_failed) { readerFonts.readFolder(folder) } },
-            onDownload = { family -> changeFonts(R.string.font_download_failed) { readerFonts.download(family) } },
+            onDownload = { picker = picker.copy(error = R.string.font_download_failed) },
             matchingFonts = { choices, locale -> readerFonts.matchingFonts(choices, locale) },
             onDismiss = { panel = TrialPanel.Settings },
         )
@@ -766,7 +772,7 @@ internal fun trialSettingsJson(prefs: ReaderPrefs, fontPath: String, fontFace: S
         .put("fg", cssColor(colors.text))
         .put("bg", cssColor(colors.background))
         .put("indent", if (prefs.paragraphIndent) PARAGRAPH_INDENT else 0.0)
-        .put("line", lineMultiplier(prefs.lineSpacingPercent))
+        .put("linePercent", prefs.lineSpacingPercent)
         .put("spacing", prefs.paragraphSpacingPercent / 100.0)
         .put("margin", if (prefs.pageMargins) WIDE_MARGIN else NARROW_MARGIN)
         .put("align", alignmentCss(prefs.alignment))
@@ -785,14 +791,6 @@ private fun alignmentCss(alignment: TextAlignment): String = when (alignment) {
     TextAlignment.Center -> "center"
     TextAlignment.Right -> "right"
 }
-
-/**
- * The trial contract takes a CSS line-height multiplier. Compact is capped at 1.3 em as in
- * crengine; a chosen percentage is used as that multiplier because the contract exposes no
- * natural-height measurement to scale.
- */
-internal fun lineMultiplier(lineSpacingPercent: Int): Double =
-    if (lineSpacingPercent == ReaderPrefs.COMPACT_LINE_SPACING) 1.3 else lineSpacingPercent / 100.0
 
 internal fun parseTrialState(raw: String?): TrialPageState? {
     if (raw.isNullOrBlank()) return null
@@ -960,7 +958,8 @@ internal suspend fun prepareTrialFonts(context: Context, readerFonts: ReaderFont
             files[key] = file
             paths[face] = "/fonts/$key"
         }
-        TrialFonts(choices, files, paths)
+        // Only offer files the offline WebView can actually serve.
+        TrialFonts(choices.copy(available = paths.keys.toList(), downloadable = emptySet()), files, paths)
     }
 
 private data class FontCandidate(val file: File, val regular: Boolean)

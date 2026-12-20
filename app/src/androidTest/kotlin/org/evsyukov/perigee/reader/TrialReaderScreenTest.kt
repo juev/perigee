@@ -20,6 +20,7 @@ import java.util.Collections
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.evsyukov.perigee.R
+import org.evsyukov.perigee.library.ImmersiveNoticeSeen
 import org.evsyukov.perigee.data.Alignment
 import org.evsyukov.perigee.data.ColorScheme
 import org.evsyukov.perigee.data.Library
@@ -41,7 +42,10 @@ import org.junit.runner.RunWith
 /** Trial reader: routing, existing reading features, fonts, position and the JS contract. */
 @RunWith(AndroidJUnit4::class)
 class TrialReaderScreenTest {
-    @get:Rule
+    @get:Rule(order = 0)
+    val noticeSeen = ImmersiveNoticeSeen()
+
+    @get:Rule(order = 1)
     val rule = createAndroidComposeRule<ComponentActivity>()
 
     private val activity get() = rule.activity
@@ -170,7 +174,7 @@ class TrialReaderScreenTest {
         assertEquals("#5B4935", settings.getString("fg"))
         assertEquals("#F0DEC7", settings.getString("bg"))
         assertEquals(1.2, settings.getDouble("indent"), 0.0001)
-        assertEquals(1.4, settings.getDouble("line"), 0.0001)
+        assertEquals(140, settings.getInt("linePercent"))
         assertEquals(34, settings.getInt("margin"))
         assertEquals("left", settings.getString("align"))
         assertFalse(settings.getBoolean("hyphenate"))
@@ -179,7 +183,7 @@ class TrialReaderScreenTest {
         assertEquals("p { color: red; }", settings.getString("css"))
         assertEquals(
             setOf(
-                "font", "size", "fg", "bg", "indent", "line", "spacing", "margin", "align",
+                "font", "size", "fg", "bg", "indent", "linePercent", "spacing", "margin", "align",
                 "hyphenate", "spread", "footnotes", "css",
             ),
             settings.keys().asSequence().toSet(),
@@ -290,8 +294,7 @@ class TrialReaderScreenTest {
         assertEquals(7, parsed.menu)
         assertEquals(listOf(TrialTocEntry("One", "a.xhtml")), parsed.toc)
         assertFalse(parseTrialState("null") != null)
-        assertEquals(1.3, lineMultiplier(ReaderPrefs.COMPACT_LINE_SPACING), 0.0001)
-        assertEquals(1.1, lineMultiplier(110), 0.0001)
+        assertEquals(0, JSONObject(trialSettingsJson(ReaderPrefs(), "")).getInt("linePercent"))
     }
 
     @Test

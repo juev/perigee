@@ -1,6 +1,7 @@
 package org.evsyukov.perigee.reader
 
 import android.accessibilityservice.AccessibilityServiceInfo
+import android.app.ActivityManager
 import android.app.UiAutomation
 import android.view.accessibility.AccessibilityNodeInfo
 import android.webkit.WebView
@@ -400,6 +401,12 @@ class TrialPackagedFeaturesTest {
             const bs = doc.defaultView.getComputedStyle(doc.body);
             const rs = doc.defaultView.getComputedStyle(doc.documentElement);
             const owner = doc.querySelector('style[data-trial-owner]');
+            const sample = doc.createElement('span');
+            sample.style.cssText = 'line-height:normal!important;position:absolute;visibility:hidden';
+            sample.textContent = 'Hg';
+            doc.body.append(sample);
+            const natural = sample.getBoundingClientRect().height;
+            sample.remove();
             return JSON.stringify({
               ok: true,
               bodyColor: bs.color,
@@ -407,7 +414,7 @@ class TrialPackagedFeaturesTest {
               rootColor: rs.color,
               rootBackground: rs.backgroundColor,
               fontSize: ps.fontSize,
-              lineHeight: ps.lineHeight,
+              natural, lineHeight: ps.lineHeight,
               textIndent: ps.textIndent,
               textAlign: ps.textAlign,
               hyphens: ps.hyphens || ps.webkitHyphens || '',
@@ -426,7 +433,7 @@ class TrialPackagedFeaturesTest {
         assertEquals("rgb(0, 0, 0)", rendered.getString("bodyColor"))
         assertEquals("rgb(0, 0, 0)", rendered.getString("rootColor"))
         assertEquals("rgb(255, 255, 255)", rendered.getString("rootBackground"))
-        assertEquals(30.8, rendered.getString("lineHeight").removeSuffix("px").toDouble(), 0.6)
+        assertEquals(1.4 * rendered.getDouble("natural"), rendered.getString("lineHeight").removeSuffix("px").toDouble(), 0.6)
         assertEquals(26.4, rendered.getString("textIndent").removeSuffix("px").toDouble(), 0.6)
         assertEquals("left", rendered.getString("textAlign"))
         assertEquals("none", rendered.getString("hyphens"))
@@ -639,6 +646,7 @@ class TrialPackagedFeaturesTest {
             })()
             """.trimIndent(),
         )
+        waitForState("navigation to the start endpoint has settled") { it.cfi == selection.start }
         waitForJs(
             "the selection start CFI navigates to the passage",
             script = inspectionScript(
@@ -656,6 +664,7 @@ class TrialPackagedFeaturesTest {
             })()
             """.trimIndent(),
         )
+        waitForState("navigation to the end endpoint has settled") { it.cfi == selection.end }
         waitForJs(
             "the selection end CFI navigates to the passage",
             script = inspectionScript(
@@ -790,7 +799,16 @@ class TrialPackagedFeaturesTest {
         scenario.moveToState(Lifecycle.State.RESUMED)
         rule.waitUntil(10_000L) { rule.runOnIdle { host.hasWindowFocus() } }
         waitForState("same passage after resume", 10_000L) { it.ready && it.cfi == before }
-        turn(before, "after resume")
+        val resumed = turn(before, "after resume")
+        val task = checkNotNull(host.getSystemService(ActivityManager::class.java)).appTasks.single {
+            it.taskInfo.taskId == host.taskId
+        }
+        assertTrue("send the real task behind the launcher", rule.runOnUiThread { host.moveTaskToBack(true) })
+        rule.waitUntil(10_000L) { rule.runOnUiThread { host.lifecycle.currentState == Lifecycle.State.CREATED } }
+        task.moveToFront()
+        rule.waitUntil(10_000L) { rule.runOnUiThread { host.hasWindowFocus() } }
+        waitForState("passage after returning to the task", 10_000L) { it.ready && it.cfi == resumed }
+        turn(resumed, "after returning to the task")
         rule.onNodeWithTag("trial-webview").performTouchInput { click() }
         rule.waitUntil(10_000L) {
             rule.onAllNodesWithTag("top-bar").fetchSemanticsNodes().isNotEmpty()
@@ -847,6 +865,7 @@ class TrialPackagedFeaturesTest {
             }
         }
         val fonts = runBlocking { prepareTrialFonts(activity) }
+        assertTrue("no remote downloads in an offline APK", fonts.choices.downloadable.isEmpty())
         assertTrue("bundled Literata is offered: ${fonts.choices.available}", "Literata" in fonts.choices.available)
         assertTrue("bundled PT Serif is offered: ${fonts.choices.available}", "PT Serif" in fonts.choices.available)
         val literataPath = fonts.paths["Literata"]

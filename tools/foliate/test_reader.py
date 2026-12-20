@@ -12,16 +12,19 @@ Environment:
 The host is emulated with Playwright request interception at
 https://trial.invalid/: index.html and the fetched vendor assets are served
 from app/src/foliate/assets, /book.epub from the generated public fixtures and
-/fonts/literata from the repository's Literata font.  This is desktop Chromium,
-not Android WebView, Java, process death or hardware accessibility.
+/fonts/literata and /fonts/ptserif from the repository's bundled fonts.  This is
+desktop Chromium, not Android WebView, Java, process death or hardware
+accessibility.
 """
 
 from __future__ import annotations
 
+import html
 import os
 import subprocess
 import sys
 import tempfile
+import zipfile
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
@@ -31,6 +34,11 @@ ROOT = HERE.parents[1]
 ASSETS = ROOT / "app/src/foliate/assets"
 VENDOR = ASSETS / "vendor"
 FONT = ROOT / "engine/src/main/assets/crengine/fonts/Literata-Variable.ttf"
+FONT_PT = ROOT / "engine/src/main/assets/crengine/fonts/PTSerif-Regular.ttf"
+FONTS = {
+    "fonts/literata": FONT,
+    "fonts/ptserif": FONT_PT,
+}
 ORIGIN = "https://trial.invalid/"
 MIME = {
     ".html": "text/html",
@@ -90,6 +98,71 @@ def make_fixtures(out: Path) -> None:
     )
 
 
+SPACING_SENTENCE = (
+    "Measure the space between consecutive lines of this synthetic paragraph. "
+)
+SPACING_ZIP_TIME = (2020, 1, 1, 0, 0, 0)
+
+
+def make_spacing_fixture(out: Path) -> str:
+    """Write a one-paragraph EPUB whose text is only for pitch measurement."""
+    name = "spacing.epub"
+    text = SPACING_SENTENCE * 4
+    opf = """<?xml version="1.0" encoding="UTF-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id">
+  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+    <dc:identifier id="id">urn:uuid:7f5b5d34-3370-4b6c-9f0e-2f6f5e1c5370</dc:identifier>
+    <dc:title>Line Pitch Fixture</dc:title>
+    <dc:creator>Perigee Tests</dc:creator>
+    <dc:language>en</dc:language>
+    <meta property="dcterms:modified">2020-01-01T00:00:00Z</meta>
+  </metadata>
+  <manifest>
+    <item id="nav" href="nav.xhtml" properties="nav" media-type="application/xhtml+xml"/>
+    <item id="css" href="style.css" media-type="text/css"/>
+    <item id="c1" href="c1.xhtml" media-type="application/xhtml+xml"/>
+  </manifest>
+  <spine><itemref idref="c1"/></spine>
+</package>
+"""
+    nav = """<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="en" lang="en">
+<head><title>Contents</title></head>
+<body><nav epub:type="toc"><ol><li><a href="c1.xhtml">Pitch</a></li></ol></nav></body>
+</html>
+"""
+    chapter = f"""<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="en" lang="en">
+<head><title>Pitch</title><link rel="stylesheet" type="text/css" href="style.css"/></head>
+<body><p id="measure">{html.escape(text)}</p></body>
+</html>
+"""
+    files = {
+        "mimetype": b"application/epub+zip",
+        "META-INF/container.xml": (
+            '<?xml version="1.0"?>\n'
+            '<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">'
+            '<rootfiles><rootfile full-path="OEBPS/content.opf" '
+            'media-type="application/oebps-package+xml"/></rootfiles></container>\n'
+        ).encode(),
+        "OEBPS/content.opf": opf.encode(),
+        "OEBPS/nav.xhtml": nav.encode(),
+        "OEBPS/style.css": b"html, body { margin: 0; padding: 0; }\np { margin: 0; line-height: 1.15; }\n",
+        "OEBPS/c1.xhtml": chapter.encode(),
+    }
+    with zipfile.ZipFile(out / name, "w") as archive:
+        info = zipfile.ZipInfo("mimetype", SPACING_ZIP_TIME)
+        info.compress_type = zipfile.ZIP_STORED
+        archive.writestr(info, files["mimetype"])
+        for entry, data in files.items():
+            if entry == "mimetype":
+                continue
+            info = zipfile.ZipInfo(entry, SPACING_ZIP_TIME)
+            info.compress_type = zipfile.ZIP_DEFLATED
+            archive.writestr(info, data)
+    return name
+
+
 class Host:
     """Playwright route handler with an allow-list, like the Android host."""
 
@@ -113,11 +186,11 @@ class Host:
                     path=self.fixtures / self.book,
                     content_type="application/epub+zip",
                 )
-            if path == "fonts/literata":
+            if path in FONTS:
                 self.font_requests.append(url)
                 # Deliberately generic MIME: the reader must not depend on the
                 # host sending an exact font Content-Type.
-                return route.fulfill(path=FONT, content_type="application/octet-stream")
+                return route.fulfill(path=FONTS[path], content_type="application/octet-stream")
             if path == "pwn.js":
                 # Same-origin script referenced by the hostile book.  Serving it
                 # makes a sandbox/CSP regression visible as an executed marker.
@@ -576,6 +649,147 @@ def test_hostile_book(browser, fixtures: Path) -> None:
     context.close()
 
 
+def spacing_metrics(page):
+    return page.evaluate(
+        """() => {
+            const view = document.querySelector('foliate-view')
+            const content = view.renderer.getContents()[0]
+            const doc = content.doc
+            const p = doc.querySelector('#measure')
+            if (!p) throw new Error('synthetic pitch paragraph is missing')
+            const style = doc.defaultView.getComputedStyle(p)
+            const range = doc.createRange()
+            range.selectNodeContents(p)
+            const rects = [...range.getClientRects()].filter(r => r.width > 0.5 && r.height > 0.5)
+            if (rects.length < 2) return { computedLineHeight: style.lineHeight, fontSize: style.fontSize,
+                fontFamily: style.fontFamily, fontReady: false, lines: 0, pitches: [] }
+            const left = Math.min(...rects.map(r => r.left))
+            const column = rects.filter(r => Math.abs(r.left - left) < 2)
+            const tops = []
+            for (const rect of column) {
+                if (!tops.some(top => Math.abs(top - rect.top) < 0.5)) tops.push(rect.top)
+            }
+            tops.sort((a, b) => a - b)
+            return {
+                computedLineHeight: style.lineHeight,
+                fontSize: style.fontSize,
+                fontFamily: style.fontFamily,
+                fontReady: doc.fonts.check(`${style.fontSize} PerigeeTrialFont`),
+                lines: tops.length,
+                pitches: tops.slice(1).map((top, index) => top - tops[index]),
+            }
+        }"""
+    )
+
+
+def assert_spacing_pitch(page, label, expected, *, allow_normal=False, tolerance=0.2):
+    metrics = spacing_metrics(page)
+    assert metrics["fontSize"] == "26px", (label, metrics)
+    assert "PerigeeTrialFont" in metrics["fontFamily"], (label, metrics)
+    assert metrics["fontReady"] is True, (label, metrics)
+    assert metrics["lines"] >= 4, (label, metrics)
+    pitches = metrics["pitches"]
+    assert len(pitches) >= 3, (label, metrics)
+    assert all(abs(pitch - expected) <= tolerance for pitch in pitches), (
+        label, expected, metrics
+    )
+    # Consecutive lines in the paragraph must have one steady pitch.
+    assert max(pitches) - min(pitches) <= 0.05, (label, metrics)
+    computed = metrics["computedLineHeight"]
+    if computed == "normal":
+        assert allow_normal, (label, "line-height is normal", metrics)
+    else:
+        assert computed.endswith("px"), (label, computed, metrics)
+        value = float(computed.removesuffix("px"))
+        assert abs(value - expected) <= tolerance, (label, expected, metrics)
+        assert abs(value - pitches[len(pitches) // 2]) <= tolerance, (label, metrics)
+    return metrics
+
+
+def test_natural_line_percent(browser, fixtures: Path) -> None:
+    # Bundled font metrics at 26px, from hhea/OS2 and FreeType's rounded
+    # font->getHeight() (also Chromium line-height: normal):
+    #   Literata 1485/1000 * 26 = 38.61 -> 39px
+    #   PT Serif 1325/1000 * 26 = 34.45 -> 34px
+    # Compact caps natural height at 1.3 em = 33.8px.
+    natural = {"literata": 39.0, "ptserif": 34.0}
+    size = 26
+    compact = size * 1.3
+    book = make_spacing_fixture(fixtures)
+
+    def settings(font_key, line):
+        return BASE_SETTINGS | {
+            "font": f"/fonts/{font_key}",
+            "size": size,
+            "line": line,
+            "spacing": 0,
+            "margin": 16,
+            "align": "left",
+            "hyphenate": False,
+            "css": "",
+        }
+
+    for font_key, natural_pitch in natural.items():
+        context, page, host, errors = open_page(
+            browser, fixtures, book, width=500, height=1000
+        )
+        assert page.evaluate("s => window.trial.open(s, '')",
+                             settings(font_key, 1.4)) is True
+        wait_ready(page)
+        # The old line input still means a CSS multiplier when linePercent is absent.
+        assert_spacing_pitch(page, f"{font_key} legacy line=1.4", size * 1.4)
+        assert page.evaluate("() => window.trial.configure({line: 1.6})") is True
+        wait_ready(page)
+        assert_spacing_pitch(page, f"{font_key} legacy configure line=1.6", size * 1.6)
+
+        cases = [
+            (100, natural_pitch, True),
+            (110, natural_pitch * 1.1, False),
+            (80, natural_pitch * 0.8, False),
+            (0, min(natural_pitch, compact), False),
+        ]
+        for percent, expected, allow_normal in cases:
+            # linePercent is a percentage of natural height, not of the CSS em;
+            # it wins over the legacy line multiplier when both are present.
+            assert page.evaluate(
+                "s => window.trial.configure(s)", {"linePercent": percent, "line": 1.6}
+            ) is True
+            wait_ready(page)
+            assert_spacing_pitch(
+                page,
+                f"{font_key} linePercent={percent}",
+                expected,
+                allow_normal=allow_normal,
+            )
+        assert any(url.endswith(f"/fonts/{font_key}") for url in host.font_requests), host.font_requests
+        assert not host.rejected and not errors, (host.rejected, errors)
+        print(
+            f"linePercent {font_key}: 100={natural_pitch:g}, "
+            f"110={natural_pitch * 1.1:g}, 80={natural_pitch * 0.8:g}, "
+            f"compact={min(natural_pitch, compact):g} OK"
+        )
+        context.close()
+
+
+    context, page, host, errors = open_page(browser, fixtures, book, width=500, height=1000)
+    page.route("**/fonts/broken", lambda route: route.fulfill(
+        body=b"invalid font", content_type="font/ttf"))
+    broken = settings("broken", 1.4) | {"linePercent": 100}
+    assert page.evaluate("s => window.trial.open(s, '')", broken) is True
+    wait_ready(page)
+    fallback = spacing_metrics(page)
+    assert fallback["lines"] >= 4 and min(fallback["pitches"]) > 0, fallback
+    assert page.evaluate("() => window.trial.configure({font:'/fonts/literata'})") is True
+    wait_ready(page)
+    assert_spacing_pitch(page, "recover after invalid font", 39.0)
+    assert page.evaluate("s => window.trial.configure(s)", broken) is True
+    wait_ready(page)
+    assert spacing_metrics(page)["pitches"] == fallback["pitches"]
+    assert not errors and not host.rejected, (errors, host.rejected)
+    context.close()
+    print("undecodable font: open, switch and fallback OK")
+
+
 def launch_browser(playwright):
     candidates = []
     if os.getenv("CHROME"):
@@ -589,8 +803,9 @@ def launch_browser(playwright):
 
 def main() -> int:
     ensure_vendor()
-    if not FONT.is_file():
-        raise SystemExit(f"missing repository font fixture: {FONT}")
+    for font in (FONT, FONT_PT):
+        if not font.is_file():
+            raise SystemExit(f"missing repository font fixture: {font}")
     with tempfile.TemporaryDirectory(prefix="perigee-foliate-test-") as tmp:
         fixtures = Path(tmp)
         make_fixtures(fixtures)
@@ -600,6 +815,7 @@ def main() -> int:
             try:
                 test_regular_reader(browser, fixtures)
                 test_restore_and_partial_settings(browser, fixtures)
+                test_natural_line_percent(browser, fixtures)
                 test_touch_reader(browser, fixtures)
                 test_hostile_book(browser, fixtures)
             finally:

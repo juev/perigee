@@ -112,6 +112,8 @@ function normalizeSettings(input, base = DEFAULT_SETTINGS) {
         bg: colorSetting(has('bg') ? source.bg : base.bg, base.bg),
         indent: numberSetting(has('indent') ? source.indent : base.indent, base.indent, 0, 20),
         line: numberSetting(has('line') ? source.line : base.line, base.line, 0.5, 5),
+        linePercent: has('linePercent') ? numberSetting(source.linePercent, 100, 0, 200)
+            : has('line') ? undefined : base.linePercent,
         spacing: numberSetting(has('spacing') ? source.spacing : base.spacing, base.spacing, 0, 5),
         margin: numberSetting(has('margin') ? source.margin : base.margin, base.margin, 0, 200),
         align: has('align') && typeof source.align === 'string' && ALIGN.has(source.align)
@@ -208,7 +210,29 @@ async function resolveFontUrl(path) {
     return url
 }
 
-function buildSettingsCss(s, fontUrl) {
+// Measure outside the book so the probe cannot change its CFI or pagination.
+async function lineMultiplier(s, fontUrl) {
+    if (s.linePercent === undefined) return s.line
+    let face
+    if (fontUrl) {
+        try { face = await new FontFace('TrialMeasure', `url("${fontUrl}")`).load() }
+        catch { /* Measure the same serif fallback used when the book font cannot decode. */ }
+    }
+    const probe = document.createElement('span')
+    probe.style.cssText = `position:absolute;visibility:hidden;font:${s.size}px ${face ? 'TrialMeasure' : 'serif'};line-height:normal`
+    probe.textContent = 'Hg'
+    if (face) document.fonts.add(face)
+    try {
+        document.body.append(probe)
+        const natural = probe.getBoundingClientRect().height / s.size
+        return s.linePercent === 0 ? Math.min(natural, 1.3) : natural * s.linePercent / 100
+    } finally {
+        probe.remove()
+        if (face) document.fonts.delete(face)
+    }
+}
+
+async function buildSettingsCss(s, fontUrl) {
     const pieces = []
     if (fontUrl) {
         pieces.push(`@font-face{font-family:"${FONT_FAMILY}";src:url("${fontUrl}");font-display:block;}`)
@@ -220,7 +244,7 @@ function buildSettingsCss(s, fontUrl) {
         ? `font-family:"${FONT_FAMILY}",serif!important;`
         : ''
     const text = `color:${fg}!important;`
-    const line = `line-height:${s.line}!important;`
+    const line = `line-height:${await lineMultiplier(s, fontUrl)}!important;`
     const align = `text-align:${s.align}!important;`
     const hyphen = `hyphens:${hyphens}!important;-webkit-hyphens:${hyphens}!important;`
     pieces.push(`html,body{background:${bg}!important;}`)
@@ -294,7 +318,7 @@ async function applySettings(s, rerender = true, restoreCfi = '') {
     if (!view) return
     const fontUrl = await resolveFontUrl(s.font)
     updateLayout(s, rerender)
-    const css = buildSettingsCss(s, fontUrl)
+    const css = await buildSettingsCss(s, fontUrl)
     view.renderer.setStyles(css)
     for (const content of view.renderer.getContents?.() ?? []) {
         if (content?.doc) applyOwnerCss(content.doc)
@@ -492,7 +516,7 @@ async function open(settingsArg, cfi) {
             state.toc = flattenToc(view.book?.toc)
             const fontUrl = await resolveFontUrl(settings.font)
             updateLayout(settings, true)
-            view.renderer.setStyles(buildSettingsCss(settings, fontUrl))
+            view.renderer.setStyles(await buildSettingsCss(settings, fontUrl))
             let startLocation = target || undefined
             if (startLocation) {
                 try {

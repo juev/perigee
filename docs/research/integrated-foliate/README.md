@@ -296,6 +296,17 @@ Proceed to matched comparison, not migration.
 Owner observations on an earlier trial APK (exact build not established).
 These are not emulator results or fixes in `173f624`.
 
+- **Excessive whitespace under justification.** Two owner captures have the
+  same line breaks in the sampled region. On the three-word line near the
+  bottom, visible horizontal gaps increased from 19 and 16 to 179 and 177
+  screenshot pixels. In the following line the three major gaps remained
+  18 pixels each. Method: grayscale, scan rows [2270,2345) and [2353,2428)
+  respectively; count interior runs of columns with all pixels below 128,
+  excluding runs shorter than 14 px. These are ink gaps, not CSS space widths.
+  The trial delegates justification to CSS; hyphenation alone did not prevent
+  the observed outlier. Compare on synthetic narrow Cyrillic columns, keeping
+  justified alignment, reading order, selection and CFI stable. Neither image
+  establishes the crengine control or a particular WebView version.
 - **Reader unresponsive after switching apps and returning.** Blocking phone
   report. Test touch before backgrounding, stop/resume, focus, unchanged CFI,
   a second turn and the Compose menu. An activity lifecycle test is not an
@@ -328,7 +339,44 @@ These are not emulator results or fixes in `173f624`.
 
 Retest on the final phone build before accepting any of these findings as fixed.
 
+### Android regression baseline
+
+[Trial `68a755b`](https://github.com/juev/perigee/actions/runs/50565676643)
+failed three of 37 Android cases. Despite the disabled status preference,
+both bars remained visible. The cutout inset was 128 px; the first line was
+at 165.76 px, below the required clearance of 128 + 89.18 px. The trial now
+uses the same bars and cutout padding as the native reader. A separate
+selection check observed one DOM range after clearing. The test could accept
+the same visible passage for both asynchronous jumps; it now waits for each
+specific CFI before clearing and still requires zero ranges.
+
+Both bundled font switches passed on the emulator. The offline picker now
+excludes unavailable files and remote downloads. A stop/resume cycle also
+passed, including touch and menu input. This did not reproduce the reported
+freeze. Add a task-background/foreground cycle before drawing conclusions.
+These changes require a new Android run.
+
 ## 4. Matched comparison — preparatory checks
+
+[Justification experiment](justification/README.md): 216 desktop paragraph
+variants passed text and font checks. On the 240 px column, 14.7% of default
+justified gaps exceeded 1 em. Neither `pretty` nor `balance` fixed this;
+disabling hyphenation made it worse. Retain the chosen alignment rather than
+silently switching to left alignment. This remains a migration blocker.
+
+[Legacy note cases](notes.md): test an explicit note reference pointing to an
+unmarked short target with a backlink. This synthetic case does not identify
+the markup of the reported phone book. On desktop Chromium the new compact
+and popup cases passed, ordinary numeric links retained navigation, and the
+56-page terminal text walk, CFI/reflow, search, selection and speech-text
+regressions passed. Review nevertheless rejected that first implementation:
+it could hide ordinary prose, apply a verified link to a different citation,
+and leave search pointing at hidden text. Repeated scans could also exceed
+the intended work budget. The first green run therefore does not establish
+safe legacy-note support. This is not a retest of the private book on Android.
+
+[Line-height experiment](spacing.md): the Chromium regression now passes
+for both bundled faces. Android and paired phone measurements are separate.
 
 The first APK measurement script rejected the verified stage 3 artifact:
 `apksigner` printed `V2 Signer: certificate DN:` rather than the assumed
