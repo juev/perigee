@@ -21,12 +21,22 @@ Implementation and replay:
   Chromium with `notes.epub`.  `tools/foliate/test_notes_edges.py` uses a
   separate `notes-edges.epub` built by `build_edges_epub()` in
   `make_notes_fixtures.py`, so the stage-2 fixture and `test_notes.py` stay
-  unchanged.
-- Section indexing is bounded: at most 256 unique section documents and
-  200,000 cumulative elements are scanned on first refresh.  Each section
-  document is parsed once and discarded after extracting note ids and
-  descendant-id mappings, sanitized note markup/text and anchor hrefs; no
-  parsed section document or book element is retained in the index.  Sections
+  unchanged.  Its fourth chapter covers legacy unmarked note paragraphs
+  targeted by `epub:type="noteref"` and `role="doc-noteref"` with their own
+  backlinks, plus negative plain HTML `type`, bare div, wrapper with extra
+  prose, self-reference, shared enclosing block id, plain type marked
+  paragraph, second unmatched link, ordinary numeric, missing-backlink and
+  over-long targets.  Its fifth chapter holds six individually fitting legacy
+  targets cited from one line to exercise stack overflow fallback.
+- Section indexing is bounded on first refresh: at most 256 unique section
+  documents, with a 200,000-element work estimate for the main index and an
+  independent 200,000-unit allowance for optional legacy scans, candidate
+  nodes, raw text and estimated serialization. These are work proxies, not
+  heap or time limits. Each document is discarded after extracting
+  note ids, descendant-id mappings, sanitized note markup/text and anchor
+  hrefs; no parsed section document or book element is retained in the index.
+  Legacy candidates are looked up through per-section maps of candidate ids
+  only, never descendant ids. Both endpoint ids must be unique. Sections
   beyond either bound stay unindexed and keep ordinary authored links.
 
 Compact mode (`settings.footnotes === true`):
@@ -37,6 +47,21 @@ Compact mode (`settings.footnotes === true`):
   descendant id inside a marked note resolves to the enclosing note root, and
   `data-notes-for` always carries that root id. Cross-file links load the
   target note metadata from its indexed section record.
+- Legacy unmarked notes are recognized only after both sides verify.  The
+  citation must be an exact explicit `epub:type="noteref"` token or ARIA
+  `role="doc-noteref"` anchor with its own `id`; plain HTML `type` is ignored.
+  The target must resolve to a short unmarked block: a simple `p`/`li`, or a
+  `div`/`section`/`aside`/`blockquote` wrapper containing exactly one direct
+  `p` with only whitespace or comments around it (no other prose).  Target
+  text is at most 1,000 normalized characters, contains no marked note, and
+  carries a backlink resolving to that citing anchor's own `id` (a shared
+  enclosing block id does not count).  A target that contains the citing
+  noteref or points to itself is rejected.  Only the matched explicit anchor
+  cites a legacy target; a second explicit link to the same target without its
+  own matching backlink keeps ordinary navigation.  Original legacy targets
+  are never hidden: the authored element stays visible and searchable in the
+  end matter, and a fitting compact clone repeats its text in the overlay on
+  the citing leaf.  Only marked note roots use `data-notes-hidden`.
 - A fitting note is cloned into an absolutely positioned slot outside
   `<body>`, aligned to the citing leaf in the book's horizontal page strip.
   Multiple different notes on one leaf stack in citation order; multiple
@@ -85,14 +110,19 @@ zero script elements, zero rejected requests and zero page errors.
 `data-notes-*` attributes are owned by `notes.js`; book CSS and `features.js`
 must not reuse them.
 
-- Note detection: a marked note root matches EPUB `epub:type` tokens
+- Note detection: a marked note root matches exact EPUB `epub:type` tokens
   `footnote`, `note`, `endnote`, `rearnote` or `role` tokens `doc-footnote`,
-  `doc-endnote` (script/style/link/meta/a elements are excluded). A citation
-  is an `a[href]` resolving to a marked note root or to any descendant `id`
-  inside one; the descendant resolves to the enclosing root.
-- `[data-notes-hidden]` is placed only on the authored note root in the book
-  `<body>`. It hides the node off-screen without removing or reparenting it;
-  the authored note keeps its children and CFI position.
+  `doc-endnote` (script/style/link/meta/a elements are excluded); plain HTML
+  `type` is not treated as either a marked note or a noteref.  An unmarked
+  short dedicated legacy target is added only when an explicit noteref anchor
+  with its own id and that target's own backlink to the same id verify each
+  other (see above); only that matched anchor is a legacy citation.  A
+  citation is an `a[href]` resolving to a marked note root or to any descendant
+  `id` inside one; the descendant resolves to the enclosing root.
+- `[data-notes-hidden]` is placed only on an authored marked note root in the
+  book `<body>`, never on a legacy target.  It hides the node off-screen
+  without removing or reparenting it; the authored note keeps its children and
+  CFI position.
 - `[data-notes-slot]` is a direct child of the book `<html>` element outside
   `<body>`, one per citing leaf that has compact notes, carrying
   `data-notes-leaf="<decimal leaf index>"`. Slots are removed and recreated
@@ -138,7 +168,7 @@ Observed on Chromium 158.0.8127.88 with Playwright 1.66.0, viewport 400×800,
 | Text coverage | Passed across 56 pages and three chapters: every per-chapter paragraph token appears once and every note token/full note text appears once; no rejected requests or page errors |
 | Reflow and modes | Passed: configure to 26 px/32 px margins/owner CSS (note 20.8 px, reserve recomputed), landscape 2-column spread, rotate back, direct viewport resize, compact → popup → compact. Captured passage anchors remained visible and slots stayed aligned to citing leaves |
 | DOM and CFI anchors | Passed: body child tag/id sequence unchanged, original note parents/children unchanged, test paragraph CFI before and after compact mode identical, overlay slots are direct children of `<html>` outside `<body>`, zero `.note-page` wrappers |
-| Edge fixture (`test_notes_edges.py`) | Passed: descendant citation ids (compact and popup), same-leaf duplicate targets render once and stay inert, cross-file backlink rebased, overflowing cross-file stack keeps authored target visible and its backlink working, bounded unique indexing (256 sections) with parsed docs collected (0 alive), cumulative element budget stops at 40/100 sections |
+| Edge fixture (`test_notes_edges.py`) | Passed: descendant citation ids (compact and popup), same-leaf duplicate targets render once and stay inert, cross-file backlink rebased, overflowing cross-file stack keeps authored target visible and its backlink working, legacy `epub:type="noteref"` and `role="doc-noteref"` targets compact/popup with CFI and body content preserved while plain HTML `type`, bare div, extra-prose wrapper, self-reference, shared enclosing id, plain type marked paragraph, ordinary numeric, missing-backlink, over-long and second unmatched links stay ordinary and navigate; legacy originals stay visible (not hidden), non-null resolvable CFIs for citation, target and following before/after stay identical in compact mode; six-note legacy stack overflow keeps authored targets visible and fallback link/backlink working; bounded unique indexing (256 sections) with parsed docs collected (0 alive), cumulative work budget stops at 40/100 sections |
 | Stage 1/2 regression commands | `test_reader.py` and `test_features.py` passed with `notes.js` loaded; `trial.epub` has no marked notes, so notes stay inert there |
 
 `reader.js` imports both
@@ -165,6 +195,15 @@ modules together.
 - The first fixture put its boundary citation too high after shortening the
   multiple-note line. The partial filler paragraph was tuned to place the
   citation 10.95 px above the text limit in the default compact layout.
+- Review of the first legacy implementation found that it could hide original
+  legacy targets and ordinary prose, promote a target via a shared enclosing id
+  or for a second unmatched explicit link, and charge repeated full-document
+  scans only once. The module now never hides legacy targets, ignores plain
+  HTML `type`, requires the citing anchor's own id to match the target's own
+  backlink, rejects self-references and wrappers with extra prose, and charges
+  full scans, candidate nodes/text and serialization before doing the work.
+  Candidate lookup uses per-section maps instead of scanning all candidates
+  for every noteref.
 
 ## Limitations and untested cases
 
@@ -188,18 +227,37 @@ modules together.
   note markup strings extracted from detached section documents, so relative
   images/resources inside such a note are not Loader-rewritten; text, book CSS
   classes and authored cross-file backlinks were tested.
-- Section indexing is bounded to 256 unique sections and 200,000 cumulative
-  elements; a book with more indexed content leaves later sections with
-  ordinary authored link behaviour and no compact notes. The index retains
-  only ids, hrefs, note text and sanitized note markup strings, not parsed
-  documents. Cost on large real books was not measured beyond the synthetic
-  bound test.
-- Cross-file stack overflow is tested. If the same target is still shown
-  compact on another leaf or section while one citing leaf overflows, its
-  authored endnote is left visible as fallback too, so its text can appear in
-  both the overlay and authored end matter. Same-file stack overflow relies on
-  the same drop/unhide loop but was not separately observed with a dedicated
-  fixture.
+- Section indexing is bounded on first refresh to 256 unique sections and a
+  200,000-unit section budget; a separate allowance limits optional legacy
+  inference without starving marked notes. A book with more indexed content
+  leaves later sections with ordinary authored link behaviour and no compact
+  notes. The index retains only ids, hrefs, note text and sanitized note
+  markup strings, not parsed documents. Cost on large real books was not
+  measured beyond synthetic probes. Shared charging stopped at 8/100
+  sections and could suppress later marked notes after 220 ordinary 920-character
+  paragraphs. The independent budget restores 40/100 and the next chapter is
+  parsed even if legacy detection stops. Review also found repeated indexing of
+  descendant IDs per citation. Exact root lookup eliminates that loop. Chromium
+  reproduced erroneous interception of an inner span before the change; the
+  span and duplicate reference ID now retain authored navigation.
+- Legacy detection intentionally covers only an explicit anchor with its own
+  id (`epub:type="noteref"` or ARIA `role="doc-noteref"`), a backlink to that
+  exact id, and a short (up to 1,000 normalized characters) unmarked `p`/`li`
+  or single-`p` wrapper with no other prose. Plain HTML `type`, shared
+  enclosing reference ids, self-references, bare divs, wrappers with extra
+  prose, omitted backlinks, long endnote blocks and unspecified numeric links
+  keep ordinary navigation rather than guessed notes. Because original legacy
+  targets are never hidden, a compact legacy note repeats its text in the
+  authored end matter and in the overlay; search and ordinary/mixed navigation
+  keep using the visible original. Targets whose id is only on an inner anchor
+  or that use multiple paragraphs are not guessed.
+- Cross-file marked-note stack overflow is tested. If the same target is still
+  shown compact on another leaf or section while one citing leaf overflows,
+  its authored endnote is left visible as fallback too, so its text can appear
+  in both the overlay and authored end matter. The new fifth fixture chapter
+  exercises same-file legacy stack overflow with six notes; marked same-file
+  overflow relies on the same drop/unhide loop but was not separately observed
+  with a dedicated marked-note fixture.
 - One earlier repeated run produced a transient paginator
   `setStylesImportant` null-element pageerror during the reflow test. A
   current-document guard was added in `relayout()`; subsequent full runs
@@ -212,7 +270,10 @@ modules together.
 The stage-2 footnote experiment works for the public fixture in desktop
 Chromium in both modes, with anchored compact pagination, boundary, multiple,
 cross-file, long/fallback, links/backlinks, text coverage, reflow and unchanged
-body anchors/CFI. It is still an experiment with the limitations above, not a
-production footnote engine. Next gates are Android/WebView and phone checks,
-accessibility/search/TTS integration, per-leaf reserve or a DOM-preserving
-alternative, and the stage 3 compatibility/rollback work.
+body anchors/CFI. Legacy support is limited to the strict explicit-noteref,
+own-id backlink, short single-paragraph model above; originals stay visible, so
+repeated endmatter is expected rather than a hidden-note fallback. It is still
+an experiment with the limitations above, not a production footnote engine.
+Next gates are Android/WebView and phone checks, accessibility/search/TTS
+integration, per-leaf reserve or a DOM-preserving alternative, and the stage 3
+compatibility/rollback work.

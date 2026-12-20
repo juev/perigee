@@ -24,6 +24,21 @@
 const MARKED_TYPES = new Set(['footnote', 'note', 'endnote', 'rearnote'])
 const MARKED_ROLES = new Set(['doc-footnote', 'doc-endnote'])
 
+// Legacy EPUB footnotes are unmarked short paragraphs (or a wrapper around
+// one paragraph) that are targeted by an explicit noteref and carry a backlink
+// to that reference's own id.  They are recognized only after both sides are
+// verified.  Original legacy elements are never hidden: they stay visible in
+// the authored end matter (so search and ordinary navigation remain safe) and
+// a compact clone repeats the text next to its citation.
+const LEGACY_NOTE_TAGS = new Set(['p', 'li', 'div', 'blockquote', 'section', 'aside'])
+const LEGACY_WRAPPER_TAGS = new Set(['div', 'blockquote', 'section', 'aside'])
+const LEGACY_NOTE_MAX_TEXT = 1000
+const LEGACY_BLOCK_TAGS = new Set([
+    'address', 'article', 'aside', 'blockquote', 'div', 'dl', 'fieldset',
+    'figure', 'footer', 'form', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'header',
+    'hr', 'li', 'main', 'nav', 'ol', 'p', 'pre', 'section', 'table', 'ul',
+])
+
 // Bounded section indexing: each unique section document is parsed at most
 // once per install, up to a fixed number of sections and cumulative element
 // work budget.  Sections beyond either bound are left unindexed and keep the
@@ -40,17 +55,157 @@ function escapeCssValue(value) {
     return typeof value === 'string' ? value.replace(/[{};]/g, '') : ''
 }
 
+function createBudget(limit) {
+    let used = 0
+    const max = Math.max(0, Number(limit) || 0)
+    return {
+        spend(amount = 1) {
+            const cost = Math.max(0, Number(amount) || 0)
+            if (used + cost > max) {
+                used = max + 1
+                return false
+            }
+            used += cost
+            return true
+        },
+        get exhausted() {
+            return used > max
+        },
+    }
+}
+
+function epubTypeValue(el) {
+    if (!el?.getAttribute) return ''
+    const direct = el.getAttribute('epub:type')
+    if (direct) return direct
+    return el.getAttributeNS?.('http://www.idpf.org/2007/ops', 'type') || ''
+}
+
 function isMarkedNote(el) {
     if (!el || el.nodeType !== 1) return false
     const name = el.localName?.toLowerCase()
     if (!name || ['script', 'style', 'link', 'meta', 'a'].includes(name)) return false
-    const type = el.getAttribute('epub:type')
-        || el.getAttributeNS?.('http://www.idpf.org/2007/ops', 'type')
-        || el.getAttribute('type')
-        || ''
+    const type = epubTypeValue(el)
     if (String(type).split(/\s+/).some(token => MARKED_TYPES.has(token))) return true
     const role = el.getAttribute('role') || ''
     return String(role).split(/\s+/).some(token => MARKED_ROLES.has(token))
+}
+
+function isExplicitNoteref(el) {
+    if (!el || el.nodeType !== 1 || el.localName?.toLowerCase() !== 'a') return false
+    const type = epubTypeValue(el)
+    if (String(type).split(/\s+/).some(token => token === 'noteref')) return true
+    const role = el.getAttribute('role') || ''
+    return String(role).split(/\s+/).some(token => token === 'doc-noteref')
+}
+
+function singleParagraphChild(el, budget) {
+    let paragraph = null
+    const children = el.childNodes
+    for (let i = 0; i < children.length; i++) {
+        if (!budget.spend(1)) return null
+        const node = children[i]
+        if (node.nodeType === 1) {
+            if (paragraph) return null
+            if (node.localName?.toLowerCase() !== 'p') return null
+            paragraph = node
+        } else if (node.nodeType === 3) {
+            if (String(node.nodeValue || '').trim()) return null
+        } else if (node.nodeType !== 8) {
+            return null
+        }
+    }
+    return paragraph
+}
+
+function appendLegacyText(state, raw) {
+    if (!raw) return true
+    let collapsed = String(raw).replace(/\s+/g, ' ')
+    if (!state.text) collapsed = collapsed.replace(/^ /, '')
+    else if (state.text.endsWith(' ') && collapsed.startsWith(' ')) {
+        collapsed = collapsed.slice(1)
+    }
+    state.text += collapsed
+    return state.text.length <= LEGACY_NOTE_MAX_TEXT + 1
+}
+
+// Validate and snapshot one legacy candidate with a single bounded traversal.
+// Work is charged before each node, text chunk and serialization; any overrun
+// leaves the element as ordinary authored prose.
+function scanLegacyCandidate(el, id, sourceIndex, resolveFrom, budget) {
+    if (!el || el.nodeType !== 1) return null
+    const name = el.localName?.toLowerCase()
+    if (!name || !LEGACY_NOTE_TAGS.has(name)) return null
+    if (isMarkedNote(el)) return null
+    let ancestor = el.parentElement
+    while (ancestor && ancestor.nodeType === 1) {
+        if (!budget.spend(1)) return null
+        if (isMarkedNote(ancestor)) return null
+        ancestor = ancestor.parentElement
+    }
+    let root = el
+    if (LEGACY_WRAPPER_TAGS.has(name)) {
+        root = singleParagraphChild(el, budget)
+        if (!root) return null
+    } else if (name === 'li') {
+        const paragraph = singleParagraphChild(el, budget)
+        if (paragraph) root = paragraph
+    }
+    const state = {
+        text: '',
+        reverseKeys: new Set(),
+        nodeCount: 0,
+    }
+    const stack = [root]
+    while (stack.length) {
+        if (!budget.spend(1)) return null
+        const node = stack.pop()
+        state.nodeCount++
+        if (node.nodeType === 1) {
+            if (isMarkedNote(node)) return null
+            const local = node.localName?.toLowerCase() || ''
+            if (node !== root && LEGACY_BLOCK_TAGS.has(local)) return null
+            if (local === 'a') {
+                const href = node.getAttribute('href')
+                if (typeof href === 'string' && href) {
+                    const raw = resolveFrom(href)
+                    if (raw) state.reverseKeys.add(`${raw.index}#${raw.id}`)
+                }
+                if (isExplicitNoteref(node)) return null
+            }
+            const children = node.childNodes
+            for (let i = children.length - 1; i >= 0; i--) stack.push(children[i])
+        } else if (node.nodeType === 3) {
+            const raw = node.nodeValue || ''
+            if (raw) {
+                if (!budget.spend(raw.length)) return null
+                if (!appendLegacyText(state, raw)) return null
+            }
+        } else if (node.nodeType !== 8) {
+            return null
+        }
+    }
+    state.text = state.text.trim()
+    if (!state.text || state.text.length > LEGACY_NOTE_MAX_TEXT) return null
+    if (!state.reverseKeys.size) return null
+    const htmlCost = Math.max(1,
+        state.nodeCount * 4 + state.text.length + state.reverseKeys.size + 8)
+    if (!budget.spend(htmlCost)) return null
+    let html = ''
+    try {
+        const clone = el.cloneNode(true)
+        stripClone(clone, el.ownerDocument)
+        html = new XMLSerializer().serializeToString(clone)
+    } catch (_) {
+        html = ''
+    }
+    return {
+        id,
+        sourceIndex,
+        text: state.text,
+        html,
+        reverseKeys: state.reverseKeys,
+    }
 }
 
 function markedCandidates(doc) {
@@ -123,9 +278,40 @@ function indexedNoteId(index, targetIndex, id) {
     return data.notes.has(id) ? id : null
 }
 
+function legacyCitationVerified(index, fromIndex, explicit, refId, targetIndex, noteId) {
+    if (!explicit || !refId) return false
+    return index?.legacyCitations?.get(`${fromIndex}#${refId}`)
+        === `${targetIndex}#${noteId}`
+}
+
+function indexedCitationId(index, targetIndex, id, explicit = false, fromIndex = -1, refId = '') {
+    const noteId = indexedNoteId(index, targetIndex, id)
+    if (!noteId) return null
+    const record = index?.sections?.get(targetIndex)?.notes?.get(noteId)
+    if (record?.legacy
+        && !legacyCitationVerified(index, fromIndex, explicit, refId, targetIndex, noteId)) {
+        return null
+    }
+    return noteId
+}
+
+function liveCitationId(doc, curIndex, id, explicit, refId, index) {
+    const marked = liveNoteId(doc, id)
+    if (marked) return marked
+    const noteId = indexedNoteId(index, curIndex, id)
+    if (!noteId) return null
+    const record = index?.sections?.get(curIndex)?.notes?.get(noteId)
+    if (!record?.legacy) return noteId
+    return legacyCitationVerified(index, curIndex, explicit, refId, curIndex, noteId)
+        ? noteId
+        : null
+}
+
 function noteDataFromDocument(doc, sourceIndex) {
     const notes = new Map()
-    for (const el of markedCandidates(doc)) {
+    let candidates = []
+    try { candidates = markedCandidates(doc) } catch (_) { candidates = [] }
+    for (const el of candidates) {
         if (!isMarkedNote(el)) continue
         const id = el.getAttribute('id')
         if (!id || notes.has(id)) continue
@@ -163,6 +349,29 @@ function noteDataFromDocument(doc, sourceIndex) {
         }
     }
     return { notes, idToNote }
+}
+
+function collectLegacyCandidates(doc, sourceIndex, idToNote, resolveFrom, budget, scanCost) {
+    const out = new Map()
+    if (!budget.spend(scanCost)) return out
+    const ids = doc.querySelectorAll('[id]')
+    const unique = new Map()
+    for (const el of ids) {
+        const id = el.getAttribute('id')
+        unique.set(id, unique.has(id) ? null : el)
+    }
+    for (const el of ids) {
+        if (budget.exhausted) break
+        const id = el.getAttribute('id')
+        if (!id || unique.get(id) !== el || idToNote.has(id)) continue
+        if (isExplicitNoteref(el)) {
+            out.set(id, { reference: true })
+            continue
+        }
+        const candidate = scanLegacyCandidate(el, id, sourceIndex, resolveFrom, budget)
+        if (candidate) out.set(id, candidate)
+    }
+    return out
 }
 
 function parseStoredNote(doc, html) {
@@ -302,8 +511,12 @@ export function installNotes(view, getSettings) {
         const bookSections = book?.sections ?? []
         const sections = new Map()
         const citationsByKey = new Map()
-        const indexRef = { sections }
-        let work = 0
+        const legacyCitations = new Map()
+        const indexRef = { sections, legacyCitations }
+        const legacyLookupBySection = new Map()
+        const explicitNoterefs = []
+        const budget = createBudget(MAX_INDEX_WORK)
+        const legacyBudget = createBudget(MAX_INDEX_WORK)
         const seen = new Set()
         let attempted = 0
         for (let i = 0; i < bookSections.length && attempted < MAX_INDEX_SECTIONS; i++) {
@@ -320,7 +533,7 @@ export function installNotes(view, getSettings) {
                 doc = null
             }
             if (!doc) {
-                work += 1
+                if (!budget.spend(1)) break
                 continue
             }
             let elements = 0
@@ -331,8 +544,8 @@ export function installNotes(view, getSettings) {
                 elements = 0
             }
             const cost = Math.max(1, elements + 1)
-            if (work + cost > MAX_INDEX_WORK) break
-            work += cost
+            if (!budget.spend(cost)) break
+            const scanCost = Math.max(1, elements)
             let notes = new Map()
             let idToNote = new Map()
             try {
@@ -344,23 +557,82 @@ export function installNotes(view, getSettings) {
                 idToNote = new Map()
             }
             const anchors = []
+            let anchorList = []
+            try { anchorList = Array.from(doc.querySelectorAll('a[href]')) } catch (_) { anchorList = [] }
             try {
-                for (const a of Array.from(doc.querySelectorAll('a[href]'))) {
+                for (const a of anchorList) {
                     const href = a.getAttribute('href')
-                    if (typeof href === 'string' && href) anchors.push(href)
+                    if (typeof href !== 'string' || !href) continue
+                    const explicit = isExplicitNoteref(a)
+                    const refId = a.getAttribute('id') || ''
+                    anchors.push({ href, explicit, refId })
+                    if (!explicit || !refId) continue
+                    const raw = resolveLink(i, href)
+                    if (!raw) continue
+                    explicitNoterefs.push({
+                        from: i,
+                        refId,
+                        targetIndex: raw.index,
+                        targetId: raw.id,
+                    })
                 }
             } catch (_) { /* no anchors from this section */ }
+            // Optional inference must not starve the marked-note index.
+            try {
+                legacyLookupBySection.set(i, collectLegacyCandidates(
+                    doc, i, idToNote, href => resolveLink(i, href), legacyBudget, scanCost,
+                ))
+            } catch (_) { /* keep authored navigation */ }
             sections.set(i, { notes, idToNote, anchors })
             // Drop the detached section document: only metadata strings above
             // remain in the index.
             doc = null
         }
+        // A legacy target is accepted only for an explicit noteref with its
+        // own id matched by that target's own backlink.  Other explicit links
+        // to the same target keep ordinary navigation.
+        for (const ref of explicitNoterefs) {
+            if (!ref.refId) continue
+            if (ref.targetId === ref.refId) continue
+            const target = sections.get(ref.targetIndex)
+            if (!target) continue
+            const existing = indexedNoteId(indexRef, ref.targetIndex, ref.targetId)
+            if (existing) {
+                const record = target.notes.get(existing)
+                if (!record?.legacy) continue
+            }
+            const candidate = legacyLookupBySection.get(ref.targetIndex)?.get(ref.targetId)
+            if (!candidate?.reverseKeys) continue
+            if (!legacyLookupBySection.get(ref.from)?.get(ref.refId)?.reference) continue
+            const refKey = `${ref.from}#${ref.refId}`
+            if (!candidate.reverseKeys.has(refKey)) continue
+            const targetKey = `${ref.targetIndex}#${candidate.id}`
+            legacyCitations.set(refKey, targetKey)
+            if (!target.notes.has(candidate.id)) {
+                target.notes.set(candidate.id, {
+                    id: candidate.id,
+                    sourceIndex: ref.targetIndex,
+                    text: candidate.text,
+                    html: candidate.html,
+                    legacy: true,
+                })
+            }
+            if (!target.idToNote.has(candidate.id)) {
+                target.idToNote.set(candidate.id, candidate.id)
+            }
+        }
         for (const [from, data] of sections) {
-            for (const href of data.anchors) {
-                const raw = resolveLink(from, href)
+            for (const anchor of data.anchors) {
+                const raw = resolveLink(from, anchor.href)
                 if (!raw) continue
                 const noteId = indexedNoteId(indexRef, raw.index, raw.id)
                 if (!noteId) continue
+                const record = sections.get(raw.index)?.notes.get(noteId)
+                if (record?.legacy) {
+                    if (!anchor.explicit || !anchor.refId) continue
+                    if (legacyCitations.get(`${from}#${anchor.refId}`)
+                        !== `${raw.index}#${noteId}`) continue
+                }
                 const key = `${raw.index}#${noteId}`
                 const item = {
                     from,
@@ -372,7 +644,7 @@ export function installNotes(view, getSettings) {
                 citationsByKey.get(key).push(item)
             }
         }
-        return { sections, citationsByKey }
+        return { sections, citationsByKey, legacyCitations }
     }
 
     function getIndex() {
@@ -592,9 +864,11 @@ export function installNotes(view, getSettings) {
             if (a.closest('[data-notes-slot]')) continue
             const link = resolveLink(curIndex, a.getAttribute('href'))
             if (!link) continue
+            const explicit = isExplicitNoteref(a)
+            const refId = a.getAttribute('id') || ''
             const noteId = link.index === curIndex
-                ? liveNoteId(doc, link.id)
-                : indexedNoteId(index, link.index, link.id)
+                ? liveCitationId(doc, curIndex, link.id, explicit, refId, index)
+                : indexedCitationId(index, link.index, link.id, explicit, curIndex, refId)
             if (!noteId) continue
             out.push({
                 refEl: a,
@@ -609,9 +883,10 @@ export function installNotes(view, getSettings) {
 
     function sourceNoteFor(index, curIndex, doc, targetIndex, targetId) {
         if (targetIndex === curIndex) {
+            const record = index?.sections?.get(curIndex)?.notes?.get(targetId)
             let live = null
             try { live = doc.getElementById(targetId) } catch (_) { live = null }
-            if (live && isMarkedNote(live)) {
+            if (live && (isMarkedNote(live) || record?.legacy)) {
                 return {
                     id: targetId,
                     sourceIndex: curIndex,
@@ -634,7 +909,7 @@ export function installNotes(view, getSettings) {
                 }
             }
         }
-        const record = index?.sections?.get(targetIndex)?.notes.get(targetId)
+        const record = index?.sections?.get(targetIndex)?.notes?.get(targetId)
         return record ?? null
     }
 
@@ -681,7 +956,8 @@ export function installNotes(view, getSettings) {
         ensureStyle(doc, m)
         const noteMap = noteElements(doc)
         // Every marked note in this file that is cited anywhere in the book is
-        // a candidate for the compact treatment; others stay authored.
+        // a candidate for the compact treatment; others stay authored.  Legacy
+        // targets are never in noteMap, so they are never hidden.
         const citations = liveCitations(doc, index, curIndex)
         const measurements = new Map()
         const measureKey = (targetIndex, targetId, key) => {
@@ -911,10 +1187,16 @@ export function installNotes(view, getSettings) {
         })
     }
 
-    function targetNoteId(link, curIndex, doc) {
+    function targetNoteId(link, curIndex, doc, explicit = false, refId = '') {
         if (!link) return null
-        if (link.index === curIndex) return liveNoteId(doc, link.id)
-        if (cachedIndex) return indexedNoteId(cachedIndex, link.index, link.id)
+        if (link.index === curIndex) {
+            const marked = liveNoteId(doc, link.id)
+            if (marked) return marked
+            return indexedCitationId(cachedIndex, curIndex, link.id, explicit, curIndex, refId)
+        }
+        if (cachedIndex) {
+            return indexedCitationId(cachedIndex, link.index, link.id, explicit, curIndex, refId)
+        }
         return null
     }
 
@@ -928,7 +1210,9 @@ export function installNotes(view, getSettings) {
         const content = currentContent()
         if (!doc || !content || content.doc !== doc) return
         const link = resolveLink(content.index, anchor.getAttribute('href'))
-        const noteId = targetNoteId(link, content.index, doc)
+        const explicit = isExplicitNoteref(anchor)
+        const refId = anchor.getAttribute('id') || ''
+        const noteId = targetNoteId(link, content.index, doc, explicit, refId)
         if (!noteId) return
         if (!compactMode()) {
             event.preventDefault()

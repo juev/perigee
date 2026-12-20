@@ -8,6 +8,8 @@ Creates notes.epub, a small synthetic EPUB 3 book used by test_notes.py:
 short same-file note, two notes cited from one line, a note on a page
 boundary, a cross-file note, a note taller than a phone page (fallback),
 a long fitting note, ordinary internal and external links, and a backlink.
+build_edges_epub() creates the separate notes-edges.epub fixture, including
+legacy unmarked noteref targets and negative lookalikes.
 Nothing private is used; re-running is byte-identical.
 """
 
@@ -105,6 +107,79 @@ NOTE_STACK_B = (
     )
     + " NOTE_STACK_B_END_TOKEN"
 )
+
+# Legacy EPUB footnotes: an explicit noteref points to an unmarked short
+# paragraph (or wrapper around one) that links back to the citing reference.
+NOTE_LEGACY_A = (
+    "LEGACY_NOTE_A_TOKEN: an unmarked legacy footnote paragraph reached by "
+    "an explicit epub:type noteref and carrying its own reverse link."
+)
+NOTE_LEGACY_B = (
+    "LEGACY_NOTE_B_TOKEN: an unmarked legacy footnote wrapper reached by "
+    "an explicit role doc-noteref link and carrying a reverse link."
+)
+LEGACY_PLAIN_TARGET = (
+    "LEGACY_PLAIN_TARGET_TOKEN: an ordinary paragraph with a backlink that "
+    "must not be classified without noteref semantics."
+)
+LEGACY_NO_BACK = (
+    "LEGACY_NO_BACK_TOKEN: an unmarked short paragraph cited by a noteref "
+    "but without a reverse link."
+)
+LEGACY_LONG_NOTE = (
+    "LEGACY_LONG_NOTE_TOKEN: "
+    + " ".join(
+        f"Long legacy paragraph sentence {i} keeps this target far above "
+        "the short-note bound."
+        for i in range(1, 31)
+    )
+    + " LEGACY_LONG_NOTE_END_TOKEN"
+)
+LEGACY_PLAIN_TYPE = (
+    "LEGACY_PLAIN_TYPE_TOKEN: a short unmarked paragraph whose reference uses "
+    "plain HTML type instead of explicit epub:type."
+)
+LEGACY_BARE_DIV = (
+    "LEGACY_BARE_DIV_TOKEN: a bare div with text and a backlink, not a "
+    "paragraph wrapper."
+)
+LEGACY_EXTRA_PROSE = (
+    "LEGACY_EXTRA_PROSE_TOKEN: a paragraph inside a wrapper that also carries "
+    "prose outside the paragraph."
+)
+LEGACY_SELF = (
+    "LEGACY_SELF_TOKEN: a paragraph that contains the noteref pointing at "
+    "itself."
+)
+LEGACY_SHARED = (
+    "LEGACY_SHARED_TOKEN: an unmarked short target whose backlink points at "
+    "an enclosing shared block id instead of a noteref's own id."
+)
+LEGACY_PLAIN_MARKED = (
+    "LEGACY_PLAIN_MARKED_TOKEN: a paragraph with only a plain HTML type "
+    "attribute, not an EPUB or ARIA note."
+)
+LEGACY_BEFORE = (
+    "LEGACY_BEFORE_TOKEN: a paragraph placed just before the legacy end matter."
+)
+LEGACY_AFTER = (
+    "LEGACY_AFTER_TOKEN: a paragraph placed just after the legacy end matter."
+)
+
+
+def _legacy_stack_text(label: str) -> str:
+    return (
+        f"LEGACY_STACK_{label}_TOKEN: "
+        + " ".join(
+            f"Legacy overflow stack sentence {label}{i} fills the note with "
+            "enough words to occupy several lines on a narrow page."
+            for i in range(1, 9)
+        )
+        + f" LEGACY_STACK_{label}_END_TOKEN"
+    )
+
+
+LEGACY_STACK_NOTES = [_legacy_stack_text(f"S{i}") for i in range(1, 7)]
 
 
 def para(index: int, text: str) -> str:
@@ -343,7 +418,7 @@ def edge_chapter_xhtml(number: int) -> str:
             marked_note("fnS1", f"<p>{html.escape(NOTE_STACK_A)}</p>",
                         'epub:type="footnote"', "c1.xhtml#fnrefS1")
         )
-    else:
+    elif number == 3:
         parts.append("<h1>Chapter Three</h1>")
         parts.append(
             '<p id="c3-start">Third chapter with the overflowing note. '
@@ -355,6 +430,152 @@ def edge_chapter_xhtml(number: int) -> str:
             marked_note("fnS2", f"<p>{html.escape(NOTE_STACK_B)}</p>",
                         'epub:type="footnote"', "c1.xhtml#fnrefS2")
         )
+    elif number == 4:
+        parts.append("<h1>Chapter Four</h1>")
+        parts.append(
+            '<p id="legacy-p1">A legacy episode links a note'
+            '<a id="legacyRefA" href="#legacyNoteA" epub:type="noteref">[1]</a>'
+            " in the text. (EDGE_LEGACY_P1_TOKEN)</p>"
+        )
+        parts.append(
+            '<p id="legacy-p2">A second legacy citation'
+            '<a id="legacyRefB" href="#legacyNoteB" role="doc-noteref">[2]</a>'
+            " uses the ARIA role. (EDGE_LEGACY_P2_TOKEN)</p>"
+        )
+        parts.append(
+            '<p id="legacy-p3">An ordinary numeric link'
+            '<a id="legacyPlainRef" href="#legacyPlainPara">2</a>'
+            " must stay ordinary. (EDGE_LEGACY_P3_TOKEN)</p>"
+        )
+        parts.append(
+            '<p id="legacy-p4">A noteref without a reverse link'
+            '<a id="legacyNoBackRef" href="#legacyNoBack" epub:type="noteref">3</a>'
+            " stays ordinary. (EDGE_LEGACY_P4_TOKEN)</p>"
+        )
+        parts.append(
+            '<p id="legacy-p5">A noteref to a long paragraph'
+            '<a id="legacyLongRef" href="#legacyLongNote" role="doc-noteref">4</a>'
+            " stays ordinary. (EDGE_LEGACY_P5_TOKEN)</p>"
+        )
+        parts.append(
+            '<p id="legacy-plain-type-p">A plain HTML type link'
+            '<a id="legacyPlainTypeRef" href="#legacyPlainTypeNote" type="noteref">5</a>'
+            " stays ordinary. (EDGE_NEG_PLAIN_TYPE_TOKEN)</p>"
+        )
+        parts.append(
+            '<p id="legacy-bare-div-p">A noteref to a bare div'
+            '<a id="legacyBareDivRef" href="#legacyBareDiv" epub:type="noteref">6</a>'
+            " stays ordinary. (EDGE_NEG_BARE_DIV_TOKEN)</p>"
+        )
+        parts.append(
+            '<p id="legacy-extra-prose-p">A noteref to a wrapper with extra prose'
+            '<a id="legacyExtraProseRef" href="#legacyExtraProse" '
+            'epub:type="noteref">7</a> stays ordinary. '
+            "(EDGE_NEG_EXTRA_PROSE_TOKEN)</p>"
+        )
+        parts.append(
+            '<p id="legacy-shared-p">Two noterefs share an enclosing block id'
+            '<a id="legacySharedRef1" href="#legacySharedNote" '
+            'epub:type="noteref">8</a> and'
+            '<a id="legacySharedRef2" href="#legacySharedNote" '
+            'role="doc-noteref">9</a> without own backlinks. '
+            "(EDGE_NEG_SHARED_TOKEN)</p>"
+        )
+        parts.append(
+            '<p id="legacy-plain-marked-p">An ordinary link to a paragraph '
+            'with only plain HTML type'
+            '<a id="legacyPlainMarkedRef" href="#legacyPlainMarked">10</a> '
+            "stays ordinary. (EDGE_NEG_PLAIN_MARKED_TOKEN)</p>"
+        )
+        parts.append(
+            '<p id="legacy-second-link-p">A second explicit link to note A'
+            '<a id="legacySecondRef" href="#legacyNoteA" epub:type="noteref">11</a>'
+            " without its own backlink stays ordinary. "
+            "(EDGE_SECOND_LINK_TOKEN)</p>"
+        )
+        parts.append('<p><a id="innerRef" role="doc-noteref" href="#innerSpan">inner</a>'
+                     '<a id="duplicateRef" role="doc-noteref" href="#duplicateTarget">duplicate</a></p>')
+        for i in range(6, 20):
+            parts.append(para(i, FILLER if i % 2 == 0 else SECOND))
+        parts.append(
+            f'<p id="legacy-before">{html.escape(LEGACY_BEFORE)}</p>'
+        )
+        parts.append(
+            f'<p id="legacyNoteA" class="legacy-note">'
+            f'<span id="legacyNoteA-child">{html.escape(NOTE_LEGACY_A)}</span> '
+            '<a class="backlink" href="#legacyRefA">back</a></p>'
+        )
+        parts.append(
+            f'<div id="legacyNoteB" class="legacy-note">'
+            f'<p>{html.escape(NOTE_LEGACY_B)} '
+            '<a class="backlink" href="#legacyRefB">back</a></p></div>'
+        )
+        parts.append(
+            f'<p id="legacyPlainPara">{html.escape(LEGACY_PLAIN_TARGET)} '
+            '<a id="legacyPlainBack" href="#legacyPlainRef">back</a></p>'
+        )
+        parts.append(
+            f'<p id="legacyNoBack">{html.escape(LEGACY_NO_BACK)}</p>'
+        )
+        parts.append(
+            f'<p id="legacyLongNote">{html.escape(LEGACY_LONG_NOTE)} '
+            '<a id="legacyLongBack" href="#legacyLongRef">back</a></p>'
+        )
+        parts.append(
+            f'<p id="legacyPlainTypeNote">{html.escape(LEGACY_PLAIN_TYPE)} '
+            '<a href="#legacyPlainTypeRef">back</a></p>'
+        )
+        parts.append(
+            f'<div id="legacyBareDiv" class="legacy-note">'
+            f'{html.escape(LEGACY_BARE_DIV)} '
+            '<a href="#legacyBareDivRef">back</a></div>'
+        )
+        parts.append(
+            f'<div id="legacyExtraProse" class="legacy-note">'
+            f'<p>{html.escape(LEGACY_EXTRA_PROSE)} '
+            '<a href="#legacyExtraProseRef">back</a></p>'
+            "extra prose outside the paragraph</div>"
+        )
+        parts.append(
+            f'<p id="legacySelf">{html.escape(LEGACY_SELF)} '
+            '<a id="legacySelfRef" href="#legacySelf" epub:type="noteref">12</a> '
+            '<a href="#legacySelfRef">back</a></p>'
+        )
+        parts.append(
+            f'<p id="legacySharedNote">{html.escape(LEGACY_SHARED)} '
+            '<a href="#legacy-shared-p">back</a></p>'
+        )
+        parts.append(
+            f'<p id="legacyPlainMarked" type="footnote">'
+            f'{html.escape(LEGACY_PLAIN_MARKED)} '
+            '<a href="#legacyPlainMarkedRef">back</a></p>'
+        )
+        parts.append(
+            '<p id="outerProse"><span id="innerSpan">INNER_TOKEN</span> more '
+            '<a href="#innerRef">back</a></p>'
+            '<p id="duplicateRef">unrelated</p>'
+            '<p id="duplicateTarget">DUPLICATE_TOKEN <a href="#duplicateRef">back</a></p>'
+            f'<p id="legacy-after">{html.escape(LEGACY_AFTER)}</p>'
+        )
+    else:
+        parts.append("<h1>Chapter Five</h1>")
+        refs = " ".join(
+            f'<a id="legacyStackRef{n}" href="#legacyStackNote{n}" '
+            f'epub:type="noteref">{n}</a>'
+            for n in range(1, len(LEGACY_STACK_NOTES) + 1)
+        )
+        parts.append(
+            f'<p id="legacy-stack-p">Legacy notes overflow here {refs}. '
+            "(EDGE_LEGACY_STACK_TOKEN)</p>"
+        )
+        for i in range(2, 12):
+            parts.append(para(i, FILLER if i % 2 == 0 else SECOND))
+        for n, text in enumerate(LEGACY_STACK_NOTES, start=1):
+            parts.append(
+                f'<p id="legacyStackNote{n}" class="legacy-note">'
+                f'{html.escape(text)} '
+                f'<a class="backlink" href="#legacyStackRef{n}">back</a></p>'
+            )
     return f"""<?xml version="1.0" encoding="UTF-8"?>
 <html xmlns="http://www.w3.org/1999/xhtml"
       xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="en" lang="en">
@@ -372,9 +593,9 @@ def edge_chapter_xhtml(number: int) -> str:
 def build_edges_epub(path: Path) -> None:
     opf_items = "\n".join(
         f'<item id="c{n}" href="c{n}.xhtml" media-type="application/xhtml+xml"/>'
-        for n in (1, 2, 3)
+        for n in (1, 2, 3, 4, 5)
     )
-    opf_spine = "\n".join(f'<itemref idref="c{n}"/>' for n in (1, 2, 3))
+    opf_spine = "\n".join(f'<itemref idref="c{n}"/>' for n in (1, 2, 3, 4, 5))
     opf = f"""<?xml version="1.0" encoding="UTF-8"?>
 <package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id">
   <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
@@ -403,6 +624,8 @@ def build_edges_epub(path: Path) -> None:
     <li><a href="c1.xhtml">Chapter One</a></li>
     <li><a href="c2.xhtml">Chapter Two</a></li>
     <li><a href="c3.xhtml">Chapter Three</a></li>
+    <li><a href="c4.xhtml">Chapter Four</a></li>
+    <li><a href="c5.xhtml">Chapter Five</a></li>
   </ol>
 </nav>
 </body>
@@ -420,7 +643,7 @@ def build_edges_epub(path: Path) -> None:
         "OEBPS/nav.xhtml": nav.encode(),
         "OEBPS/style.css": BOOK_CSS.encode(),
     }
-    for number in (1, 2, 3):
+    for number in (1, 2, 3, 4, 5):
         files[f"OEBPS/c{number}.xhtml"] = edge_chapter_xhtml(number).encode()
     with zipfile.ZipFile(path, "w") as archive:
         info = zipfile.ZipInfo("mimetype", ZIP_TIME)
