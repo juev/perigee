@@ -354,9 +354,25 @@ Both bundled font switches passed on the emulator. The offline picker now
 excludes unavailable files and remote downloads. A stop/resume cycle also
 passed, including touch and menu input. This did not reproduce the reported
 freeze. Add a task-background/foreground cycle before drawing conclusions.
-These changes require a new Android run.
+[Ordinary CI on this baseline](https://github.com/juev/perigee/actions/runs/50565681533)
+passed all four jobs. This does not clear the three trial failures.
+[Trial `1d46b0a`](https://github.com/juev/perigee/actions/runs/50567634760)
+passed on attempt 1: XML shows 37 Android and 22 JVM tests without skips or
+failures. Bars, visible margins, selection endpoints, bundled font changes and
+touch/menu after task backgrounding all passed. The phone freeze remains
+unexplained. This [interim APK](https://github.com/juev/perigee/actions/runs/50567634760/artifacts/17342162087)
+precedes legacy note changes. Verified package, offline manifest, v2 debug
+signature, both ABIs and 58,323,038 bytes; SHA-256
+`ccba94e40b7a304086c3f13b36cf7e1345a9d7fa80ebe08b569a9619c6d60f00`.
+The signer differs from each earlier trial; uninstalling a prior trial erases
+its own local data. Never uninstall the normal reader for this experiment.
 
-## 4. Matched comparison — preparatory checks
+[Ordinary PR CI on `1d46b0a`](https://github.com/juev/perigee/actions/runs/50567638641)
+passed all four jobs (build/lint/unit, app, modules with bookOrbit 3.3.0,
+and latest bookOrbit), independently of the trial. Neither run includes the
+subsequent legacy note changes.
+
+## 4. Matched comparison and decision
 
 [Justification experiment](justification/README.md): 216 desktop paragraph
 variants passed text and font checks. On the 240 px column, 14.7% of default
@@ -373,7 +389,17 @@ regressions passed. Review nevertheless rejected that first implementation:
 it could hide ordinary prose, apply a verified link to a different citation,
 and leave search pointing at hidden text. Repeated scans could also exceed
 the intended work budget. The first green run therefore does not establish
-safe legacy-note support. This is not a retest of the private book on Android.
+safe legacy-note support. A second iteration failed on inner fragments,
+ambiguous IDs, repeated mapping of descendants and marked-note starvation.
+With exact unique root/anchor pairs, visible legacy originals and a separate
+work allowance, all four Chromium suites passed again, including the 56-page
+walk, fallback navigation, invalid font recovery and hostile-book checks.
+Independent synthetic Node review compared the rejected `6cea00f` tree with
+`360a62a`: 2,000 citations to a common target required 6,000 rather than
+4,010,000 map membership checks; all 2,000 remained recognized. An explicit
+cross-file marked note still worked after 220 paragraphs of 920 characters.
+These are operation counts, not timings. This is not a retest of the private
+book on Android.
 
 [Line-height experiment](spacing.md): the Chromium regression now passes
 for both bundled faces. Android and paired phone measurements are separate.
@@ -383,4 +409,55 @@ The first APK measurement script rejected the verified stage 3 artifact:
 `Signer #1 certificate DN:`. After correcting the parser, the same signed APK
 passed (58,322,566 bytes, both native ABIs). A separate negative test exposed
 removal of existing output; the harness now refuses non-empty destinations.
-All 25 comparison self-checks passed locally. These are not build timings.
+After the initial 25 checks, negative cases exposed unsafe symlink parents,
+duplicate Gradle task headers and insufficient native-build evidence. The
+revised harness checks every path before cleanup and requires both per-ABI
+build execution and fresh libraries. All 32 comparison self-checks passed
+locally. These are not build timings.
+
+### Decision: retain crengine
+
+Even a faster debug build would not justify switching. The trial can only
+open EPUB. It still needs native code, and the locator bridge has evidence
+only for controlled documents. Search, selection, accessible speech and
+page notes would need maintenance across the pinned JS code, changing system
+WebView providers and the Compose host. Keeping two readers permanently
+would also require two position and annotation contracts. Neither a second
+paginator nor a faster build resolves the format and data risks. Do not
+migrate saved work or enable this path by default.
+
+Keep the [existing licence notices](../../../NOTICE) for the native engine
+(GPL; see the [project's upstream qualification](../../../README.md)) and
+bundled faces (OFL 1.1). The trial adds [pinned sources and notices](../../../tools/foliate/README.md)
+for foliate-js (MIT) and zip.js (BSD-3-Clause); it does not remove native
+redistribution obligations. Recheck notices and patch provenance before
+any distribution decision.
+
+### Remaining physical comparison — not measured
+
+Use only an already installed ordinary reader and the isolated trial,
+not the benchmark control APK. Start with the public fixtures. Match the
+book bytes, passage, face file, measured glyph size, margins, light level,
+orientation, refresh rate and power mode. Record Android and WebView version,
+app revisions, thermal state and deviations, not device IDs. Disable sync;
+use only disposable local copies. Stop if content is missing or input freezes.
+
+1. Alternate order AB/BA for five pairs. Separate cold process start from warm
+   reopen. On an external high-frame-rate recording, count from tap to the
+   first stable readable page and from turn gesture release to settled text
+   for 20 turns per run. Report median, range, p95 for turns and frame period.
+2. Sample process PSS after load and after those turns with `adb shell dumpsys
+   meminfo <package>`; record WebView renderer PSS separately when attributable.
+   Do not count a shared renderer twice or compare host-only PSS as total RAM.
+3. Compare equal-duration unplugged reading blocks, same starting charge band
+   and brightness, repeated in reverse order. Record elapsed time, charge
+   counter deltas if supported, otherwise percentage-point resolution. A change
+   below that resolution is inconclusive. Do not reset device-wide statistics.
+4. Compare breaks, bottom gaps, note placement, justification and line pitch
+   at the same passage. Check touch and menu after switching apps, rotation,
+   cold reopen and background process death. Verify TalkBack and actual speech.
+   Keep nightly comfort notes over several evenings separate from timing data.
+
+No connected ADB device was available here. Earlier owner reports do not
+supply these paired measurements. Next: retest on the identified APK; keep
+the migration decision closed to production unless separately authorized.
