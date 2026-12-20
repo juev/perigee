@@ -442,6 +442,12 @@ thread instead of waiting for Compose idle first, as the real task-return
 poll already did. No application code changed. A later pass alone cannot
 explain either timeout.
 
+[Ordinary CI on `f3addcc`](https://github.com/juev/perigee/actions/runs/50569409370)
+passed all four jobs on attempt 1. The ordinary app XML contained 248 cases,
+26 skipped and no failures or errors. Five trial sync contracts passed on
+each bookOrbit leg. A temporary HTTP 502 interrupted status observation,
+not the CI jobs. This does not supersede the failed trial above.
+
 ### Matched result — no demonstrated speedup
 
 [All eight timed builds, methods, signed hashes and artifacts](matched-builds.md)
