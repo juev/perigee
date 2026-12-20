@@ -147,9 +147,10 @@ internal fun TrialSelectionBar(
                 copy(context, text)
                 onClear()
             }) {
+                val label = stringResource(R.string.action_copy)
                 Text(
                     "⧉",
-                    Modifier.semantics { contentDescription = context.getString(R.string.action_copy) },
+                    Modifier.semantics { contentDescription = label },
                     style = MaterialTheme.typography.titleLarge,
                 )
             }
@@ -157,9 +158,10 @@ internal fun TrialSelectionBar(
                 Icon(Icons.Filled.Share, stringResource(R.string.action_share))
             }
             IconButton(modifier = action, onClick = { processText(context, text) }) {
+                val label = stringResource(R.string.action_translate)
                 Text(
                     "A文",
-                    Modifier.semantics { contentDescription = context.getString(R.string.action_translate) },
+                    Modifier.semantics { contentDescription = label },
                     style = MaterialTheme.typography.titleSmall,
                 )
             }

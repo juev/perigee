@@ -197,3 +197,13 @@ request disables the external provider. A request or a browser accessibility tre
 is not proof of audible playback, accurate timing or TalkBack behavior. Compact
 footnotes reserve space across a section, even on unaffected pages. A long note
 falls back to authored end matter; this does not match native splitting.
+
+### Stage 2 verdict — usable on fixtures, not feature parity
+
+[Source](https://github.com/juev/perigee/tree/69b0723150dd377e219046d1f3b76d6dde579d27) · [Actions](https://github.com/juev/perigee/actions/runs/50559587725) · [APK](https://github.com/juev/perigee/actions/runs/50559587725/artifacts/17338273549) · [XML](https://github.com/juev/perigee/actions/runs/50559587725/artifacts/17338807672) · [Report](https://github.com/juev/perigee/tree/69b0723150dd377e219046d1f3b76d6dde579d27/docs/research/integrated-foliate).
+
+APK 58,322,566 bytes, SHA-256 `e949be16389d66b05bd8be22b07b5c12d2fafda7448dd5edfcccd91c81b327d1`.
+Verified checksum, signature, isolated manifest and packaged reader, notes, search and feature JS.
+The debug signer differs from stage 1. Do not uninstall the old trial unless its local data can be discarded.
+
+Actions XML: 13 archive and 9 WebView JVM tests, 21 API 36 emulator tests, no skips or failures. Five real packaged WebView tests exercised CSS, footnote modes, selection endpoints, search and accessibility exposure. Desktop range replay reached all 56 fixture pages and rejected skipped, repeated and truncated records. The separate [PR build](https://github.com/juev/perigee/actions/runs/50559591451/job/156006880163) failed Compose lint on resource lookup; the follow-up resolves the copy and translate labels with stringResource before semantics. No Builder or physical-device result. Remaining: phone playback, TalkBack, long reading and layout limitations in the report. Next: compatibility and rollback on copies only.
