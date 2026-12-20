@@ -98,6 +98,7 @@ internal data class TrialPageState(
     val external: String? = null,
     val results: List<TrialSearchResult> = emptyList(),
     val searching: Boolean = false,
+    val settingsResult: Int = 0,
 )
 
 /** Existing font choices and the files served to the trial page at `/fonts/<key>`. */
@@ -116,6 +117,10 @@ private class TrialWebSession {
     var webView: WebView? = null
     var opened = false
     var lastSettings: String? = null
+    var pendingSettings: String? = null
+    var revision = 0
+    var rejected: String? = null
+    var pendingSince = 0L
     var lastMenu = 0
     var savedCfi: String? = null
     var savedFraction = -1f
@@ -161,7 +166,7 @@ internal fun TrialReaderScreen(
     var externalUrl by remember { mutableStateOf<String?>(null) }
     var speech by remember { mutableStateOf<SpeechState?>(null) }
     val session = remember(file) { TrialWebSession() }
-    var sessionReady by remember(file) { mutableStateOf(false) }
+    var failedSettings by remember(file) { mutableStateOf<String?>(null) }
     val settingsScroll = rememberScrollState()
 
     DisposableEffect(session) {
@@ -261,12 +266,46 @@ internal fun TrialReaderScreen(
     }
     val currentSettings by rememberUpdatedState(settingsJson)
 
-    LaunchedEffect(settingsJson, sessionReady) {
-        if (!sessionReady) return@LaunchedEffect
-        val view = session.webView ?: return@LaunchedEffect
-        if (session.lastSettings == settingsJson) return@LaunchedEffect
-        runCatching { view.evaluateJavascript("window.trial.configure($settingsJson);", null) }
-        session.lastSettings = settingsJson
+    fun updateAppearance(view: WebView, result: Int) {
+        val now = android.os.SystemClock.elapsedRealtime()
+        val pending = session.pendingSettings
+        if (pending != null) {
+            when (result) {
+                session.revision -> {
+                    session.lastSettings = pending
+                    session.rejected = null
+                    failedSettings = null
+                }
+                -session.revision -> {
+                    failedSettings = pending.takeIf { session.rejected == it }
+                    session.rejected = pending
+                }
+                else -> {
+                    if (now - session.pendingSince < 10_000) return
+                    // Keep observing a late result; never enqueue more work on a stalled renderer.
+                    failedSettings = currentSettings
+                    return
+                }
+            }
+            session.pendingSettings = null
+        }
+        val desired = currentSettings
+        if (failedSettings != desired) failedSettings = null
+        if (session.rejected != desired) session.rejected = null
+        if (failedSettings != null || session.lastSettings == desired) return
+        val id = ++session.revision
+        session.pendingSettings = desired
+        session.pendingSince = now
+        // A WebView evaluation callback cannot await a JavaScript Promise.
+        val script = "window.trial.configure($desired).then(ok => window.trial.settingsResult = ok ? $id : -$id, " +
+            "() => window.trial.settingsResult = -$id);"
+        try {
+            view.evaluateJavascript(script, null)
+        } catch (_: RuntimeException) {
+            session.pendingSettings = null
+            if (session.rejected == desired) failedSettings = desired
+            session.rejected = desired
+        }
     }
 
     val lightSwitch = remember(scope) {
@@ -467,10 +506,10 @@ internal fun TrialReaderScreen(
                 runCatching { view.evaluateJavascript(script, null) }
                 session.opened = true
                 session.lastSettings = currentSettings
-                sessionReady = true
             } else {
                 val state = parseTrialState(evaluateSuspend(view, TRIAL_STATE_SCRIPT))
                 if (state != null) {
+                    if (state.ready) updateAppearance(view, state.settingsResult)
                     if (pageState != state) pageState = state
                     val external = state.external
                     if (external == null) {
@@ -606,6 +645,17 @@ internal fun TrialReaderScreen(
             }
         } else if (!pageState.ready) {
             CircularProgressIndicator(Modifier.align(Alignment.Center).testTag("trial-busy"), color = ink.copy(alpha = 0.5f))
+        }
+        if (pageState.ready && failedSettings == settingsJson && panel == TrialPanel.None) {
+            TextButton(
+                onClick = {
+                    session.pendingSettings = null
+                    session.lastSettings = null
+                    session.rejected = null
+                    failedSettings = null
+                },
+                modifier = Modifier.align(Alignment.BottomCenter).background(paper).testTag("retry-appearance"),
+            ) { Text(stringResource(R.string.settings_title) + ": " + stringResource(R.string.action_retry), color = ink) }
         }
         if (panel == TrialPanel.Menu && pageState.ready) {
             ReaderMenu(
@@ -811,6 +861,7 @@ internal fun parseTrialState(raw: String?): TrialPageState? {
     }
     return TrialPageState(
         ready = json.optBoolean("ready", false),
+        settingsResult = json.optInt("settingsResult", 0),
         error = json.optStringOrNull("error"),
         cfi = json.optStringOrNull("cfi"),
         title = json.optStringOrNull("title"),
@@ -872,6 +923,7 @@ private val TRIAL_STATE_SCRIPT = """
           : ((typeof window.trial.menu === 'number') ? window.trial.menu : 0);
         return JSON.stringify({
           ready: !!s.ready,
+          settingsResult: window.trial.settingsResult || 0,
           error: s.error == null ? null : String(s.error),
           cfi: s.cfi == null ? null : String(s.cfi),
           title: s.title == null ? null : String(s.title),
@@ -949,7 +1001,7 @@ internal suspend fun prepareTrialFonts(context: Context, readerFonts: ReaderFont
         } catch (_: SecurityException) {
             FontChoices(emptyList(), emptySet(), null, true)
         }
-        val families = scanFontFiles(context)
+        val families = choices.trialFiles ?: scanFontFiles(context)
         val files = LinkedHashMap<String, File>()
         val paths = LinkedHashMap<String, String>()
         for (face in choices.available) {
@@ -964,12 +1016,16 @@ internal suspend fun prepareTrialFonts(context: Context, readerFonts: ReaderFont
 
 private data class FontCandidate(val file: File, val regular: Boolean)
 
-private fun scanFontFiles(context: Context): Map<String, File> {
+internal fun scanFontFiles(context: Context, activeFiles: List<File>? = null): Map<String, File> {
     val files = mutableListOf<File>()
     File(context.filesDir, "crengine/fonts").listFiles()?.let { files += it }
-    File(context.filesDir, "reader-fonts/folder").listFiles()?.let { files += it }
-    val downloads = File(context.filesDir, "reader-fonts/downloads")
-    if (downloads.isDirectory) downloads.walkTopDown().filter { it.isFile }.forEach { files += it }
+    if (activeFiles != null) {
+        files += activeFiles
+    } else {
+        File(context.filesDir, "reader-fonts/folder").listFiles()?.let { files += it }
+        val downloads = File(context.filesDir, "reader-fonts/downloads")
+        if (downloads.isDirectory) downloads.walkTopDown().filter { it.isFile }.forEach { files += it }
+    }
     File("/system/fonts").listFiles()?.filter {
         it.isFile && (it.name.startsWith("Roboto") || it.name.startsWith("NotoSerif"))
     }?.let { files += it }

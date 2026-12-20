@@ -20,6 +20,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import org.evsyukov.perigee.BuildConfig
 import org.evsyukov.perigee.engine.Engine
 
 internal data class CatalogFont(val size: Long, val sha256: String, val url: URI) {
@@ -35,7 +36,13 @@ internal fun readFontCatalog(lines: Sequence<String>): Map<String, List<CatalogF
         family to CatalogFont(size.toLong(), hash, url)
     }.groupBy({ it.first }, { it.second })
 
-internal data class FontChoices(val available: List<String>, val downloadable: Set<String>, val folder: Uri?, val folderReadable: Boolean) {
+internal data class FontChoices(
+    val available: List<String>,
+    val downloadable: Set<String>,
+    val folder: Uri?,
+    val folderReadable: Boolean,
+    val trialFiles: Map<String, File>? = null,
+) {
     val allNames: List<String> get() = (available + downloadable).sorted()
     fun visibleNames(matches: FontMatches?, showAll: Boolean): List<String> =
         if (showAll) allNames else matches?.names.orEmpty()
@@ -64,6 +71,8 @@ internal class ReaderFonts(private val context: Context) {
 
     suspend fun matchingFonts(choices: FontChoices, locale: Locale): FontMatches = withContext(Dispatchers.IO) {
         val names = choices.allNames
+        // The offline trial only offers local files and has no native glyph coverage query.
+        if (BuildConfig.FOLIATE_RELEASE) return@withContext matchingFontNames(names, null)
         val alphabet = fontAlphabet(locale, exemplars) ?: return@withContext matchingFontNames(names, null)
         val installed = Engine.fontFacesCovering(context, choices.available, alphabet)
         val downloadable = choices.downloadable.filter { name ->
@@ -83,8 +92,59 @@ internal class ReaderFonts(private val context: Context) {
         val allowed = folder == null || context.contentResolver.persistedUriPermissions.any { it.uri == folder && it.isReadPermission }
         val own = if (folder != null && allowed) folderFiles() else emptyList()
         val downloaded = catalog.values.flatMap { files -> installed(files) }
+        if (BuildConfig.FOLIATE_RELEASE) {
+            ensureBundledFonts()
+            val files = scanFontFiles(context, own + downloaded)
+            return FontChoices(files.keys.sorted(), emptySet(), folder, allowed, files)
+        }
         val available = Engine.useUserFontFiles(context, downloaded + own)
         return FontChoices(available, catalog.keys - retiredFamilies - available.toSet(), folder, allowed)
+    }
+
+    /** Without the engine, the bundled font assets are put where font discovery looks for them. */
+    private fun ensureBundledFonts() {
+        val names = try {
+            context.assets.list("crengine/fonts").orEmpty().filter { it.isNotBlank() }
+        } catch (_: IOException) {
+            emptyList()
+        }
+        if (names.isEmpty()) return
+        val dest = File(context.filesDir, "crengine/fonts")
+        val stamp = File(context.filesDir, "reader-fonts/bundled-fonts.version")
+        val version = try {
+            context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime.toString()
+        } catch (_: RuntimeException) {
+            return
+        }
+        val current = try {
+            if (stamp.isFile) stamp.readText() else null
+        } catch (_: IOException) {
+            null
+        }
+        if (current == version && names.all { File(dest, it).let { file -> file.isFile && file.length() > 0 } }) {
+            return
+        }
+        dest.mkdirs()
+        var complete = true
+        for (name in names) {
+            val target = File(dest, name)
+            try {
+                context.assets.open("crengine/fonts/$name").use { input ->
+                    target.outputStream().use { output -> input.copyTo(output) }
+                }
+            } catch (_: IOException) {
+                target.delete()
+                complete = false
+            }
+        }
+        if (complete) {
+            try {
+                stamp.parentFile?.mkdirs()
+                stamp.writeText(version)
+            } catch (_: IOException) {
+                // The fonts are already in place; the next start copies them again.
+            }
+        }
     }
 
     suspend fun readFolder(folder: Uri?): FontChoices = update {

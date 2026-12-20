@@ -205,6 +205,27 @@ class TrialReaderScreenTest {
     }
 
     @Test
+    fun lateRejectionRetriesOnceAndPersistentFailureNeedsExplicitRetry() {
+        show()
+        waitFor("trial opened") { webView?.openScript != null }
+        val view = checkNotNull(webView)
+        rule.runOnUiThread { view.holdSettings = true }
+        runBlocking { preferences.update { it.copy(fontSize = 26) } }
+        val retry = rule.onAllNodesWithTag("retry-appearance")
+        rule.waitUntil(20_000L) { retry.fetchSemanticsNodes().isNotEmpty() }
+        assertEquals(1, view.configureScripts.size)
+        rule.runOnUiThread { view.settingsResult(-1) }
+        waitFor("late rejection is retried") { view.configureScripts.size == 2 }
+        rule.runOnUiThread { view.settingsResult(-2) }
+        waitFor("two rejections expose retry") { retry.fetchSemanticsNodes().isNotEmpty() }
+        assertEquals(2, view.configureScripts.size)
+        rule.runOnUiThread { view.holdSettings = false }
+        rule.onNodeWithTag("retry-appearance").performClick()
+        waitFor("manual retry applied") { view.configureScripts.size == 3 && retry.fetchSemanticsNodes().isEmpty() }
+        assertTrue(webView === view)
+    }
+
+    @Test
     fun settingsAndFontChangesReconfigureTheTrialPage() {
         show()
         waitFor("WebView created") { webView != null }
@@ -509,6 +530,10 @@ class TrialReaderScreenTest {
         @Volatile
         var openScript: String? = null
             private set
+        var holdSettings = false
+        fun settingsResult(revision: Int) {
+            stateJson = JSONObject(stateJson).put("settingsResult", revision).toString()
+        }
         val configureScripts: MutableList<String> = Collections.synchronizedList(mutableListOf())
         val goScripts: MutableList<String> = Collections.synchronizedList(mutableListOf())
         val turnScripts: MutableList<String> = Collections.synchronizedList(mutableListOf())
@@ -523,6 +548,7 @@ class TrialReaderScreenTest {
                 }
                 script.startsWith("window.trial.configure(") -> {
                     configureScripts.add(script)
+                    if (!holdSettings) settingsResult(configureScripts.size)
                     null
                 }
                 script.contains("speechText") -> {

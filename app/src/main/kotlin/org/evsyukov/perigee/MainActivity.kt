@@ -118,7 +118,7 @@ class MainActivity : ComponentActivity(), VolumeKeyHost {
                     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
                         if (uri != null) imports.take(listOf(uri))
                     }
-                    val path = bookPath
+                    val path = bookPath?.takeUnless { BuildConfig.FOLIATE_RELEASE && !isTrialEpub(File(it)) }
                     when {
                         !ready -> Unit
                         path == null && catalogs -> OpdsScreen(
@@ -147,7 +147,8 @@ class MainActivity : ComponentActivity(), VolumeKeyHost {
                                 androidx.compose.runtime.key(path) {
                                     TrialReaderScreen(opened, onClose = { bookPath = null })
                                 }
-                            } else {
+                            } else if (!BuildConfig.FOLIATE_RELEASE) {
+                                // The engine-free release never falls back to the native reader.
                                 ReaderScreen(opened, onClose = { bookPath = null }, onOpenNext = { bookPath = it.path })
                             }
                         }

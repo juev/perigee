@@ -559,6 +559,32 @@ on the phone. The previous packaged test wrote preferences directly rather
 than using the settings panel. Test the menu path on the same WebView and
 verify the displayed text before reopening. No direct phone connection needed.
 
+[Android baseline `c66c65d`](https://github.com/juev/perigee/actions/runs/50597908234/artifacts/17354787934):
+60 of 61 cases passed. The real menu → Night → Fonts → PT Serif → dismiss
+path passed on the same WebView. With the first configure Promise deliberately
+returning false, the second test failed: paper was still white, text black,
+width 194.80 px, one loaded face. This reproduced missing recovery, **not**
+the cause of the owner's first rejection or delay. The proposed change waits
+for readiness, observes Promise completion by revision, coalesces changes
+and retries a rejected update once. An unanswered update must not flood the queue.
+
+### Optimized engine-free experiment
+
+Use `foliate-release.yml` for two alternating matched cold and incremental
+F-Droid release pairs on one runner (arm64-v8a and armeabi-v7a, warm dependencies,
+no build cache). The measurement flag restricts the application to fdroidRelease
+and uses a disposable Android test signing key, not production credentials.
+Only the trial uses `-PperigeeFoliateRelease=true`; skip CMake, native keep
+rules and generated CSS/hyphenation data at source. Keep the six font assets
+and Kotlin types used by the shared UI. Keep the existing bounded trial EPUB
+import and filename-based library title. The reader gets its title from Foliate.
+No native glyph-coverage filtering in this variant. Never install the control.
+
+A separate `foliate-release-smoke.yml` job builds x86_64 without the crengine
+submodule to check launcher, DocumentsUI import and reading on an API 36
+emulator. This is not the timed ARM binary or a physical phone measurement.
+The old debug numbers below cannot answer the release-size question.
+
 ### Matched result — no demonstrated speedup
 
 [All eight timed builds, methods, signed hashes and artifacts](matched-builds.md)
