@@ -765,6 +765,24 @@ class TrialPackagedFeaturesTest {
     }
 
     @Test
+    fun importedTextRendersInThePackagedReaderWithoutInterpretingMarkup() {
+        val marker = "Converted <script> & кириллица"
+        val importer = org.evsyukov.perigee.library.BookImport(
+            activity, org.evsyukov.perigee.data.Library.get(activity), org.evsyukov.perigee.data.Covers.get(activity),
+            describe = { _, _, _ -> error("native metadata") },
+            nameOf = { "text.txt" }, open = { marker.byteInputStream() },
+        )
+        val kept = runBlocking { importer.take(android.net.Uri.parse("content://fixture.example/text.txt")) }
+            as org.evsyukov.perigee.library.Imported.Kept
+        book = File(kept.path)
+        openReader()
+        waitForJs("visible converted text", script = inspectionScript(
+            "return JSON.stringify({visible: lastText, scripts: doc.scripts.length});",
+        )) { it.optString("visible").contains(marker) && it.optInt("scripts", -1) == 0 }
+        assertEquals(marker, book.readText())
+    }
+
+    @Test
     fun accessibilityExposesRegionFrameLabelAndBookText() {
         openReader()
         val attrs = evaluateJson(

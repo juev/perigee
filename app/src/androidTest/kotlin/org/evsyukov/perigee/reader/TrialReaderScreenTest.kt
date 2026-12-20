@@ -296,7 +296,7 @@ class TrialReaderScreenTest {
     }
 
     @Test
-    fun onlyEpubFilesTakeTheTrialRoute() {
+    fun onlyEpubFilesBypassTextConversion() {
         assertTrue(isTrialEpub(File("book.epub")))
         assertTrue(isTrialEpub(File("BOOK.EPUB")))
         assertFalse(isTrialEpub(File("book.fb2")))

@@ -37,7 +37,6 @@ import org.evsyukov.perigee.opds.OpdsScreen
 import org.evsyukov.perigee.reader.ReaderScreen
 import org.evsyukov.perigee.reader.TrialReaderScreen
 import org.evsyukov.perigee.reader.VolumeKeyHost
-import org.evsyukov.perigee.reader.isTrialEpub
 import org.evsyukov.perigee.server.ServerScreen
 import org.evsyukov.perigee.server.SyncHealth
 import org.evsyukov.perigee.server.SyncTrouble
@@ -118,7 +117,7 @@ class MainActivity : ComponentActivity(), VolumeKeyHost {
                     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
                         if (uri != null) imports.take(listOf(uri))
                     }
-                    val path = bookPath?.takeUnless { BuildConfig.FOLIATE_RELEASE && !isTrialEpub(File(it)) }
+                    val path = bookPath
                     when {
                         !ready -> Unit
                         path == null && catalogs -> OpdsScreen(
@@ -143,11 +142,11 @@ class MainActivity : ComponentActivity(), VolumeKeyHost {
                         )
                         else -> {
                             val opened = File(path)
-                            if (BuildConfig.FOLIATE_TRIAL && isTrialEpub(opened)) {
+                            if (BuildConfig.FOLIATE_TRIAL) {
                                 androidx.compose.runtime.key(path) {
                                     TrialReaderScreen(opened, onClose = { bookPath = null })
                                 }
-                            } else if (!BuildConfig.FOLIATE_RELEASE) {
+                            } else {
                                 // The engine-free release never falls back to the native reader.
                                 ReaderScreen(opened, onClose = { bookPath = null }, onOpenNext = { bookPath = it.path })
                             }

@@ -1,5 +1,13 @@
 # Reader: engine API and reading settings
 
+**Isolated Foliate experiment only (#337):** the phone build uses WebView for every
+library format, without a native fallback. EPUB goes through archive validation;
+other inputs retain their private original and are read as escaped text in a
+session-local EPUB. This path does not retain source styling, illustrations,
+embedded objects or interactive content. Positions and notes refer to this
+text layout, never to native xpointers. See the [format report](../research/integrated-foliate/formats/README.md).
+The specification below describes the ordinary app.
+
 This document specifies what the `:engine` module gives the rest of the app and which reading settings Perigee has. The reading screen (`:app`) is built on top of it.
 
 The model for settings and page appearance is ReadEra. The reference section at the end records what ReadEra shows, as observed on a phone on 2026-10-12.

@@ -70,10 +70,11 @@ import org.evsyukov.perigee.engine.SearchHit
 import org.evsyukov.perigee.engine.TextRange
 import org.evsyukov.perigee.engine.TocEntry
 import org.evsyukov.perigee.library.trialBookMatches
+import org.evsyukov.perigee.library.validatedReadingCopy
 import org.json.JSONObject
 import org.json.JSONTokener
 
-/** The trial reader takes EPUB only; every other format keeps the crengine reader. */
+/** Only EPUB can enter the reader without a text conversion. */
 internal fun isTrialEpub(file: File): Boolean =
     file.name.lowercase(Locale.ROOT).endsWith(".epub")
 
@@ -113,6 +114,7 @@ private enum class TrialPanel {
 }
 
 private class TrialWebSession {
+    var readingCopy: File? = null
     val fontFiles = java.util.concurrent.ConcurrentHashMap<String, File>()
     var webView: WebView? = null
     var opened = false
@@ -156,7 +158,7 @@ internal fun TrialReaderScreen(
     var panel by rememberSaveable { mutableStateOf(TrialPanel.None) }
     var fontSetup by remember { mutableStateOf<TrialFonts?>(null) }
     var picker by remember { mutableStateOf(FontPickerState()) }
-    var book by remember { mutableStateOf<Book?>(null) }
+    var book by remember(file) { mutableStateOf<Book?>(null) }
     var loadFailed by remember { mutableStateOf(false) }
     var pageState by remember { mutableStateOf(TrialPageState()) }
     var bookmarks by remember { mutableStateOf<List<Bookmark>>(emptyList()) }
@@ -176,6 +178,7 @@ internal fun TrialReaderScreen(
             session.speechRequest?.let { ReadAloudService.stop(it) }
             session.speechRequest = null
             session.webView?.destroy()
+            session.readingCopy?.delete()
             session.webView = null
         }
     }
@@ -223,19 +226,31 @@ internal fun TrialReaderScreen(
     }
 
     LaunchedEffect(file) {
+        var converted: File? = null
         try {
-            book = withContext(Dispatchers.IO) {
+            val opened = withContext(Dispatchers.IO) {
                 val saved = library.books().first().firstOrNull { it.path == file.path || it.path == file.absolutePath }
                 // Trial imports use SHA-256. Standalone fixtures can have a legacy partial-MD5 row.
                 if (saved != null && saved.id.length == 64) {
-                    if (!trialBookMatches(file, saved.id)) throw IOException("Changed trial book")
+                    val format = Library.formatOf(file.name)
+                    if (format != saved.format || !trialBookMatches(file, saved.id, format)) {
+                        throw IOException("Changed trial book")
+                    }
+                    if (!isTrialEpub(file)) {
+                        converted = validatedReadingCopy(context.cacheDir, file, format, saved.title)
+                    }
                 } else {
                     TrialArchive.validate(file)
                 }
                 saved?.also { library.reopen(it) } ?: library.open(file, "", "")
             }
+            session.readingCopy = converted
+            converted = null
+            book = opened
         } catch (_: IOException) {
             loadFailed = true
+        } finally {
+            converted?.delete()
         }
     }
 
@@ -625,7 +640,7 @@ internal fun TrialReaderScreen(
             key(file) {
                 AndroidView(
                     factory = { ctx ->
-                        webViewFactory(ctx, file, session.fontFiles).also { view ->
+                        webViewFactory(ctx, session.readingCopy ?: file, session.fontFiles).also { view ->
                             session.webView = view
                         }
                     },

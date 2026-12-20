@@ -184,25 +184,23 @@ class TrialFormatsTest {
     )
 
     @Test
-    fun trialRejectsEveryOtherLibraryFormatBeforeOpeningOrCopying() {
-        var opened = 0
-        val importer = BookImport(
-            context, library, covers,
-            describe = { _, _, _ -> error("native description") },
-            dir = dir,
-            nameOf = { sent.getValue(it).name },
-            open = { opened++; sent.getValue(it).open() },
-        )
-        val formats = Library.FORMATS.filter { it != "epub" }
-        assertEquals(14, formats.size)
-        for (format in formats) {
-            val name = "probe.$format"
-            val uri = send(name) { "not an epub".byteInputStream() }
-            assertEquals("format $format", Imported.Failed(name, ImportFailure.NotABook), runBlocking { importer.take(uri) })
-        }
-        assertEquals("no unsupported file was opened", 0, opened)
-        assertTrue(dir.list().orEmpty().isEmpty())
-        assertTrue(books().isEmpty())
+    fun unknownExtensionIsRejectedBeforeOpeningAndTextKeepsTheSource() {
+        val unknown = send("book.pdf") { error("unsupported provider opened") }
+        assertEquals(Imported.Failed("book.pdf", ImportFailure.NotABook), take(unknown))
+        val source = "Проверка форматов <script> & text".toByteArray()
+        val uri = send("book.txt") { source.inputStream() }
+        val first = take(uri) as Imported.Kept
+        val copy = File(first.path)
+        assertArrayEquals(source, copy.readBytes())
+        assertTrue(trialBookMatches(copy, first.id, "txt"))
+        assertFalse(trialBookMatches(copy, first.id, "html"))
+        assertEquals(first.id, (take(uri) as Imported.Kept).id)
+        assertEquals("txt", books().single().format)
+        copy.appendText("changed")
+        assertFalse(trialBookMatches(copy, first.id, "txt"))
+        val recovered = take(uri) as Imported.Kept
+        assertEquals(first.id, recovered.id)
+        assertArrayEquals(source, File(recovered.path).readBytes())
     }
 
     @Test
@@ -274,7 +272,7 @@ class TrialFormatsTest {
     }
 
     @Test
-    fun shareIntentsFeedTheTrialImporterAndUnsupportedFormatsFail() {
+    fun shareIntentsFeedBothEpubAndFb2ToTheTrialImporter() {
         val valid = TestBook.epub(File(sources, "shared.epub"), "Shared Trial ${System.nanoTime()}").readBytes()
         val fb2 = TestBook.write(File(sources, "shared.fb2"), "Shared FB2 ${System.nanoTime()}").readBytes()
         val validUri = send("shared.epub") { valid.inputStream() }
@@ -301,9 +299,10 @@ class TrialFormatsTest {
         val results = runBlocking { takeIn(importer(), sharedFiles(many)!!) }
         assertTrue(results[0] is Imported.Kept)
         assertEquals(sha256(valid), (results[0] as Imported.Kept).id)
-        assertEquals(Imported.Failed("shared.fb2", ImportFailure.NotABook), results[1])
-        assertEquals(1, books().size)
-        assertTrue(dir.list().orEmpty().all { it.endsWith(".epub") })
+        val fiction = File((results[1] as Imported.Kept).path)
+        assertArrayEquals(fb2, fiction.readBytes())
+        assertTrue(trialText(fiction, "fb2").contains("Chapter 3, paragraph 60"))
+        assertEquals(setOf("epub", "fb2"), books().map { it.format }.toSet())
     }
 
     @Test
@@ -320,13 +319,71 @@ class TrialFormatsTest {
     }
 
     @Test
-    fun treeScanAcceptsOnlyValidatedEpubAndCountsOtherFormatsUnreadable() {
+    fun generatedFormatsReachThePrivateLibraryAndReimport() {
+        val assets = InstrumentationRegistry.getInstrumentation().context.assets
+        val formats = Library.FORMATS - "epub"
+        assertEquals(formats.map { "sample.$it" }.toSet(), assets.list("formats")!!.toSet())
+        for (format in formats) {
+            val name = "sample.$format"
+            val uri = send(name) { assets.open("formats/$name") }
+            val result = take(uri)
+            assertTrue("$format: $result", result is Imported.Kept)
+            val kept = result as Imported.Kept
+            val file = File(kept.path)
+            assertTrue(format, trialBookMatches(file, kept.id, format))
+            val body = trialText(file, format)
+            assertTrue(format, body.contains("PERIGEE-$format-0."))
+            assertTrue(format, body.contains("PERIGEE-$format-199."))
+            assertEquals(kept.id, (take(uri) as Imported.Kept).id)
+        }
+        assertEquals(formats.toSet(), books().map { it.format }.toSet())
+    }
+
+    @Test
+    fun oversizedParagraphCountNeverEntersLibrary() {
+        val uri = send("long.txt") { "y\n".repeat(100001).byteInputStream() }
+        assertEquals(Imported.Failed("long.txt", ImportFailure.Unreadable), take(uri))
+        assertTrue(books().isEmpty())
+    }
+
+    @Test
+    fun replacingAnArchiveAtOneUriDoesNotMoveProgressOrUnpackTheOldCopy() = runBlocking {
+        val tree = TestFolder(File(root, "stable-uri"))
+        val original = TestBook.write(File(root, "book.fb2"), "Original")
+        val file = TestFolder.zip(File(tree.dir, "document"), original)
+        val folder = library.addFolder(tree.uriOf(tree.dir), "Trial")
+        val scanner = LibraryScanner(context, library, covers, File(root, "notes"))
+        suspend fun index(name: String) {
+            val source = BookSource { listOf(SourceFile(tree.uriOf(file), name, file.length(), 1L)) }
+            assertEquals(1, scanner.scan(folder, source)?.found)
+        }
+        index("book.fb2.zip")
+        val old = books().single()
+        val saved = File(dir.apply { mkdirs() }, "${old.id}.fb2.zip")
+        file.copyTo(saved)
+        library.setLocalCopy(old.id, saved)
+        library.savePosition(old.id, "epubcfi(/6/2!/4/2/2:0)", 0.25f)
+        val originalBytes = saved.readBytes()
+        file.writeText("<html><body><p>Replacement text</p></body></html>")
+        index("new.txt")
+        assertArrayEquals(originalBytes, saved.readBytes())
+        assertEquals("epubcfi(/6/2!/4/2/2:0)", library.book(old.id)?.xpointer)
+        val replacement = library.filesIn(folder.id).single()
+        assertNull(library.book(replacement.id)?.xpointer)
+        index("new.html")
+        val renamed = library.filesIn(folder.id).single()
+        assertEquals("html", renamed.format)
+        assertFalse(replacement.id == renamed.id)
+    }
+
+    @Test
+    fun treeScanRejectsMalformedBooksAndKeepsValidEpub() {
         val source = TestFolder(File(root, "tree"))
         val valid = TestBook.epub(File(source.dir, "valid.epub"), "Tree Valid ${System.nanoTime()}")
         val expectedId = sha256(valid)
         File(source.dir, "hostile.epub").writeBytes(hostile().getValue("script.epub"))
         for (format in Library.FORMATS.filter { it != "epub" }) {
-            File(source.dir, "probe.$format").writeBytes("format probe $format".toByteArray())
+            File(source.dir, "probe.$format").writeBytes(ByteArray(32))
         }
         File(source.dir, "scan.pdf").writeBytes("%PDF-1.4".toByteArray())
         File(source.dir, "cover.jpg").writeBytes(ByteArray(32))

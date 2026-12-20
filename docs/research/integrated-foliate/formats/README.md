@@ -1,5 +1,63 @@
 # Formats and import safety — Foliate trial (#337, stage 3)
 
+## Engine-free phone follow-up
+
+The new target is every entry in `Library.FORMATS`, not the EPUB-only baseline
+below. No native reader fallback. The picker, incoming file importer, and folder
+scanner keep the original bytes in the original format. The app hashes those
+bytes with a format prefix for non-EPUB books, so the same bytes interpreted
+as plain text and HTML cannot silently share positions. Existing EPUB hashes
+stay unchanged. Reopening verifies the private copy before restoring a position.
+The reader converts non-EPUB text into a temporary archive in the private cache,
+validates it and discards it after closing. It does not load input HTML in a
+WebView. This is reading text, **not** preserving complex layout, linked notes,
+media, embedded fonts or hyperlinks. An extension alone does not guarantee
+that its particular dialect, encoding or compression is supported.
+
+`python3 docs/research/integrated-foliate/formats/inventory.py` first failed
+on the EPUB-only guard. After routing changes it reports one direct and 14
+converted extensions. This is a source check, not a parser test. The generated
+archive test failed validation on unwrapped text, then passed with escaped
+markup, a 300,000-character paragraph and the final passage intact. Using
+`ReadingProbe.java` with the compiled `ReadingCopy.kt` and Kotlin stdlib on the
+classpath, write a temporary EPUB (first argument), then run `replay_copy.py`
+with its path and the same Chromium/Playwright setup as the main report. The
+200-paragraph synthetic Cyrillic sample showed the marker, advanced to a
+different CFI, and restored the same visible passage in a fresh browser context.
+This checks the common reading copy only; it bypasses Android import.
+
+Review identified four edge cases before the first all-format build. The
+scanner must not migrate archive positions or unpack private FB2 archives
+when a provider reuses a URI; its fast path must also compare the format.
+Reimport now checks an existing private snapshot and can restore the verified
+original at its app-owned path. Import and opening both build and validate the
+reading copy, so an over-budget paragraph count cannot first fail after
+registration. Added Android regression cases for all four. Source guard checks
+are not device evidence.
+
+### Combined verification
+
+- [Fiction](fiction.md), [Office](office.md), [Palm](palm.md), [CHM](chm.md),
+  [markup and text](markup.md). Individual notes describe standalone checks
+  before integration. For current sources run the combined selection in
+  `.github/workflows/foliate.yml`, including `ReadingCopyTest` and `*InputTest`.
+- The first combined standalone Kotlin/JVM run passed 56 tests. After review
+  the expanded suite passed 78/78, including bounds, overflow and corruption
+  tests; the parsers also compiled against Android API 36 with `-no-jdk`. The 14 generated
+  non-EPUB files each produced an archive accepted by `TrialArchive` with all
+  200 marker paragraphs in order. With `PERIGEE_PUBLIC_FIXTURES` set to an
+  empty output directory, run the tests, then `python3 replay_copy.py "$PERIGEE_PUBLIC_FIXTURES"/*.epub`
+  from this directory using Playwright and `CHROME`. All 14 showed a distinct
+  first marker, paged forward, then restored the same visible text from a CFI
+  in a new Chromium context. This checks the generated samples, not arbitrary
+  documents. A CHM exceeding the output cap previously returned partial text;
+  the new rejection test failed before the fix and passed after it.
+- Android instrumented input fixtures are copied only into the test APK.
+  File sharing remains subject to the existing MIME filters; the picker uses
+  the filename. Encrypted documents and DRM are not supported.
+
+## Historical EPUB-only stage 3 baseline
+
 Research branch only; no production cutover, account write, migration or private
 book. This report is the stage 3 compatibility and rollback evidence for the
 isolated Perigee Foliate trial. The ordinary Perigee build and its crengine

@@ -104,7 +104,7 @@ class BookImport(
             addressed
         }
         val format = Library.formatOf(name)
-        if (format.isEmpty() || (BuildConfig.FOLIATE_TRIAL && format != "epub")) return@withContext Imported.Failed(name, ImportFailure.NotABook)
+        if (format.isEmpty()) return@withContext Imported.Failed(name, ImportFailure.NotABook)
         val partial = File(dir, ".import-${UUID.randomUUID()}.$format")
         try {
             val input = try {
@@ -140,7 +140,12 @@ class BookImport(
             // A book the library has a copy of already is read from that copy: it is the same book, and it may be open now.
             val had = library.book(book.id)?.path?.takeIf { it.isNotEmpty() }?.let(::File)?.takeIf { it.isFile }
             val target = had ?: File(dir, "${book.id}.${book.format}")
-            if (!target.isFile) {
+            if (BuildConfig.FOLIATE_TRIAL && target.isFile && !trialBookMatches(target, book.id, format)) {
+                // Replace only the corrupt app-owned snapshot, never a provider's original.
+                if (target != File(dir, "${book.id}.$format") || !partial.renameTo(target)) {
+                    return Imported.Failed(name, ImportFailure.NotCopied)
+                }
+            } else if (!target.isFile) {
                 made = target
                 // An archive of one FB2: the app keeps the book, not its wrapping.
                 val placed = if (book.format != format) partial.inputStream().use { Fb2Archive.unpack(it, target) } else partial.renameTo(target)

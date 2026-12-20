@@ -107,23 +107,32 @@ def check_offline_overlay() -> None:
 
 def check_routes() -> None:
     import_text = read(BOOK_IMPORT)
-    if 'BuildConfig.FOLIATE_TRIAL && format != "epub"' not in import_text:
-        fail("BookImport trial format guard is missing")
+    if 'BuildConfig.FOLIATE_TRIAL && format != "epub"' in import_text:
+        fail("BookImport still rejects non-EPUB formats")
     if "total > TRIAL_COPY_LIMIT" not in import_text:
         fail("BookImport trial copy limit is missing")
-    file_text = read(BOOK_FILE)
+    file_text = read(BOOK_FILE) + read(BOOK_FILE.with_name("ReadingCopy.kt"))
     for needle in [
         "TRIAL_COPY_LIMIT = 32L * 1024 * 1024",
         "if (BuildConfig.FOLIATE_TRIAL) {",
-        "if (format != \"epub\") return null",
+        "writeReadingCopy(copy, title, trialText(source, format))",
         "TrialArchive.validate(file)",
     ]:
         if needle not in file_text:
             fail(f"BookFile trial guard missing: {needle}")
-    if "!trialBookMatches(partial, book.id)" not in file_text and "trialIdentity(partial) != book.id" not in file_text:
+    if "!trialBookMatches(partial, book.id, book.format)" not in file_text and "trialIdentity(partial) != book.id" not in file_text:
         fail("BookFile changed-copy identity guard is missing")
+    scanner = read(BOOK_FILE.with_name("LibraryScanner.kt"))
+    for guard, source in [
+        ("!BuildConfig.FOLIATE_TRIAL && was != null && was.format == ARCHIVE", scanner),
+        ("was.format == format", scanner),
+        ("trialBookMatches(target, book.id, format)", import_text),
+        ("validatedReadingCopy(context.cacheDir, target", file_text),
+    ]:
+        if guard not in source:
+            fail(f"missing trial integrity guard: {guard}")
     main = read(MAIN)
-    if "BuildConfig.FOLIATE_TRIAL && isTrialEpub(opened)" not in main:
+    if "if (BuildConfig.FOLIATE_TRIAL) {" not in main:
         fail("MainActivity trial routing guard is missing")
     if "ActivityResultContracts.OpenDocument()" not in main:
         fail("picker route is missing")
@@ -143,7 +152,7 @@ def main() -> int:
     check_offline_overlay()
     check_routes()
     print(f"formats={len(found_formats)}: {', '.join(found_formats)}")
-    print(f"trial_allowed=epub; rejected_extensions={len(found_formats) - 1}")
+    print(f"direct=epub; converted_extensions={len(found_formats) - 1}")
     print(f"share_mimes={len(mimes)}; picker=any OpenDocument; tree=LibraryScanner; offline_overlay=ok")
     print("INVENTORY PASS")
     return 0

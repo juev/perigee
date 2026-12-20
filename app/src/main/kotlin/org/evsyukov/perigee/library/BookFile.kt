@@ -24,8 +24,6 @@ import org.evsyukov.perigee.data.LocalBook
 import org.evsyukov.perigee.engine.BookDescription
 import org.evsyukov.perigee.engine.Engine
 
-internal const val TRIAL_COPY_LIMIT = 32L * 1024 * 1024
-
 private fun copyTrial(input: InputStream, output: OutputStream) {
     val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
     var total = 0L
@@ -44,15 +42,18 @@ private fun trialTitle(name: String): String {
     return name.substring(0, dot).ifBlank { name }
 }
 
-private fun trialIdentity(file: File): String? {
+private fun trialIdentity(file: File, format: String): String? {
+    if (file.length() !in 1L..TRIAL_COPY_LIMIT) return null
     try {
-        TrialArchive.validate(file)
+        if (format == "epub") TrialArchive.validate(file)
     } catch (_: IOException) {
         return null
     } catch (_: IllegalArgumentException) {
         return null
     }
     val digest = MessageDigest.getInstance("SHA-256")
+    // The same bytes interpreted as HTML and plain text have different CFI coordinates.
+    if (format != "epub") digest.update("$format\u0000".toByteArray())
     file.inputStream().use { input ->
         val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
         while (true) {
@@ -64,7 +65,8 @@ private fun trialIdentity(file: File): String? {
     return digest.digest().joinToString("") { "%02x".format(it) }
 }
 
-internal fun trialBookMatches(file: File, id: String): Boolean = trialIdentity(file) == id
+internal fun trialBookMatches(file: File, id: String, format: String = "epub"): Boolean =
+    trialIdentity(file, format) == id
 
 /** The format of an FB2 kept in a zip archive, as file names end. */
 internal const val ARCHIVE = "fb2.zip"
@@ -86,6 +88,7 @@ internal fun unpacked(file: File): File {
  * FB2 inside, with what the reader left in them and their cover.
  */
 internal suspend fun unpackKept(context: Context, library: Library, covers: Covers) = withContext(Dispatchers.IO) {
+    if (BuildConfig.FOLIATE_TRIAL) return@withContext
     for (book in library.keptOfFormat(ARCHIVE)) {
         val archive = File(book.path)
         if (!archive.isFile) continue
@@ -137,6 +140,7 @@ internal suspend fun describeKept(
         } ?: continue
         var kept = file
         if (said.id != book.id) {
+            if (BuildConfig.FOLIATE_TRIAL) continue
             // Known by its archive until now: the book is the file inside.
             val target = File(File(context.filesDir, "books").apply { mkdirs() }, "${said.id}.${said.format}")
             if (!file.inputStream().use { Fb2Archive.unpack(it, target) }) continue
@@ -182,7 +186,6 @@ internal suspend fun readBook(
     describe: Describe = Engine::describe,
 ): LocalBook? {
     if (BuildConfig.FOLIATE_TRIAL) {
-        if (format != "epub") return null
         // Inspect a bounded snapshot, never pass untrusted trial imports to native metadata extraction.
         var snapshot: File? = null
         try {
@@ -191,7 +194,8 @@ internal suspend fun readBook(
             ParcelFileDescriptor.AutoCloseInputStream(ParcelFileDescriptor.dup(file.fileDescriptor)).use { input ->
                 target.outputStream().use { output -> copyTrial(input, output) }
             }
-            val id = trialIdentity(target) ?: return null
+            if (format != "epub") validatedReadingCopy(context.cacheDir, target, format, trialTitle(name)).delete()
+            val id = trialIdentity(target, format) ?: return null
             return LocalBook(id, format, trialTitle(name), emptyList(), "", "", "", false)
         } catch (_: IOException) {
             return null
@@ -252,8 +256,8 @@ internal suspend fun localCopy(context: Context, library: Library, book: Book): 
         input.use { from -> partial.outputStream().use {
             if (BuildConfig.FOLIATE_TRIAL) copyTrial(from, it) else from.copyTo(it)
         } }
-        if (BuildConfig.FOLIATE_TRIAL && !trialBookMatches(partial, book.id)) throw IOException("Changed trial book")
-        if (book.format == "fb2" && Fb2Archive.isZip(partial)) {
+        if (BuildConfig.FOLIATE_TRIAL && !trialBookMatches(partial, book.id, book.format)) throw IOException("Changed trial book")
+        if (!BuildConfig.FOLIATE_TRIAL && book.format == "fb2" && Fb2Archive.isZip(partial)) {
             // The book lies in an archive; what is read, and sent to a server, is the book itself.
             val unpacked = partial.inputStream().use { Fb2Archive.unpack(it, target) }
             partial.delete()

@@ -608,6 +608,28 @@ focus and Compose readiness before the single centre tap in the settings test.
 These are test synchronization changes, not a diagnosis of the Compose crash.
 See the [separate release smoke log](release-smoke/README.md#documentsui-regression).
 
+[Release smoke `50a5e82`](https://github.com/juev/perigee/actions/runs/50604830605/job/156147740066)
+passed on attempt 1 in 7m13s. The [evidence and UI dumps](https://github.com/juev/perigee/actions/runs/50604830605/artifacts/17357139952)
+confirm that an x86_64 R8 trial built without the crengine checkout launched,
+imported the public `trial.epub` through DocumentsUI and opened a WebView.
+The menu showed “Perigee Trial Fixture”, Search, Contents, Settings and “1 of 1”.
+The position is a UI indicator, not evidence of a correct page count. The app
+sources match `9d3bde4`; this is not an execution of the ARM binary.
+
+[Integrated debug `50a5e82`, attempt 1](https://github.com/juev/perigee/actions/runs/50604830631/artifacts/17357592822):
+61/62 passed, including the real settings sheet, one-time rejection recovery,
+late rejection/manual retry and search navigation. The accessibility probe
+timed out after 20 seconds with one application root and two visible WebView
+nodes but no matching paragraph text or title description. Window focus and
+visibility alone do not guarantee Android access to the book. This does not
+establish TalkBack support or identify the cause of the intermittent failure.
+
+[Attempt 2](https://github.com/juev/perigee/actions/runs/50604830631/attempts/2)
+failed before instrumented tests: Maven Central returned HTTP 429 resolving
+JUnit Platform 1.13.3 for the test runner. It neither confirmed nor disproved
+the accessibility timeout. [Ordinary CI](https://github.com/juev/perigee/actions/runs/50604833943)
+passed all four jobs. These results predate the format expansion.
+
 ### Matched ARM releases — `9d3bde4`
 
 [Run](https://github.com/juev/perigee/actions/runs/50599708044/job/156131614909) · [Measurements and build logs](https://github.com/juev/perigee/actions/runs/50599708044/artifacts/17356340977) · [APKs](https://github.com/juev/perigee/actions/runs/50599708044/artifacts/17356385647) — install **only `trial-release.apk`**, never the ordinary comparison control.

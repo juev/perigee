@@ -42,6 +42,12 @@ jobs:
       # A broken check must not pass for a wrong package or fail for a right one; the trace switch is checked on the host.
       - name: Prepare and verify pinned reader assets
         run: python3 tools/foliate/fetch.py && python3 tools/foliate/fetch.py --check
+      - name: Run trial unit tests
+        run: |
+          export PERIGEE_PUBLIC_FIXTURES="$RUNNER_TEMP/format-fixtures"
+          mkdir -p "$PERIGEE_PUBLIC_FIXTURES" app/src/androidTest/assets/formats
+          ./gradlew :app:testFdroidDebugUnitTest --rerun --tests '*TrialArchiveTest' --tests '*TrialWebViewTest' --tests '*ReadingCopyTest' --tests '*InputTest' $GRADLE_PROPERTIES
+          cp "$PERIGEE_PUBLIC_FIXTURES"/sample.* app/src/androidTest/assets/formats/
       - name: Build the isolated debug APK and tests
         run: ./gradlew :app:assembleFdroidDebug :app:assembleFdroidDebugAndroidTest $GRADLE_PROPERTIES
       - name: Verify the binary manifest and signature
@@ -68,8 +74,6 @@ jobs:
           name: foliate-apk
           path: ${{ runner.temp }}/foliate-apk
           if-no-files-found: error
-      - name: Run trial unit tests
-        run: ./gradlew :app:testFdroidDebugUnitTest --tests '*TrialArchiveTest' --tests '*TrialWebViewTest' $GRADLE_PROPERTIES
       - name: Let the emulator use KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
