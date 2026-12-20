@@ -536,6 +536,16 @@ passed the standalone archive validator. On hardware compare both probes and
 the plain fixture before retesting the affected book. The cause on that book
 remains unverified. Explicit reader custom CSS can still override the theme.
 
+### Theme and font retest — `7fa6903`
+
+[Trial APK](https://github.com/juev/perigee/actions/runs/50593952609/artifacts/17353136974) · [Test XML](https://github.com/juev/perigee/actions/runs/50593952609/artifacts/17352779678) · [Reproduction](https://github.com/juev/perigee/blob/7fa69030d1d7e1c32ef0dcbee39e53a2bba7df55/docs/research/integrated-foliate/README.md#phone-follow-up-theme-and-face-changes-do-not-reach-the-chapter).
+
+37 emulator and 22 JVM cases passed on attempt 1. The packaged WebView test switched Day to Night and Literata to PT Serif and back on nested italic text with inline overrides in a chapter without a head. Verified offline manifest, v2 signature, both ABIs, host assets and SHA-256 `61d3143bd565d4f0ac96d1de0a56081c6e371fbf82d00b227ee8d3a835b659bf` (58,326,826 bytes). The signer differs from the prior trial; uninstalling that trial erases its local data. This supersedes the earlier phone APK.
+
+[Ordinary CI](https://github.com/juev/perigee/actions/runs/50593955723) also passed all four jobs on the first attempt, including both bookOrbit legs.
+
+Physical retest is owner-operated, without a direct device connection. The original book remains unverified. No private material has been included in the fixtures.
+
 ### Matched result — no demonstrated speedup
 
 [All eight timed builds, methods, signed hashes and artifacts](matched-builds.md)
