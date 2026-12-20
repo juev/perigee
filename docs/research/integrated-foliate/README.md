@@ -415,6 +415,33 @@ revised harness checks every path before cleanup and requires both per-ABI
 build execution and fresh libraries. All 32 comparison self-checks passed
 locally. These are not build timings.
 
+### Packaged retest after legacy-note changes
+
+[Trial `f3addcc`, attempt 1](https://github.com/juev/perigee/actions/runs/50569405594/job/156037572041)
+failed two of 37 emulator tests; all 22 JVM tests passed. The separate
+[XML and per-test logcats](https://github.com/juev/perigee/actions/runs/50569405594/artifacts/17343086990)
+show different boundaries:
+
+- `accessibilityExposesRegionFrameLabelAndBookText` passed its DOM checks but
+  found neither the expected paragraph nor the title description in a visible
+  Android accessibility node within 20 s. Total case time 27.363 s vs 5.260 s
+  on `1d46b0a`. This is not a TalkBack result.
+- `pageTurnsAndMenuStillRespondAfterStopAndResume` turned the first page and
+  reached STOPPED, RESTARTED, STARTED and RESUMED on the same activity, then
+  timed out waiting 10 s for window focus at line 800 (15.437 s vs 8.445 s
+  total). No subsequent page turn, real task return or menu check ran in that
+  case. Logcat did not establish the focus owner. This neither demonstrates
+  nor rules out the phone freeze.
+
+The [binary](https://github.com/juev/perigee/actions/runs/50569405594/artifacts/17342608449)
+passed offline manifest and signature verification and matched the four host
+assets, but is not an accepted run. Preserve the deadlines and assertions;
+record window state, input owner and last accessibility root/WebView counts
+on failure. The new scenario-resume poll reads focus directly on the UI
+thread instead of waiting for Compose idle first, as the real task-return
+poll already did. No application code changed. A later pass alone cannot
+explain either timeout.
+
 ### Matched result — no demonstrated speedup
 
 [All eight timed builds, methods, signed hashes and artifacts](matched-builds.md)
