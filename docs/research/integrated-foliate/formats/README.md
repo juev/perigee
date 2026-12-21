@@ -1,5 +1,114 @@
 # Formats and import safety — Foliate trial (#337, stage 3)
 
+## Release candidate check (S1)
+
+**Blocked.** The engine-free build imports a valid fixed-layout EPUB and lists it in the
+library, but cannot open it. This is separate from the known loss of structure in the
+non-EPUB converters below. Do not treat successful import as successful reading.
+
+### Matched Android check
+
+The public Perigee 0.8.0 release APK (`v0.8.0`, `5299106`) and the engine-free
+build from `5d8f6a1` ran on the same disposable arm64 API 36 emulator (WebView
+`133.0.6943.137`, airplane mode, Wi-Fi off). The release APK matched the
+published `SHA256SUMS`. The build used pinned Foliate assets and contained
+`assets/view.js` but no `assets/fixed-layout.js` or `libcrengine`. It used the
+separate `org.evsyukov.perigee.foliatetrial` package. The APK manifest, offline
+permissions and signature passed [`verify.py`](../verify.py) with `--release`.
+No app or user data on the connected phone was used.
+
+Generate the public samples in an empty directory, copy them to the emulator's
+Downloads directory, and use **Open a book** in each application. Select the same
+file in both. Close the reader and tap its library row to test reopening.
+
+```sh
+fixtures=$(mktemp -d)
+python3 docs/research/integrated-foliate/formats/make_fixtures.py "$fixtures" --fidelity
+```
+
+- **Fixed-layout EPUB:** `fixed.epub` declares `rendition:layout=pre-paginated`
+  and a `640 × 800` viewport (SHA-256
+  `0bfeafc00c8f16ebd3ed1dce7414a22b9c0416c3c85a2552bc226ce7cffc9814`).
+  On 0.8.0, the file opened with mixed-script text,
+  emphasis, the two-colour image, table cells in two columns, and note text.
+  Tapping **Visit the hill** opened the second chapter. This establishes
+  readability, not exact fixed-layout rendering in crengine. Foliate listed
+  `fixed` (`0% · EPUB`) after import but showed
+  `Failed to fetch dynamically imported module: https://trial.invalid/fixed-layout.js`
+  on first open and on reopening from the library.
+- **Reflowable EPUB:** `reflowable.epub` uses the same content without the
+  fixed-layout declaration. The Foliate APK exposed the styled words, image
+  alternative text, table heading and internal link in the Android accessibility
+  tree. The link opened the second chapter; relaunching after a force-stop
+  restored the visible `Permanent hill marker.` This did not check every
+  TOC, note or metadata interaction.
+- **FB2:** 0.8.0 showed the embedded image, bold and italic text, two-column
+  table, chapter entries in **Contents**, and the footnote at the bottom of the
+  harbour page. The reader menu used the book title `The Paper Atlas` and author
+  `Ada Page`. Foliate opened the same UTF-8 bytes but showed `reference` with
+  no author, plain headings and emphasis, the two table rows as text, and the
+  note inline below the chapters. The image was absent and **Contents**
+  said `This book has no table of contents.` The link label was plain text.
+  This is loss of content and structure, not a different page count.
+
+The fixed-layout failure occurs after `TrialArchive` validation. Foliate's
+`view.js` selects `fixed-layout.js`, but the pinned asset list in
+[`tools/foliate/fetch.py`](../../../../tools/foliate/fetch.py) omits it.
+Import cannot restore the missing renderer, and stripping the layout declaration
+would change how the book is laid out. To continue, approve the asset and
+renderer scope: pin the fixed-layout module and any dependencies, enforce the
+same book iframe isolation as reflowable EPUB, and exercise this file through
+Android import, reading and reopening. The alternative requires an explicit
+product decision to exclude fixed-layout EPUB and refuse it before indexing.
+
+### Coverage at the blocker
+
+To build the engine-free APK from a disposable source checkout, use JDK 21
+and Android SDK 36:
+
+```sh
+python3 tools/foliate/fetch.py
+python3 tools/foliate/fetch.py --check
+./gradlew :app:assembleFdroidRelease \
+  -PperigeeMeasureRelease=true -PperigeeFoliateRelease=true -PperigeeAbis=arm64-v8a
+```
+
+From the repository root, JDK 21 and Android SDK 36:
+
+```sh
+./gradlew :app:testFdroidDebugUnitTest \
+  --tests '*ReadingCopyTest' --tests '*InputTest' --tests '*TrialArchiveTest' \
+  -PperigeeFoliate=true -PperigeeAbis=arm64-v8a
+```
+
+91 JVM tests passed, including generated passages for all 14 conversion routes,
+archive validation and input bounds. The table separates sample evidence
+from format support. Except where noted, no fresh comparison with the 0.8.0
+APK was made; previous Android text-smoke results are recorded below.
+
+| Extension | Current evidence and remaining gap |
+|---|---|
+| `epub` | Matched fixed-layout Android failure; direct reflowable import, internal link and process reopen checked on Foliate. Other EPUB variants and feature parity not established. |
+| `fb2` | Matched UTF-8 Android import exposed loss of images, navigation, layout and metadata. JVM also checks Windows-1251 decoding. |
+| `fb2.zip` | JVM reads a ZIP with one FB2 and rejects other member sets. Same fidelity limit as plain FB2. No fresh APK comparison. |
+| `fb3` | JVM locates the packaged FB3 body and extracts text; package relationships are not reproduced as reader navigation or resources. |
+| `mobi` | JVM extracts CP1252 and UTF-8 text across records. No layout or image preservation; KF8 and DRM not established. |
+| `prc` | JVM covers the MOBI/Zlib and PalmDOC variants, not every PRC family. No resource or layout preservation. |
+| `pdb` | JVM covers plain and compressed PalmDOC and eReader text records. Other PDB types and original structure not established. |
+| `txt` | JVM covers BOM encodings, Windows-1251 fallback and line endings. Reopening across encodings and preformatted layout not compared. |
+| `rtf` | JVM covers code-page, hex and Unicode controls and nested groups. Original typography, pictures and metadata are not emitted. |
+| `doc` | JVM covers Word 97–2003 OLE2, including regular and mini streams and compressed and Unicode pieces. No formatting, images or links preserved. |
+| `docx` | JVM covers the main document and extracts run/table text. The emitted document has no table structure or original formatting. |
+| `odt` | JVM extracts text from headings, lists, tables and links; the generated reading copy has none of their structure. |
+| `html` | JVM covers declared legacy encoding, entities and unclosed markup. Styles, links and resource layout are not kept. |
+| `htm` | JVM exercises the same parser as HTML. No separate real-book corpus comparison. |
+| `chm` | JVM covers uncompressed and LZX topics and ordering by `.hhc` or path. The reading copy has no navigable TOC or original resources. |
+
+The broader Android variant matrix, import retry and marks checks on this
+build, and stable addresses for the missing content remain open. No import
+state transition changed in this check. Earlier text-smoke runs cannot cover
+layout, navigation or content omitted by conversion.
+
 ## Engine-free phone follow-up
 
 The new target is every entry in `Library.FORMATS`, not the EPUB-only baseline

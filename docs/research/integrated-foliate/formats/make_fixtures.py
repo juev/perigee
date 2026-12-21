@@ -2,9 +2,12 @@
 """Build deterministic public fixtures for the #337 format/import-safety checks.
 
 Usage:
-    python3 docs/research/integrated-foliate/formats/make_fixtures.py OUTPUT_DIR [--large]
+    python3 docs/research/integrated-foliate/formats/make_fixtures.py OUTPUT_DIR [--large | --fidelity]
 
-Creates:
+With --fidelity, writes only paired reflowable and fixed-layout EPUBs and a
+plain and zipped FB2 with the same sample content. Prints their SHA-256 values.
+
+Otherwise creates:
     representative/  valid synthetic books for EPUB, FB2, FB2-in-zip, TXT,
                      HTML/HTM, RTF, DOCX and ODT, plus non-book controls.
                      Signature-only probes for FB3, MOBI, PRC, PDB, DOC and CHM
@@ -28,10 +31,13 @@ All bytes are synthetic and deterministic; re-running produces identical files.
 from __future__ import annotations
 
 import argparse
+import base64
 import hashlib
 import json
+import struct
 import sys
 import zipfile
+import zlib
 from pathlib import Path
 
 ZIP_TIME = (2020, 1, 1, 0, 0, 0)
@@ -332,6 +338,82 @@ def build_representative(root: Path) -> None:
     (directory / "cover.jpg").write_bytes(b"\xff\xd8\xff\xe0" + b"\x00" * 32)
 
 
+def fidelity_png() -> bytes:
+    def chunk(tag: bytes, data: bytes) -> bytes:
+        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data))
+
+    row = b"\x00" + bytes.fromhex("be452c") * 60 + bytes.fromhex("276ba8") * 60
+    header = struct.pack(">IIBBBBB", 120, 60, 8, 2, 0, 0, 0)
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header)
+            + chunk(b"IDAT", zlib.compress(row * 60)) + chunk(b"IEND", b""))
+
+
+def build_fidelity(root: Path) -> None:
+    """Comparable EPUB and FB2 books; all references stay inside each book."""
+    image = fidelity_png()
+    text = "Синий берег. Café, coöperate, naïve."
+    image_link = '<image l:href="#tile.png"/>'
+    fb2 = f"""<?xml version="1.0" encoding="UTF-8"?>
+<FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0" xmlns:l="http://www.w3.org/1999/xlink">
+ <description>
+  <title-info><genre>sf</genre><author><first-name>Ada</first-name><last-name>Page</last-name></author>
+   <book-title>The Paper Atlas</book-title><coverpage>{image_link}</coverpage><lang>en</lang></title-info>
+  <document-info><author><nickname>Perigee</nickname></author>
+   <date value="2020-01-01">2020-01-01</date><id>perigee-s1-atlas</id><version>1.0</version></document-info>
+ </description>
+ <body>
+  <section id="harbour"><title><p>Harbour chapter</p></title>
+   <p>{text} <strong>Bold compass</strong> and <emphasis>italic coast</emphasis>.</p>
+   {image_link}
+   <table><tr><th>Harbour</th><th>Depth</th></tr><tr><td>West</td><td>10 m</td></tr></table>
+   <p><a l:href="#hill">Visit the hill</a>. <a l:href="#note1" type="note">[1]</a></p>
+  </section>
+  <section id="hill"><title><p>Hill chapter</p></title><p>Permanent hill marker.</p></section>
+ </body>
+ <body name="notes"><section id="note1"><title><p>1</p></title><p>Soundings at low tide.</p></section></body>
+ <binary id="tile.png" content-type="image/png">{base64.b64encode(image).decode("ascii")}</binary>
+</FictionBook>
+""".encode()
+    (root / "reference.fb2").write_bytes(fb2)
+    write_package(root / "reference.fb2.zip", [("reference.fb2", fb2)])
+
+    manifest = (
+        '<item id="harbour" href="harbour.xhtml" media-type="application/xhtml+xml"/>'
+        '<item id="hill" href="hill.xhtml" media-type="application/xhtml+xml"/>'
+        '<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>'
+        '<item id="tile" href="tile.png" media-type="image/png" properties="cover-image"/>'
+    )
+    spine = '<itemref idref="harbour"/><itemref idref="hill"/>'
+    harbour = f"""<section id="harbour"><h2>Harbour chapter</h2>
+        <p>{text} <strong>Bold compass</strong> and <em>italic coast</em>.</p>
+        <img src="tile.png" alt="Red and blue atlas tile"/>
+        <table><tr><th>Harbour</th><th>Depth</th></tr><tr><td>West</td><td>10 m</td></tr></table>
+        <p><a href="hill.xhtml#hill">Visit the hill</a>. <a href="#note1" epub:type="noteref">[1]</a></p>
+        <aside id="note1" epub:type="footnote"><p>Soundings at low tide.</p></aside>
+        </section>"""
+    hill = '<section id="hill"><h2>Hill chapter</h2><p>Permanent hill marker.</p></section>'
+    nav = ('<nav epub:type="toc" id="toc"><ol><li><a href="harbour.xhtml#harbour">Harbour chapter</a></li>'
+           '<li><a href="hill.xhtml#hill">Hill chapter</a></li></ol></nav>')
+    for mode in ("reflowable", "fixed"):
+        package = opf(manifest, spine, f"The Paper Atlas ({mode})").replace(
+            "<dc:creator>Perigee Tests</dc:creator>", "<dc:creator>Ada Page</dc:creator>"
+        )
+        head = ""
+        if mode == "fixed":
+            package = package.replace(
+                "</metadata>", '<meta property="rendition:layout">pre-paginated</meta></metadata>'
+            )
+            head = '<meta name="viewport" content="width=640,height=800"/><style>body{width:640px;height:800px}</style>'
+        write_epub(root / f"{mode}.epub", [
+            ("META-INF/container.xml", CONTAINER.encode()),
+            ("OEBPS/content.opf", package.encode()),
+            ("OEBPS/harbour.xhtml", xhtml(harbour, head).encode()),
+            ("OEBPS/hill.xhtml", xhtml(hill, head).encode()),
+            ("OEBPS/nav.xhtml", xhtml(nav).encode()),
+            ("OEBPS/tile.png", image),
+        ])
+
+
 def replace_entry(entries: list[tuple[str, bytes]], name: str, data: bytes) -> list[tuple[str, bytes]]:
     return [(entry, data if entry == name else body) for entry, body in entries]
 
@@ -531,12 +613,20 @@ LARGE_EXPECTATION = ("size/over-copy-limit.epub", ("accept", "accepted", ""))
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
-    parser.add_argument("--large", action="store_true", help="also build the >32 MiB archive")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--large", action="store_true", help="also build the >32 MiB archive")
+    mode.add_argument("--fidelity", action="store_true", help="build only the matched EPUB and FB2 books")
     args = parser.parse_args()
     root: Path = args.output
     root.mkdir(parents=True, exist_ok=True)
     if any(root.iterdir()):
         parser.error("choose an empty fixture directory; existing files are never removed")
+
+    if args.fidelity:
+        build_fidelity(root)
+        for path in sorted(root.iterdir()):
+            print(f"{digest(path)}  {path.name}")
+        return 0
 
     build_representative(root)
     build_hostile(root)
