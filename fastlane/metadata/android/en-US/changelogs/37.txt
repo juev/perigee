@@ -1,0 +1,5 @@
+• Try the Paper and Warm night themes. Sepia uses darker text.
+• Download six more reading fonts, including OpenDyslexic and Alegreya. All six work offline after download.
+• Lowercase letters stay closer in size when you switch fonts. New reading settings use compact spacing.
+• EPUB pages leave less blank space at the bottom in landscape.
+• The reading calendar works again with bookOrbit 3.13.0.

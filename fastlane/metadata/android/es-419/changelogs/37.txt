@@ -1,0 +1,5 @@
+• Prueba los temas Papel y Noche cálida. El texto de Sepia es más oscuro.
+• Descarga seis fuentes más, entre ellas OpenDyslexic y Alegreya. Una vez descargadas, funcionan sin conexión.
+• Las minúsculas cambian menos de tamaño al cambiar de fuente. El interlineado predeterminado es compacto.
+• En horizontal, queda menos espacio en blanco al pie de las páginas EPUB.
+• El calendario de lectura vuelve a funcionar con bookOrbit 3.13.0.

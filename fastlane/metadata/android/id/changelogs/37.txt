@@ -1,0 +1,5 @@
+• Coba tema Kertas dan Malam hangat. Teks di tema Sepia kini lebih gelap.
+• Unduh enam font tambahan, termasuk OpenDyslexic dan Alegreya. Semuanya bisa digunakan secara offline setelah diunduh.
+• Ukuran huruf kecil tidak banyak berubah saat berganti font. Jarak antarbaris bawaan lebih rapat.
+• Dalam mode lanskap, ruang kosong di bagian bawah halaman EPUB berkurang.
+• Kalender baca kembali berfungsi dengan bookOrbit 3.13.0.

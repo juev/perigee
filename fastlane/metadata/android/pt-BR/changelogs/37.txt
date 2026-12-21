@@ -1,0 +1,5 @@
+• Experimente os temas Papel e Noite quente. O texto do tema Sépia está mais escuro.
+• Baixe mais seis fontes, incluindo OpenDyslexic e Alegreya. Depois de baixadas, elas funcionam offline.
+• As letras minúsculas mudam menos de tamanho ao trocar de fonte. O espaçamento padrão entre linhas é compacto.
+• Em modo paisagem, sobra menos espaço em branco no fim das páginas EPUB.
+• O calendário de leitura voltou a funcionar com bookOrbit 3.13.0.
