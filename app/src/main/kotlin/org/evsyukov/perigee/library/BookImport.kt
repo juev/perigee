@@ -2,6 +2,7 @@ package org.evsyukov.perigee.library
 
 import android.content.ContentResolver
 import android.content.Context
+import org.evsyukov.perigee.BuildConfig
 import android.content.res.AssetFileDescriptor
 import android.net.Uri
 import android.os.ParcelFileDescriptor
@@ -139,7 +140,12 @@ class BookImport(
             // A book the library has a copy of already is read from that copy: it is the same book, and it may be open now.
             val had = library.book(book.id)?.path?.takeIf { it.isNotEmpty() }?.let(::File)?.takeIf { it.isFile }
             val target = had ?: File(dir, "${book.id}.${book.format}")
-            if (!target.isFile) {
+            if (BuildConfig.FOLIATE_TRIAL && target.isFile && !trialBookMatches(target, book.id, format)) {
+                // Replace only the corrupt app-owned snapshot, never a provider's original.
+                if (target != File(dir, "${book.id}.$format") || !partial.renameTo(target)) {
+                    return Imported.Failed(name, ImportFailure.NotCopied)
+                }
+            } else if (!target.isFile) {
                 made = target
                 // An archive of one FB2: the app keeps the book, not its wrapping.
                 val placed = if (book.format != format) partial.inputStream().use { Fb2Archive.unpack(it, target) } else partial.renameTo(target)
@@ -166,12 +172,15 @@ class BookImport(
 
     /** Copies to the end, stopping when the import is called off, also while the app giving the file is slow to. */
     private suspend fun copy(from: InputStream, to: OutputStream) {
+        var total = 0L
         val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
         while (true) {
             currentCoroutineContext().ensureActive()
             if (from is Whole && !from.ready(WAIT_MILLIS)) continue
             val read = from.read(buffer)
             if (read < 0) break
+            total += read
+            if (BuildConfig.FOLIATE_TRIAL && total > TRIAL_COPY_LIMIT) throw IOException("Trial copy limit")
             to.write(buffer, 0, read)
         }
     }

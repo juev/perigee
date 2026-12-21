@@ -1,0 +1,2 @@
+# Vendored Foliate files are tracked. Update them explicitly with
+# tools/foliate/fetch.py and verify without downloading with --check.

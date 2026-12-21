@@ -1,0 +1,97 @@
+name: Engine-free Foliate release smoke
+on:
+  push:
+    branches: [hermes/337]
+    paths:
+      - .github/workflows/foliate-release.yml
+      - .github/workflows/foliate-release-smoke.yml
+      - docs/research/integrated-foliate/release-smoke/**
+      - app/src/main/**
+      - app/src/foliate/**
+      - app/build.gradle.kts
+      - engine/build.gradle.kts
+
+permissions:
+  contents: read
+
+concurrency:
+  group: foliate-release-smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    name: Open the isolated R8 trial without crengine
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6
+      - name: Prepare public EPUBs and test the smoke harness
+        run: |
+          python3 -m unittest discover -s docs/research/integrated-foliate/release-smoke
+          python3 tools/foliate/fetch.py --check
+          python3 -m unittest discover -s tools/foliate -p 'test_reader.py'
+          python3 tools/foliate/make_fixtures.py "$RUNNER_TEMP/fixtures"
+          python3 docs/research/integrated-foliate/formats/make_fixtures.py "$RUNNER_TEMP/fidelity" --fidelity
+      - name: Build an emulator release without a crengine checkout
+        run: |
+          ./gradlew :app:assembleFdroidRelease -PperigeeMeasureRelease=true -PperigeeFoliateRelease=true -PperigeeAbis=x86_64
+          cp app/build/outputs/apk/fdroid/release/app-fdroid-release.apk "$RUNNER_TEMP/smoke.apk"
+          python3 docs/research/integrated-foliate/verify.py "$RUNNER_TEMP/smoke.apk" --release
+      - name: Assemble the phone trial without a crengine checkout
+        run: |
+          ./gradlew :app:assembleFdroidRelease -PperigeeMeasureRelease=true -PperigeeFoliateRelease=true -PperigeeAbis=arm64-v8a,armeabi-v7a
+          mkdir "$RUNNER_TEMP/phone"
+          cp app/build/outputs/apk/fdroid/release/app-fdroid-release.apk "$RUNNER_TEMP/phone/perigee-formats.apk"
+          python3 docs/research/integrated-foliate/verify.py "$RUNNER_TEMP/phone/perigee-formats.apk" --release
+          cd "$RUNNER_TEMP/phone"
+          sha256sum perigee-formats.apk > perigee-formats.apk.sha256
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: foliate-phone
+          path: ${{ runner.temp }}/phone
+          if-no-files-found: error
+      - name: Let the emulator use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Install the system image
+        run: |
+          image=system-images/android-36/google_apis/x86_64
+          for attempt in 1 2 3; do
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "system-images;android-36;google_apis;x86_64" --channel=0 > /dev/null || true
+            if [ -f "$ANDROID_HOME/$image/system.img" ]; then exit 0; fi
+            echo "Attempt $attempt: the system image did not install"
+            rm -rf "$ANDROID_HOME/.temp" "$ANDROID_HOME/.downloadIntermediates" "$ANDROID_HOME/$image"
+            sleep 15
+          done
+          exit 1
+      - uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader -no-snapshot -noaudio -no-boot-anim
+          script: >-
+            python3 docs/research/integrated-foliate/release-smoke/release_smoke.py
+            --apk "$RUNNER_TEMP/smoke.apk"
+            --epub "$RUNNER_TEMP/fixtures/trial.epub"
+            --fixed-epub "$RUNNER_TEMP/fidelity/fixed.epub"
+            --reflowable-epub "$RUNNER_TEMP/fidelity/reflowable.epub"
+            --offline
+            --out "$RUNNER_TEMP/release-smoke"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: foliate-release-smoke
+          path: ${{ runner.temp }}/release-smoke
+          if-no-files-found: warn

@@ -7,6 +7,7 @@ import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import org.evsyukov.perigee.BuildConfig
 import org.evsyukov.perigee.data.Covers
 import org.evsyukov.perigee.data.Fb2Archive
 import org.evsyukov.perigee.data.Folder
@@ -57,7 +58,9 @@ class LibraryScanner(
             val was = known[file.uri]
             // A book recorded as an archive is read again: it may be from before archives were told by the book
             // inside. So is one recorded before books were read for what they are about.
-            if (was != null && was.fileSize == file.size && was.fileModified == file.modified && was.format != ARCHIVE && was.described) {
+            if (was != null && was.fileSize == file.size && was.fileModified == file.modified && was.described &&
+                (if (BuildConfig.FOLIATE_TRIAL) was.format == format else was.format != ARCHIVE)
+            ) {
                 present += file.uri
                 continue
             }
@@ -66,7 +69,7 @@ class LibraryScanner(
                 unreadable++
                 continue
             }
-            if (was != null && was.format == ARCHIVE && book.format != ARCHIVE && was.id != book.id) {
+            if (!BuildConfig.FOLIATE_TRIAL && was != null && was.format == ARCHIVE && book.format != ARCHIVE && was.id != book.id) {
                 // The same file under the fingerprint of the book inside: what the reader left in it goes along.
                 val stale = library.reidentify(was.id, book.id, book.format)
                 if (stale.isNotEmpty()) keepUnpacked(File(stale), book.id, book.format)

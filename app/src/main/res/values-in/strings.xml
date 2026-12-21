@@ -607,4 +607,5 @@
     <string name="backup_restore_failed">Perpustakaan tidak dapat dipulihkan. Tidak ada yang berubah.</string>
     <string name="backup_restore_pending">Catatan perpustakaan dipulihkan. Perigee akan menyelesaikan pemulihan setelan dan sampul saat dibuka lagi.</string>
     <string name="backup_unsupported">Cadangan ini dibuat oleh Perigee versi lebih baru</string>
+    <string name="trial_open_link">Buka tautan ini di aplikasi lain?</string>
 </resources>

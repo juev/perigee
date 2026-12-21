@@ -6,6 +6,7 @@ texts. Each one targets a place where crengine xpointers and the server's
 position converter may disagree:
 
   plain           ordinary XHTML chapters with inline markup and entities
+  foliate         the plain DOM shape under its own title/author, for Foliate locators
   spine-nonxhtml  an SVG spine item before the chapters (DocFragment numbering)
   media-css       @media rules that change `display` (whitespace text nodes)
   fb2             a format the server stores positions for but cannot convert
@@ -70,7 +71,7 @@ def chapter_xhtml(chapter: int, css: bool) -> str:
 
 def write_epub(
     path: Path, title: str, *, svg_first: bool = False, media_css: bool = False, description: str = "",
-    series: tuple[str, int] | None = None, genre: str = "",
+    series: tuple[str, int] | None = None, genre: str = "", author: str = "Perigee Contract",
 ) -> None:
     items, spine, files = [], [], {}
     if svg_first:
@@ -105,7 +106,7 @@ def write_epub(
 <package xmlns="http://www.idpf.org/2007/opf" version="2.0" unique-identifier="id">
   <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
     <dc:title>{title}</dc:title>
-    <dc:creator>Perigee Contract</dc:creator>
+    <dc:creator>{author}</dc:creator>
     <dc:language>en</dc:language>
     <dc:identifier id="id">perigee-contract-{path.stem}</dc:identifier>{about}
   </metadata>
@@ -195,6 +196,8 @@ def main() -> None:
     write_epub(out / "plain" / "plain.epub", "Contract Plain", description=DESCRIPTION, genre=GENRE)
     write_epub(out / "spine-nonxhtml" / "spine-nonxhtml.epub", "Contract Spine NonXhtml", svg_first=True, series=(SERIES, 2))
     write_epub(out / "media-css" / "media-css.epub", "Contract Media Css", media_css=True, series=(SERIES, 1), genre=GENRE)
+    # Same DOM shape as plain.epub, with its own title and author, for the isolated Foliate locator tests.
+    write_epub(out / "foliate" / "foliate.epub", "Contract Foliate", author="Perigee Trial")
     write_fb2(out / "fb2" / "contract.fb2", "Contract Fb2")
     write_pdf(out / "pdf" / "contract.pdf", "Contract Pdf")
     print(f"corpus written to {out}")

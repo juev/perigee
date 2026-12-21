@@ -10,6 +10,12 @@ val abis = (findProperty("perigeeAbis") as String?)?.split(",") ?: listOf("arm64
 // one, which keeps a trace of what it did and saves it on request (docs/specs/reader.md). Release builds
 // take no notice of it.
 val diagnostics = findProperty("perigeeDiagnostics") == "true"
+val foliate = findProperty("perigeeFoliate") == "true"
+val measureRelease = findProperty("perigeeMeasureRelease") == "true"
+val foliateRelease = findProperty("perigeeFoliateRelease") == "true"
+require(!foliateRelease || measureRelease) { "Engine-free builds are for the isolated comparison only" }
+require(!measureRelease || (!foliate && !diagnostics)) { "Do not mix measurement and debug switches" }
+require(!foliate || !diagnostics) { "Choose one isolated debug build" }
 
 // The Play build is signed with the upload key when one is given, as the release
 // workflow and scripts/build-release-macos.sh do. Without it the bundle is unsigned.
@@ -28,12 +34,20 @@ if (releaseKeystore != null && releasePassword.isNullOrEmpty()) {
     throw GradleException("PERIGEE_RELEASE_KEYSTORE is set, PERIGEE_RELEASE_PASSWORD is not")
 }
 
+if (measureRelease) {
+    require(listOf(uploadKeystore, uploadPassword, releaseKeystore, releasePassword).all { it == null }) {
+        "Release measurements must not have production signing credentials"
+    }
+}
+
 android {
     namespace = "org.evsyukov.perigee"
     compileSdk = 36
 
     defaultConfig {
         applicationId = "org.evsyukov.perigee"
+        buildConfigField("boolean", "FOLIATE_TRIAL", "false")
+        buildConfigField("boolean", "FOLIATE_RELEASE", foliateRelease.toString())
         minSdk = 30
         targetSdk = 36
         versionCode = 37
@@ -56,6 +70,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
     signingConfigs {
         if (uploadKeystore != null) {
@@ -77,6 +92,19 @@ android {
     }
     // Room, WorkManager, Compose and the engine bring their own rules for R8.
     buildTypes {
+        if (foliate || foliateRelease) {
+            getByName(if (foliateRelease) "release" else "debug") {
+                applicationIdSuffix = ".foliatetrial"
+                versionNameSuffix = if (foliateRelease) {
+                    "-foliate-r8-" + providers.environmentVariable("GITHUB_SHA").getOrElse("local").take(7)
+                } else "-foliate"
+                buildConfigField("boolean", "FOLIATE_TRIAL", "true")
+                manifestPlaceholders += mapOf(
+                    "perigeeLabel" to "Perigee Foliate Trial",
+                    "perigeeSignInRedirect" to "false",
+                )
+            }
+        }
         if (diagnostics) {
             getByName("debug") {
                 applicationIdSuffix = ".diagnostic"
@@ -90,6 +118,7 @@ android {
             }
         }
         getByName("release") {
+            if (measureRelease) signingConfig = signingConfigs.getByName("debug")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
@@ -124,6 +153,10 @@ android {
     }
     // Books and folders made up for the tests serve both the JVM's and the device's.
     sourceSets {
+        if (foliate || foliateRelease) getByName(if (foliateRelease) "release" else "debug") {
+            manifest.srcFile("src/foliate/AndroidManifest.xml")
+            assets.srcDir("src/foliate/assets")
+        }
         getByName("test").kotlin.srcDir("src/sharedTest/kotlin")
         getByName("androidTest").kotlin.srcDir("src/sharedTest/kotlin")
     }
@@ -167,6 +200,7 @@ val legalAssets = tasks.register<LegalAssetsTask>("legalAssets") {
 }
 
 androidComponents {
+    if (measureRelease) beforeVariants { if (it.name != "fdroidRelease") it.enable = false }
     onVariants { variant ->
         variant.sources.assets?.addGeneratedSourceDirectory(legalAssets, LegalAssetsTask::outputDir)
     }

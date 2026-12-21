@@ -70,6 +70,7 @@ $binary
         series: String? = null,
         seriesNumber: Int = 0,
         note: String? = null,
+        styled: Boolean = false,
     ): File {
         ZipOutputStream(file.outputStream()).use { zip ->
             // The EPUB container requires an uncompressed mimetype entry first.
@@ -116,6 +117,9 @@ $binary
             val body = (1..60).joinToString("\n") { n ->
                 "<p>Paragraph $n. " + "The quick brown fox jumps over the lazy dog while the engine lays out this line. ".repeat(3) + "</p>"
             }
+            val head = if (styled) "" else "<head><title>$title</title></head>"
+            val sample = if (!styled) "" else
+                """<p style="background:white!important"><em id="sample" style="font-family:sans-serif!important;color:black!important">Проверка оформления</em></p>"""
             val references = if (note == null) "" else
                 """<p><a epub:type="noteref" href="#note-anchor">Read note</a></p><p><a href="#ordinary">Ordinary link</a></p>"""
             val endMatter = if (note == null) "" else
@@ -123,8 +127,8 @@ $binary
             entry(
                 "c1.xhtml",
                 """<?xml version="1.0" encoding="UTF-8"?>
-<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><title>$title</title></head>
-<body><h1>$title</h1>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops">$head
+<body><h1>$title</h1>$sample
 $references
 $body
 $endMatter

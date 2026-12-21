@@ -607,4 +607,5 @@
     <string name="backup_restore_failed">无法恢复书库。未进行任何更改。</string>
     <string name="backup_restore_pending">书库记录已恢复。下次启动 Perigee 时将继续恢复设置和封面。</string>
     <string name="backup_unsupported">此备份由较新版本的 Perigee 创建</string>
+    <string name="trial_open_link">在其他应用中打开此链接吗？</string>
 </resources>

@@ -619,4 +619,5 @@
     <string name="backup_restore_failed">पुस्तकालय बहाल नहीं हो सका। कुछ भी नहीं बदला गया।</string>
     <string name="backup_restore_pending">पुस्तकालय के रिकॉर्ड बहाल हो गए हैं। Perigee अगली बार खुलने पर सेटिंग और कवर की बहाली पूरी करेगा।</string>
     <string name="backup_unsupported">यह बैकअप Perigee के नए संस्करण में बनाया गया था</string>
+    <string name="trial_open_link">यह लिंक किसी दूसरे ऐप में खोलें?</string>
 </resources>

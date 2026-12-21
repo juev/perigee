@@ -6,6 +6,9 @@ plugins {
 // run on an emulator does, names it: -PperigeeAbis=x86_64
 val abis = (findProperty("perigeeAbis") as String?)?.split(",") ?: listOf("arm64-v8a", "armeabi-v7a", "x86_64")
 
+val foliateRelease = findProperty("perigeeFoliateRelease") == "true"
+require(!foliateRelease || findProperty("perigeeMeasureRelease") == "true")
+
 android {
     namespace = "org.evsyukov.perigee.engine"
     compileSdk = 36
@@ -15,15 +18,15 @@ android {
         minSdk = 30
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // The native library finds its functions by the names of the class and its methods.
-        consumerProguardFiles("consumer-rules.pro")
+        if (!foliateRelease) consumerProguardFiles("consumer-rules.pro")
         ndk { abiFilters += abis }
-        externalNativeBuild {
+        if (!foliateRelease) externalNativeBuild {
             cmake {
                 arguments += listOf("-DANDROID_STL=c++_static")
             }
         }
     }
-    externalNativeBuild {
+    if (!foliateRelease) externalNativeBuild {
         cmake {
             path = file("src/main/cpp/CMakeLists.txt")
             version = "3.31.6"
@@ -71,7 +74,7 @@ val crengineAssets = tasks.register<CrengineAssetsTask>("crengineAssets") {
 }
 
 androidComponents {
-    onVariants { variant ->
+    if (!foliateRelease) onVariants { variant ->
         variant.sources.assets?.addGeneratedSourceDirectory(crengineAssets, CrengineAssetsTask::outputDir)
     }
 }

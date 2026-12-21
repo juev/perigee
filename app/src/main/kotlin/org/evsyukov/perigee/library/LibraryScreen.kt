@@ -622,6 +622,9 @@ private fun LibraryMenu(
                 R.string.action_about to onAbout,
             )
             for ((label, action) in items) {
+                if (org.evsyukov.perigee.BuildConfig.FOLIATE_TRIAL && label in setOf(
+                        R.string.backup_export, R.string.backup_restore, R.string.action_server, R.string.action_catalogs,
+                    )) continue
                 DropdownMenuItem(
                     text = { Text(stringResource(label)) },
                     onClick = {

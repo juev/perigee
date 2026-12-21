@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-eval'; style-src 'self' 'unsafe-inline' blob:; img-src 'self' data: blob:; font-src 'self' data: blob:; connect-src 'self'; media-src 'self' data: blob:; frame-src blob:; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Perigee trial reader</title>
+<style>
+html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #fff;
+    color: #222;
+    -webkit-text-size-adjust: 100%;
+}
+body {
+    position: fixed;
+    inset: 0;
+    overscroll-behavior: none;
+    touch-action: none;
+}
+foliate-view {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+</style>
+</head>
+<body>
+<foliate-view id="view"></foliate-view>
+<script type="module" src="/reader.js"></script>
+</body>
+</html>

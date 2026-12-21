@@ -622,4 +622,5 @@
     <string name="backup_restore_failed">Could not restore the library. Nothing was changed.</string>
     <string name="backup_restore_pending">Library records were restored. Perigee will finish restoring settings and covers when it starts again.</string>
     <string name="backup_unsupported">This backup was made by a newer version of Perigee</string>
+    <string name="trial_open_link">Open this link in another app?</string>
 </resources>

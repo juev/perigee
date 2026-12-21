@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.displayCutout
@@ -250,17 +251,7 @@ fun ReaderScreen(
         remember(minute, context, configuration) { DateFormat.getTimeFormat(context).format(Date()) }
     } else null
 
-    // The page keeps clear of the camera cutout, and by the same amount on the
-    // opposite side, so the text stays centred; the strips stay page-coloured.
-    val cutout = WindowInsets.displayCutout.asPaddingValues()
-    // Keep the viewport steady when the menu or a sheet changes bar visibility.
-    @OptIn(ExperimentalLayoutApi::class)
-    val statusTop = if (prefs.showReadingStatusBar) {
-        WindowInsets.statusBarsIgnoringVisibility.asPaddingValues().calculateTopPadding()
-    } else 0.dp
-    val topInset = maxOf(cutout.calculateTopPadding(), statusTop)
-    val direction = LocalLayoutDirection.current
-    val sideInset = maxOf(cutout.calculateLeftPadding(direction), cutout.calculateRightPadding(direction))
+    val pageInsets = readerPageInsets(prefs.showReadingStatusBar)
     val bottomEdge = maxOf(WindowInsets.systemGestures.getBottom(density).toFloat(), with(density) { BOTTOM_EDGE.toPx() })
     Box(
         Modifier
@@ -279,7 +270,7 @@ fun ReaderScreen(
         // The area the page gets; known once the screen is measured.
         var area by remember { mutableStateOf(IntSize.Zero) }
         val densityDpi = configuration.densityDpi
-        val clearAbove = with(density) { topInset.roundToPx() }
+        val clearAbove = with(density) { pageInsets.calculateTopPadding().roundToPx() }
         LaunchedEffect(viewModel, area, density.density, clearAbove) {
             if (area != IntSize.Zero) {
                 val viewport = Viewport(area.width, area.height, density.density, densityDpi, clearAbove)
@@ -293,7 +284,7 @@ fun ReaderScreen(
         Box(
             Modifier
                 .fillMaxSize()
-                .padding(start = sideInset, end = sideInset, top = topInset, bottom = cutout.calculateBottomPadding())
+                .padding(pageInsets)
                 .clipToBounds()
                 .drawWithContent {
                     drawContent()
@@ -862,9 +853,25 @@ private fun ReadingFooter(
     }
 }
 
+@Composable
+internal fun readerPageInsets(showStatusBar: Boolean): PaddingValues {
+    // The page keeps clear of the camera cutout, and by the same amount on the
+    // opposite side, so the text stays centred; the strips stay page-coloured.
+    val cutout = WindowInsets.displayCutout.asPaddingValues()
+    // Keep the viewport steady when the menu or a sheet changes bar visibility.
+    @OptIn(ExperimentalLayoutApi::class)
+    val statusTop = if (showStatusBar) {
+        WindowInsets.statusBarsIgnoringVisibility.asPaddingValues().calculateTopPadding()
+    } else 0.dp
+    val topInset = maxOf(cutout.calculateTopPadding(), statusTop)
+    val direction = LocalLayoutDirection.current
+    val sideInset = maxOf(cutout.calculateLeftPadding(direction), cutout.calculateRightPadding(direction))
+    return PaddingValues(start = sideInset, end = sideInset, top = topInset, bottom = cutout.calculateBottomPadding())
+}
+
 @Suppress("DEPRECATION")
 @Composable
-private fun ReaderSystemBars(menu: Boolean, readingStatusBar: Boolean, pageBackground: Color) {
+internal fun ReaderSystemBars(menu: Boolean, readingStatusBar: Boolean, pageBackground: Color) {
     val window = LocalActivity.current?.window
     DisposableEffect(window) {
         val controller = window?.let { WindowCompat.getInsetsController(it, it.decorView) }
