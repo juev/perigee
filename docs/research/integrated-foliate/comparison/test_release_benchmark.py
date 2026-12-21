@@ -427,6 +427,20 @@ class ReleaseApkTest(unittest.TestCase):
             release_benchmark.validate_trial_assets(result, expected)
         self.assertIn("missing assets/index.html", str(error.exception))
 
+        without_fixed = dict(assets)
+        without_fixed.pop("assets/fixed-layout.js")
+        fixed_apk = make_apk(self.dir / "trial-no-fixed.apk", engine_abis=(), generated=False, assets=without_fixed)
+        fixed_result = check(
+            fixed_apk,
+            FakeSdk(application_id=TRIAL_ID, label=TRIAL_LABEL),
+            require_engine=False,
+            expected_id=TRIAL_ID,
+            expected_label=TRIAL_LABEL,
+        )
+        with self.assertRaises(release_benchmark.ReleaseError) as error:
+            release_benchmark.validate_trial_assets(fixed_result, expected)
+        self.assertIn("missing assets/fixed-layout.js", str(error.exception))
+
         changed = dict(expected)
         changed["assets/reader.js"] = "0" * 64
         with self.assertRaises(release_benchmark.ReleaseError) as error:
@@ -888,10 +902,9 @@ class ReleaseWorkflowTest(unittest.TestCase):
         self.assertNotIn("contents: write", self.text)
 
     def test_release_abis_assets_tests_and_invocation(self):
-        self.assertIn(
-            "python3 tools/foliate/fetch.py && python3 tools/foliate/fetch.py --check",
-            self.text,
-        )
+        self.assertIn("python3 tools/foliate/fetch.py --check", self.text)
+        self.assertNotIn("python3 tools/foliate/fetch.py &&", self.text)
+        self.assertNotIn("tools/foliate/fetch.py\n", self.text)
         self.assertIn(
             "python3 -m unittest discover -s docs/research/integrated-foliate/comparison -p 'test_*.py'",
             self.text,

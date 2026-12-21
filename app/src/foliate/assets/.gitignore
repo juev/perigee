@@ -1,13 +1,2 @@
-# Fetched with tools/foliate/fetch.py (pinned upstream checksums).
-/view.js
-/epub.js
-/epubcfi.js
-/progress.js
-/overlayer.js
-/text-walker.js
-/search.js
-/paginator.js
-/LICENSE
-/LICENSE.zip.js
-/UPSTREAM.json
-/vendor/
+# Vendored Foliate files are tracked. Update them explicitly with
+# tools/foliate/fetch.py and verify without downloading with --check.

@@ -231,19 +231,15 @@ export function installFeatures(view, go) {
         state.external = safeExternalUrl(detail?.href_)
     }
 
-    function onLink(event) {
-        const href = event.detail?.href
-        if (typeof href !== 'string' || !href) return
-        if (view.book?.isExternal?.(href)) return
+    function recordLink(origin) {
+        if (typeof origin !== 'string' || !origin.startsWith('epubcfi(')) return
         try {
-            if (!view.resolveNavigation(href)) return
+            if (!view.resolveNavigation(origin)) return
         } catch (_) {
             return
         }
-        const current = view.lastLocation?.cfi
-        if (typeof current !== 'string' || !current.startsWith('epubcfi(')) return
-        if (history[history.length - 1] === current) return
-        history.push(current)
+        if (history[history.length - 1] === origin) return
+        history.push(origin)
     }
 
     function attachDoc(doc) {
@@ -264,7 +260,9 @@ export function installFeatures(view, go) {
     }
 
     view.addEventListener('external-link', onExternalLink)
-    view.addEventListener('link', onLink)
+    view.addEventListener('trial-link-commit', event => {
+        recordLink(event.detail?.origin)
+    })
     view.addEventListener('load', event => {
         attachDoc(event.detail?.doc)
         applyHostAccessibility()

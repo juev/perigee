@@ -1,0 +1,73 @@
+{
+  "files": {
+    "LICENSE": {
+      "patched": false,
+      "sha256": "b621ffc351fe263bc9b09dd0bc1c9332fda9c462a3904c1e4f0b4d3236b9c28c",
+      "upstreamSha256": "b621ffc351fe263bc9b09dd0bc1c9332fda9c462a3904c1e4f0b4d3236b9c28c"
+    },
+    "LICENSE.zip.js": {
+      "patched": false,
+      "sha256": "1b7ebc8d7889ed25491484ab2b102370742ca6c0b26650a0c62cc2269b579b84",
+      "upstreamSha256": "1b7ebc8d7889ed25491484ab2b102370742ca6c0b26650a0c62cc2269b579b84"
+    },
+    "epub.js": {
+      "patched": true,
+      "sha256": "00448d6e0f1d59c65ef13247a81fe50ecbffd71bd2b46343e1c88ee814482b0f",
+      "upstreamSha256": "dfe347495039e9b5991478986ec6b7713cf9efbcd8f475a77ef7b967c5176298"
+    },
+    "epubcfi.js": {
+      "patched": false,
+      "sha256": "e1a688ad5c84bf31f33cef467f92c7a6d060a0f17ec37c1d3c048e9c7b1cf645",
+      "upstreamSha256": "e1a688ad5c84bf31f33cef467f92c7a6d060a0f17ec37c1d3c048e9c7b1cf645"
+    },
+    "fixed-layout.js": {
+      "patched": true,
+      "sha256": "63b06bce988b000e52a44d22ec46d2e283d0c6d7273c2f46ae60922bf6fd2184",
+      "upstreamSha256": "7aee1d15d8e0479b8a6c59a20304b250dafc4c7dc158147a2b2c6bed9e180b4c"
+    },
+    "overlayer.js": {
+      "patched": false,
+      "sha256": "d3d3396e3083277ccbd4f17c407621159b22a407107e43ce75ca3014578094fb",
+      "upstreamSha256": "d3d3396e3083277ccbd4f17c407621159b22a407107e43ce75ca3014578094fb"
+    },
+    "paginator.js": {
+      "patched": true,
+      "sha256": "e12fca867ff6001fdec9b6e2967e25b7993405b9df5da1c7074db5d0a34ee200",
+      "upstreamSha256": "51cec81572d5d182e231fe68ce9c3b5489a0976b36172060516336ba893565ea"
+    },
+    "progress.js": {
+      "patched": false,
+      "sha256": "544f5e90babc0cb31c5caf971a5f06dd6249ec06600cb62f672fa7179811fde1",
+      "upstreamSha256": "544f5e90babc0cb31c5caf971a5f06dd6249ec06600cb62f672fa7179811fde1"
+    },
+    "search.js": {
+      "patched": false,
+      "sha256": "31e846bdc095a645de0e94f7baa2c9e136561a363a2f774d4032e72cfa1fb0ef",
+      "upstreamSha256": "31e846bdc095a645de0e94f7baa2c9e136561a363a2f774d4032e72cfa1fb0ef"
+    },
+    "text-walker.js": {
+      "patched": false,
+      "sha256": "4ad740ab6142b5be428700ef4d270253cef6649cf6e047ae7d2698a7aec65e92",
+      "upstreamSha256": "4ad740ab6142b5be428700ef4d270253cef6649cf6e047ae7d2698a7aec65e92"
+    },
+    "vendor/zip.js": {
+      "patched": false,
+      "sha256": "2a0d43157e4a447c6e43351225758795b75a33e8dfec10c6767248df2182949a",
+      "upstreamSha256": "2a0d43157e4a447c6e43351225758795b75a33e8dfec10c6767248df2182949a"
+    },
+    "view.js": {
+      "patched": true,
+      "sha256": "e75c29ed70b259392f72f4b9bbba49ba5c0495dfacf910969b73b423b9d8e789",
+      "upstreamSha256": "e0093af921feb03bb58fb51aeedc321fa108a4158d215f6913ecf7925415c945"
+    }
+  },
+  "revision": "78914aef4466eb960965702401634c2cb348e9b1",
+  "tarball": "https://codeload.github.com/johnfactotum/foliate-js/tar.gz/78914aef4466eb960965702401634c2cb348e9b1",
+  "tarballSha256": "4878cd5f04073af5046ea543da73a963a7f9e1a4b30ddc63ac86cea5adf02f38",
+  "upstream": "https://github.com/johnfactotum/foliate-js",
+  "zipJsLicense": {
+    "bundledVersion": "2.8.22",
+    "sha256": "1b7ebc8d7889ed25491484ab2b102370742ca6c0b26650a0c62cc2269b579b84",
+    "url": "https://raw.githubusercontent.com/gildas-lormeau/zip.js/63b6a4ec87f97cd2c20d2998556fdcfef7131879/LICENSE"
+  }
+}

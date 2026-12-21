@@ -666,10 +666,9 @@ class WorkflowTest(unittest.TestCase):
         self.assertNotIn("contents: write", self.text)
 
     def test_pinned_assets_self_tests_and_debug_abis(self):
-        self.assertIn(
-            "python3 tools/foliate/fetch.py && python3 tools/foliate/fetch.py --check",
-            self.text,
-        )
+        self.assertIn("python3 tools/foliate/fetch.py --check", self.text)
+        self.assertNotIn("python3 tools/foliate/fetch.py &&", self.text)
+        self.assertNotIn("tools/foliate/fetch.py\n", self.text)
         self.assertIn(
             "python3 -m unittest discover -s docs/research/integrated-foliate/comparison -p 'test_*.py'",
             self.text,

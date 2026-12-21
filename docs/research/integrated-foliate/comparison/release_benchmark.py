@@ -67,6 +67,7 @@ REQUIRED_TRIAL_ASSETS = tuple(
         "epub.js",
         "epubcfi.js",
         "features.js",
+        "fixed-layout.js",
         "index.html",
         "notes.js",
         "overlayer.js",

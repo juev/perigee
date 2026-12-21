@@ -1,4 +1,4 @@
-// Perigee foliate-js trial reader, stage 1.
+// Perigee foliate-js trial reader.
 //
 // The Android host serves this file and the pinned vendored modules from
 // https://trial.invalid/ together with /book.epub and /fonts/<key>.  It calls
@@ -7,8 +7,10 @@
 // The book DOM is left alone: no chapter rewriting, no footnote moving and no
 // script removal.  Book scripts are blocked by index.html's CSP plus the
 // sandbox (allow-same-origin, deliberately without allow-scripts) applied to
-// the book iframe by the patched vendored paginator.  Network and navigation
-// stay inside the host's allow-list and CSP.
+// the book iframes by the patched vendored paginator and fixed-layout renderer.
+// Network and navigation stay inside the host's allow-list and CSP.  Reflowable
+// EPUBs use the paginator and reader settings; fixed-layout (pre-paginated)
+// EPUBs use foliate's fixed-layout renderer and keep their authored layout.
 
 const DEFAULT_SETTINGS = Object.freeze({
     font: '',
@@ -41,6 +43,7 @@ const state = {
 
 let view = null
 let passage = null
+let preservePassage = 0
 let notes = null
 let settings = { ...DEFAULT_SETTINGS }
 let ownerCss = ''
@@ -50,8 +53,51 @@ let opening = null
 let chain = Promise.resolve()
 let activeGesture = null
 let lastTouchTime = 0
+let visibleIndex = null
+let navigationSerial = 0
 const gestureDocs = new WeakSet()
 const fontUrls = new Map()
+
+const XLINK_NS = 'http://www.w3.org/1999/xlink'
+
+function sectionIsFixed(index) {
+    if (!view) return false
+    if (Number.isInteger(index)) {
+        const section = view.book?.sections?.[index]
+        if (typeof section?.layout === 'string') return section.layout === 'pre-paginated'
+    }
+    return view.isFixedLayout === true
+        || view.book?.rendition?.layout === 'pre-paginated'
+}
+
+function isFixedLayout(index) {
+    if (Number.isInteger(index)) return sectionIsFixed(index)
+    const sections = view?.book?.sections
+    if (Array.isArray(sections) && sections.length
+            && sections.some(section => typeof section?.layout === 'string')) {
+        return sections.every(section => section.layout === 'pre-paginated')
+    }
+    return !!view && (view.isFixedLayout === true
+        || view.book?.rendition?.layout === 'pre-paginated')
+}
+
+function activeLayoutIsFixed() {
+    const renderer = view?.renderer
+    if (renderer?.localName === 'foliate-mixed')
+        return renderer.activeLayout === 'pre-paginated'
+    if (renderer?.localName === 'foliate-paginator') return false
+    return isFixedLayout()
+}
+
+function cfiSectionIndex(cfi) {
+    if (!view || typeof cfi !== 'string' || !cfi.startsWith('epubcfi(')) return null
+    try {
+        const resolved = view.resolveNavigation(cfi)
+        return Number.isInteger(resolved?.index) ? resolved.index : null
+    } catch (_) {
+        return null
+    }
+}
 
 function messageOf(error) {
     if (!error) return 'Unknown reader error'
@@ -279,8 +325,8 @@ function promoteOwnerRules(rules) {
     }
 }
 
-function applyChapterCss(doc) {
-    if (!doc?.body) return
+function applyChapterCss(doc, index) {
+    if (!doc?.body || isFixedLayout(index)) return
     // Foliate skips its stylesheet slots on headless XHTML. Append after
     // body so the original body index (and every existing CFI) stays put.
     if (!doc.head) {
@@ -305,7 +351,7 @@ function applyChapterCss(doc) {
 }
 
 function updateLayout(s, rerender = true) {
-    if (!view?.renderer) return
+    if (!view?.renderer || isFixedLayout()) return
     const width = Math.max(1, window.innerWidth)
     const columns = s.spread && width > window.innerHeight ? 2 : 1
     const gap = clamp((s.margin / width) * 100, 0, 45)
@@ -325,59 +371,87 @@ function applyHostColors(s) {
 }
 
 async function applySettings(s, rerender = true, restoreCfi = '') {
+    const navigationAtStart = navigationSerial
     settings = s
     ownerCss = s.css
     applyHostColors(s)
     if (!view) return
+    if (isFixedLayout()) {
+        updateStateFromLocation()
+        return
+    }
     const fontUrl = await resolveFontUrl(s.font)
     updateLayout(s, rerender)
     readerCss = await buildSettingsCss(s, fontUrl)
     view.renderer.setStyles(readerCss)
     for (const content of view.renderer.getContents?.() ?? []) {
-        if (content?.doc) applyChapterCss(content.doc)
+        if (content?.doc && Number.isInteger(content.index) && content.index >= 0)
+            applyChapterCss(content.doc, content.index)
     }
     await settle()
-    if (restoreCfi) {
-        try { await view.goTo(restoreCfi) } catch (_) { /* position stays if invalid */ }
+    let target = restoreCfi
+    if (navigationSerial !== navigationAtStart) {
+        const current = passage || state.cfi
+        if (typeof current === 'string' && current.startsWith('epubcfi('))
+            target = current
+    }
+    if (target) {
+        try { await view.goTo(target) } catch (_) { /* position stays if invalid */ }
         await settle(1)
     }
     await notes.refresh()
     updateStateFromLocation()
 }
 
-function updateFromLoad(doc) {
+function updateFromLoad(doc, index) {
     if (!doc) return
-    // Inline !important outranks even the reader and owner layers. Keep the
-    // book values as fallbacks, without flattening emphasis or changing CFIs.
-    for (const el of doc.querySelectorAll('html[style], body[style], body [style]')) {
-        for (const prop of ['background-color', 'color', 'font-family']) {
-            if (el.style?.getPropertyPriority(prop) === 'important')
-                el.style.setProperty(prop, el.style.getPropertyValue(prop))
+    if (!isFixedLayout(index)) {
+        // Inline !important outranks even the reader and owner layers. Keep the
+        // book values as fallbacks, without flattening emphasis or changing CFIs.
+        for (const el of doc.querySelectorAll('html[style], body[style], body [style]')) {
+            for (const prop of ['background-color', 'color', 'font-family']) {
+                if (el.style?.getPropertyPriority(prop) === 'important')
+                    el.style.setProperty(prop, el.style.getPropertyValue(prop))
+            }
         }
+        applyChapterCss(doc, index)
     }
     attachGestures(doc)
-    applyChapterCss(doc)
 }
 
 function eventPoint(event) {
     // Coordinates inside the book iframe are relative to the iframe's own
     // (often much wider) viewport. Map them back to the visible reader window
     // so tap zones use the phone/window width, not the expanded columns.
+    // Fixed-layout pages also apply a CSS scale to the iframe, which does not
+    // change the iframe's client coordinates, so scale them back explicitly.
     const current = event.currentTarget
     const doc = current?.nodeType === 9 ? current : (current?.ownerDocument ?? document)
     try {
-        if (doc?.defaultView && doc.defaultView !== window) {
-            const frame = doc.defaultView.frameElement
+        const view = doc?.defaultView
+        if (view && view !== window) {
+            const frame = view.frameElement
             const rect = frame?.getBoundingClientRect?.()
-            if (rect) return { x: rect.left + event.clientX, y: rect.top + event.clientY }
+            if (rect) {
+                const scaleX = view.innerWidth > 0 ? rect.width / view.innerWidth : 1
+                const scaleY = view.innerHeight > 0 ? rect.height / view.innerHeight : 1
+                return {
+                    x: rect.left + event.clientX * scaleX,
+                    y: rect.top + event.clientY * scaleY,
+                }
+            }
         }
     } catch (_) { /* fall back to frame-local coordinates */ }
     return { x: event.clientX, y: event.clientY }
 }
 
 function isInteractive(target) {
-    return !!(target && typeof target.closest === 'function'
-        && target.closest('a[href],button,input,textarea,select,label,summary,[role="button"],[contenteditable="true"]'))
+    if (!target || typeof target.closest !== 'function') return false
+    if (target.closest('a[href],button,input,textarea,select,label,summary,[role="button"],[contenteditable="true"]'))
+        return true
+    const anchor = target.closest('a')
+    return !!(anchor && (anchor.hasAttribute('href')
+        || anchor.hasAttributeNS(XLINK_NS, 'href')))
 }
 
 function selectionNonEmpty(doc) {
@@ -424,12 +498,21 @@ function onPointerUp(event) {
     const doc = gesture.doc
     if (isInteractive(gesture.target) || selectionNonEmpty(doc)) return
     if (distance > 12) {
-        // Real touch swipes are already handled by foliate-js's paginator;
-        // pointer-only (synthetic/pen) drags are supplied here.
+        // Real touch swipes on reflowable pages are handled by foliate-js's
+        // paginator. Fixed-layout pages (including a mixed book's active
+        // fixed leaf) have no paginator touch handler, so handle them here.
         if (gesture.pointerType === 'touch' && lastTouchTime
-                && performance.now() - lastTouchTime < 400) return
+                && performance.now() - lastTouchTime < 400
+                && !activeLayoutIsFixed()) return
         if (elapsed > 1500) return
-        if (Math.abs(dx) >= Math.abs(dy)) {
+        if (activeLayoutIsFixed()) {
+            // Fixed-layout pages only turn on a genuinely horizontal gesture;
+            // vertical and near-vertical touches must not page-turn.
+            if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 40) {
+                if (dx < 0) void api.next()
+                else void api.prev()
+            }
+        } else if (Math.abs(dx) >= Math.abs(dy)) {
             if (Math.abs(dx) > 40) {
                 if (dx < 0) void api.next()
                 else void api.prev()
@@ -461,11 +544,38 @@ function attachGestures(doc) {
     if (!doc || gestureDocs.has(doc)) return
     gestureDocs.add(doc)
     const options = { capture: true }
+    let touchStart = null
+    let touchPinched = false
+    const onTouchStart = event => {
+        markTouch()
+        const touch = event.changedTouches?.[0]
+        touchStart = touch ? {
+            x: touch.screenX ?? touch.clientX,
+            y: touch.screenY ?? touch.clientY,
+        } : null
+        touchPinched = (globalThis.visualViewport?.scale ?? 1) > 1
+    }
+    const onTouchMove = event => {
+        markTouch()
+        if (!activeLayoutIsFixed() || event.touches?.length !== 1 || touchPinched) return
+        if ((globalThis.visualViewport?.scale ?? 1) > 1) {
+            touchPinched = true
+            return
+        }
+        if (activeGesture && isInteractive(activeGesture.target)) return
+        const touch = event.changedTouches?.[0]
+        if (!touchStart || !touch) return
+        const dx = (touch.screenX ?? touch.clientX) - touchStart.x
+        const dy = (touch.screenY ?? touch.clientY) - touchStart.y
+        // Keep fixed-layout pointer events alive for horizontal swipes; without
+        // this Chromium cancels the pointer as soon as it recognizes a pan.
+        if (Math.hypot(dx, dy) > 8) event.preventDefault?.()
+    }
     doc.addEventListener('pointerdown', onPointerDown, options)
     doc.addEventListener('pointerup', onPointerUp, options)
     doc.addEventListener('pointercancel', onPointerCancel, options)
-    doc.addEventListener('touchstart', markTouch, options)
-    doc.addEventListener('touchmove', markTouch, options)
+    doc.addEventListener('touchstart', onTouchStart, options)
+    doc.addEventListener('touchmove', onTouchMove, { capture: true, passive: false })
     doc.addEventListener('touchend', markTouch, options)
     doc.addEventListener('touchcancel', markTouch, options)
 }
@@ -485,8 +595,25 @@ function attachHostGestures() {
         if (!view || !state.ready) return
         requestAnimationFrame(() => {
             if (!view) return
-            updateLayout(settings, true)
-            if (passage) void enqueue(async () => { await settle(); if (passage) await view.goTo(passage) })
+            if (!passage) {
+                updateLayout(settings, true)
+                return
+            }
+            preservePassage++
+            try {
+                updateLayout(settings, true)
+            } catch (error) {
+                preservePassage--
+                throw error
+            }
+            void enqueue(async () => {
+                try {
+                    await settle()
+                    if (passage) await view.goTo(passage)
+                } finally {
+                    preservePassage--
+                }
+            }).catch(() => { /* keep the previous layout if restore failed */ })
         })
     })
 }
@@ -509,10 +636,16 @@ async function open(settingsArg, cfi) {
             view.addEventListener('external-link', event => event.preventDefault())
             view.addEventListener('link', event => {
                 const href = event.detail?.href
-                if (typeof href === 'string') {
-                    if (view.book?.isExternal?.(href)) event.preventDefault()
-                    else passage = null
+                if (typeof href !== 'string' || !href) return
+                if (view.book?.isExternal?.(href)) {
+                    event.preventDefault()
+                    return
                 }
+                // Internal links must share the reader queue with next/prev/
+                // go/seek/configure; view.js would otherwise start renderer
+                // navigation immediately and race slower in-flight loads.
+                event.preventDefault()
+                void followLink(href)
             })
             view.addEventListener('relocate', event => {
                 const detail = event.detail
@@ -520,21 +653,75 @@ async function open(settingsArg, cfi) {
                 if (typeof detail?.fraction === 'number' && Number.isFinite(detail.fraction)) {
                     state.fraction = clamp(detail.fraction, 0, 1)
                 }
+                let index = Number.isInteger(detail?.index) ? detail.index : null
+                if (index == null && view) {
+                    const renderer = view.renderer
+                    if (Number.isInteger(renderer?.index)) index = renderer.index
+                    else {
+                        const content = renderer?.getContents?.()[0]
+                        if (Number.isInteger(content?.index)) index = content.index
+                    }
+                }
+                const reason = detail?.reason
+                const userMove = reason === 'snap' || reason === 'page'
+                    || reason === 'scroll'
+                const sectionChanged = index != null && visibleIndex != null
+                    && index !== visibleIndex
+                // A relocation outside a reader-preserved anchor, or any user
+                // move/cross-section movement, invalidates the old passage.
+                if (passage) {
+                    const passageSection = cfiSectionIndex(passage)
+                    const passageChanged = index != null && passageSection != null
+                        && index !== passageSection
+                    if (preservePassage === 0 || userMove || sectionChanged
+                            || passageChanged)
+                        passage = null
+                }
+                if (userMove || sectionChanged) navigationSerial++
+                if (index != null) visibleIndex = index
             })
             view.addEventListener('load', event => {
-                updateFromLoad(event.detail?.doc)
+                updateFromLoad(event.detail?.doc, event.detail?.index)
             })
             await view.open('/book.epub')
+            const fixedLayout = isFixedLayout()
             // The pinned paginator can receive a resize before the iframe has
             // a body. Its load handler performs the initial layout itself.
-            const renderer = view.renderer
-            const render = renderer.render.bind(renderer)
-            renderer.render = () => {
-                if (renderer.getContents()[0]?.doc?.body) render()
+            if (!fixedLayout) {
+                const renderer = view.renderer
+                if (typeof renderer.render === 'function') {
+                    const render = renderer.render.bind(renderer)
+                    renderer.render = () => {
+                        if (renderer.getContents()[0]?.doc?.body) render()
+                    }
+                }
             }
             const { installFeatures } = await import('./features.js')
-            const { installNotes } = await import('./notes.js')
-            notes = installNotes(view, () => settings)
+            if (fixedLayout) {
+                // Fixed-layout pages keep their authored DOM, typography and
+                // page boxes; notes must not inject overlays or change padding.
+                notes = { refresh: async () => {}, closePopup() {}, popupOpen: false, mode: 'none' }
+            } else if (view.isMixedLayout) {
+                const { installNotes } = await import('./notes.js')
+                const notesRenderer = {
+                    getContents: () => (view.renderer?.getContents?.() ?? [])
+                        .filter(content => !isFixedLayout(content?.index)),
+                    setStyles: styles => view.renderer?.setStyles?.(styles),
+                    scrollToAnchor: (anchor, select) =>
+                        view.renderer?.scrollToAnchor?.(anchor, select),
+                }
+                const notesView = {
+                    get book() { return view.book },
+                    get lastLocation() { return view.lastLocation },
+                    get renderer() { return notesRenderer },
+                    addEventListener: (...args) => view.addEventListener(...args),
+                    removeEventListener: (...args) => view.removeEventListener(...args),
+                }
+                notes = installNotes(notesView, () => settings)
+            } else {
+                const { installNotes } = await import('./notes.js')
+                notes = installNotes(view, () => settings)
+            }
             api.features = installFeatures(view, go)
             // Deny manifest script resources before any section is loaded.
             view.book?.transformTarget?.addEventListener('load', event => {
@@ -542,11 +729,14 @@ async function open(settingsArg, cfi) {
             })
             state.title = textOf(view.book?.metadata?.title)
             state.toc = flattenToc(view.book?.toc)
-            const fontUrl = await resolveFontUrl(settings.font)
-            updateLayout(settings, true)
-            readerCss = await buildSettingsCss(settings, fontUrl)
-            view.renderer.setStyles(readerCss)
+            if (!fixedLayout) {
+                const fontUrl = await resolveFontUrl(settings.font)
+                updateLayout(settings, true)
+                readerCss = await buildSettingsCss(settings, fontUrl)
+                view.renderer.setStyles(readerCss)
+            }
             let startLocation = target || undefined
+            let startIndex = null
             if (startLocation) {
                 try {
                     const resolved = view.resolveNavigation(startLocation)
@@ -554,14 +744,15 @@ async function open(settingsArg, cfi) {
                             || resolved.index < 0
                             || resolved.index >= view.book.sections.length) {
                         startLocation = undefined
-                    }
+                    } else startIndex = resolved.index
                 } catch (_) {
                     startLocation = undefined
                 }
             }
             await view.init({ lastLocation: startLocation, showTextStart: true })
             for (const content of view.renderer.getContents?.() ?? []) {
-                if (content?.doc) updateFromLoad(content.doc)
+                if (content?.doc && Number.isInteger(content.index) && content.index >= 0)
+                    updateFromLoad(content.doc, content.index)
             }
             // A restored CFI may fail to render; fall back to text start.
             await settle()
@@ -570,12 +761,17 @@ async function open(settingsArg, cfi) {
                 await view.goToTextStart()
                 await settle()
                 for (const content of view.renderer.getContents?.() ?? []) {
-                    if (content?.doc) updateFromLoad(content.doc)
+                    if (content?.doc && Number.isInteger(content.index) && content.index >= 0)
+                        updateFromLoad(content.doc, content.index)
                 }
                 updateStateFromLocation()
             }
             await notes.refresh()
-            passage = startLocation || null
+            const renderedIndex = Number.isInteger(view.renderer?.index)
+                ? view.renderer.index
+                : view.renderer?.getContents?.()[0]?.index
+            passage = startLocation && (startIndex == null || renderedIndex === startIndex)
+                ? startLocation : null
             state.ready = true
             return true
         } catch (error) {
@@ -590,6 +786,7 @@ function configure(settingsArg) {
         const previous = settings
         const next = normalizeSettings(settingsArg, previous)
         const savedCfi = passage || state.cfi
+        preservePassage++
         try {
             state.error = null
             await applySettings(next, true, savedCfi)
@@ -598,8 +795,11 @@ function configure(settingsArg) {
         } catch (error) {
             state.error = messageOf(error)
             // Keep the previous settings if a font or style could not apply.
-            try { await applySettings(previous, true, savedCfi) } catch (_) { /* ignore */ }
+            const retryCfi = passage || state.cfi || savedCfi
+            try { await applySettings(previous, true, retryCfi) } catch (_) { /* ignore */ }
             return false
+        } finally {
+            preservePassage--
         }
     })
 }
@@ -620,19 +820,66 @@ function go(href) {
                     if (matches.length === 1) target = matches[0]
                 }
             }
-            const resolved = await view.goTo(target)
-            if (!resolved) return false
-            await settle()
+            const previousPassage = passage
+            // Clear the old anchor before navigation starts so a relocation
+            // during the commit/settle window cannot be masked by it.
             passage = null
-            const doc = view.renderer.getContents().find(x => x.index === resolved.index)?.doc
-            const element = doc && resolved.anchor?.(doc)
-            if (element?.nodeType === 1) {
-                const range = doc.createRange()
-                range.selectNodeContents(element)
-                range.collapse(true)
-                passage = view.getCFI(resolved.index, range)
-            } else if (target.startsWith('epubcfi(')) passage = target
+            let resolved
+            try {
+                resolved = await view.goTo(target)
+            } catch (error) {
+                passage = previousPassage
+                throw error
+            }
+            if (!resolved) {
+                passage = previousPassage
+                return false
+            }
+            await settle()
+            if (!isFixedLayout(resolved.index)) {
+                const doc = view.renderer.getContents().find(x => x.index === resolved.index)?.doc
+                const element = doc && resolved.anchor?.(doc)
+                if (element?.nodeType === 1) {
+                    const range = doc.createRange()
+                    range.selectNodeContents(element)
+                    range.collapse(true)
+                    passage = view.getCFI(resolved.index, range)
+                } else if (target.startsWith('epubcfi(')) passage = target
+            }
             updateStateFromLocation()
+            return true
+        } catch (error) {
+            state.error = messageOf(error)
+            return false
+        }
+    })
+}
+
+// Follow an in-book link through the same queue as reader actions.  This keeps
+// view.js's direct-link semantics (no collapsed passage override in reflowable
+// books) while serializing fixed-layout navigation.
+function followLink(href) {
+    return enqueue(async () => {
+        if (!view || !state.ready) return false
+        if (typeof href !== 'string' || !href) return false
+        try {
+            state.error = null
+            const originCfi = passage || state.cfi || view.lastLocation?.cfi || ''
+            const previousPassage = passage
+            passage = null
+            let resolved
+            try { resolved = await view.goTo(href) } catch (error) {
+                passage = previousPassage
+                throw error
+            }
+            if (!resolved) {
+                passage = previousPassage
+                return false
+            }
+            await settle(1)
+            updateStateFromLocation()
+            view.dispatchEvent(new CustomEvent('trial-link-commit',
+                { detail: { origin: originCfi } }))
             return true
         } catch (error) {
             state.error = messageOf(error)

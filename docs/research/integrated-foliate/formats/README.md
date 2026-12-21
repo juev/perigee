@@ -1,21 +1,314 @@
 # Formats and import safety — Foliate trial (#337, stage 3)
 
-## Release candidate check (S1)
+## Fixed-layout and reflowable EPUB check (S1)
 
-**Blocked.** The engine-free build imports a valid fixed-layout EPUB and lists it in the
-library, but cannot open it. This is separate from the known loss of structure in the
-non-EPUB converters below. Do not treat successful import as successful reading.
+### Current contract
 
-### Matched Android check
+The trial pins and commits foliate's `fixed-layout.js` alongside the reflowable
+modules ([`tools/foliate/fetch.py`](../../../../tools/foliate/fetch.py),
+`app/src/foliate/assets/UPSTREAM.json` and
+[`verify.py`](../verify.py) check the exact packaged hashes). Both
+`paginator.js` and `fixed-layout.js` patch the book iframe sandbox to
+`allow-same-origin` without `allow-scripts`, so reflowable and fixed-layout
+books keep the same script-free isolation. `reader.js` routes pre-paginated
+EPUBs to `fixed-layout.js`, preserves their authored viewport and page boxes
+(including spaced `width = 640, height = 800`, comma/whitespace SVG `viewBox`,
+SVG exponent/sign numeric forms such as `1.6e3`, and finite fallbacks for
+malformed or nonpositive dimensions), skips reflow styling and note overlays,
+maps tap coordinates from the CSS-scaled fixed iframe back to the reader window
+(a centre tap opens the menu instead of turning the page), keeps the target
+leaf and CFI across same-spread links, rotation, restart and internal-link
+ordering, keeps consecutive and mixed `page-spread-center`/left/right items
+reachable, and serializes internal links with reader actions through one FIFO
+queue; frames are committed atomically after loading and never
+detached/reloaded at commit. `epub.js` now keeps spine layout overrides
+(`rendition:layout-reflowable` / `rendition:layout-pre-paginated`) and
+per-itemref `rendition:spread-*` values, resolves repeated spine CFIs by
+itemref occurrence rather than the first matching `idref`, decodes
+percent-encoded path segments once so valid OPF names such as `b%2Bc.xhtml`
+resolve the ZIP entry `b+c.xhtml` (while malformed `100%.xhtml` entries stay
+literal and an already-resolved exact manifest path in `resolveHref` avoids a
+second decode, keeping literal `b%2Bc.xhtml` and `b+c.xhtml` entries distinct),
+keys resource cache entries and transform events by layout so shared stylesheets
+keep both fixed authored CSS and reflow transformations, preserves local
+resource fragments on SVG image `href`/`xlink:href` references while keeping
+anchors relative and fragment-only references local, so `view.js` and
+`reader.js` route links through the same controlled path in both rendering
+paths. `view.js` resolves percent-encoded ZIP resource names against decoded or
+literal entry names with exact-match priority and treats malformed percent
+escapes literally. Fixed-layout grouping and
+rendering honor itemref spread overrides both ways (`spread-none` isolates even
+under book `both`; `spread-both` pairs even under book `none`) while inherited
+auto/none/both behavior stays intact. A missing required page now fails without
+publishing the target index, replacing the visible document, pushing history or
+changing the saved CFI in either rendering mode (including after resize and
+reopen), and is distinct from an intentionally blank spread half. `view.js`
+adds the `foliate-mixed` coordinator for fixed EPUBs with explicitly reflowable
+spine items: each item keeps its authored mode, both fixed leaves lay out
+side-by-side in landscape, the full reflowable content is paginated and
+reachable, navigation crosses between modes in both directions (including real
+touch swipes and snap boundaries), slow pending renderer loads stay hidden so
+the committed visible page and CFI remain coherent across transitions, failures
+and cancellation, and a saved mixed-book CFI restores the correct occurrence
+and mode. Touch boundary snapping uses the whole gesture's net displacement and
+dominant axis, so a final reverse correction cannot reverse a boundary turn and
+a mostly vertical swipe cannot turn a page. Fixed-layout touch page turns also
+require horizontal dominance, so vertical/near-vertical touches do not turn,
+while a deliberate horizontal swipe with a final reverse correction turns once;
+ordinary reflowable touch pagination is unchanged. The reader clears its
+restored passage override on direct touch/paginator relocations, cross-section
+moves and before `go()` settles; a delayed local-font `configure()` keeps a
+newer visible target/CFI if a touch crosses layouts while settings are pending
+and does not restore the stale pre-settings CFI afterwards. Rotation/restart
+cannot reopen a stale chapter while within-section anchors still survive
+rotation and restore. Closing before the first document or while the first
+fixed↔flow load is pending completes teardown, clears the location and history,
+and ignores late renderer or navigation updates in both directions. Closing
+before `View.open()` completes (including during the book fetch or TOC progress
+initialisation) cannot mount a late renderer, location or history, and closing
+after an iframe `src` is assigned but before its load settles pending `goTo`
+as false and releases fixed/reflowable/mixed frame state. Internal-link return
+history commits the origin CFI only after a confirmed successful internal
+link, so failure or cancellation leaves document, CFI, Android Back state and
+prepopulated history unchanged while Back still returns the exact origin. The
+reader keeps fixed-layout pointer events alive during swipes so real touches
+turn fixed pages as well as reflowable ones. Pure fixed and pure reflowable
+books keep their original single renderer. `fetch.py --check`
+and `verify.py` require the host entry points (`index.html`, `reader.js`,
+`features.js`, `notes.js`) in both the checkout and the APK while preserving
+standalone `fetch.py --out` vendor bundles. Reflowable EPUBs keep the
+paginator, reader settings, notes and tap zones. No build downloads Foliate.
 
-The public Perigee 0.8.0 release APK (`v0.8.0`, `5299106`) and the engine-free
-build from `5d8f6a1` ran on the same disposable arm64 API 36 emulator (WebView
-`133.0.6943.137`, airplane mode, Wi-Fi off). The release APK matched the
-published `SHA256SUMS`. The build used pinned Foliate assets and contained
-`assets/view.js` but no `assets/fixed-layout.js` or `libcrengine`. It used the
-separate `org.evsyukov.perigee.foliatetrial` package. The APK manifest, offline
-permissions and signature passed [`verify.py`](../verify.py) with `--release`.
-No app or user data on the connected phone was used.
+The release smoke
+([`release_smoke.py`](../release-smoke/release_smoke.py)) accepts x86_64 and
+arm64-v8a API 36 emulators, verifies the complete pinned asset package inside
+the signed release APK, refuses an already-installed trial and never uninstalls
+or clears it. With `--fixed-epub` and `--reflowable-epub` (and optionally
+`--offline`) it imports each book and checks the initial `Harbour chapter`, the
+explicit `Visit the hill` link, `Permanent hill marker.`, landscape/portrait
+rotation and force-stop/restart restoration for both paths.
+
+### Verification in this checkout
+
+Local repair-round checks on this working tree (macOS `27.0.1` arm64,
+OpenJDK `21.0.13.1`, Python `3.15.3`, Android SDK 36):
+
+- `python3 tools/foliate/fetch.py --check` — **OK**: pinned foliate-js
+  `78914aef4466eb960965702401634c2cb348e9b1`, 11 pinned upstream files
+  including `LICENSE` plus `LICENSE.zip.js`, exact `UPSTREAM.json` verified,
+  and the 4 required host entry points (`index.html`, `reader.js`,
+  `features.js`, `notes.js`). The deterministic `fetch.py` patch recipe
+  reproduces patched `fixed-layout.js` SHA-256
+  `63b06bce988b000e52a44d22ec46d2e283d0c6d7273c2f46ae60922bf6fd2184` from the
+  pinned upstream `7aee1d15d8e0479b8a6c59a20304b250dafc4c7dc158147a2b2c6bed9e180b4c`,
+  patched `paginator.js` `e12fca867ff6001fdec9b6e2967e25b7993405b9df5da1c7074db5d0a34ee200`,
+  patched `epub.js` `00448d6e0f1d59c65ef13247a81fe50ecbffd71bd2b46343e1c88ee814482b0f`
+  and patched `view.js` `e75c29ed70b259392f72f4b9bbba49ba5c0495dfacf910969b73b423b9d8e789`.
+  Reversing the ordered `PATCHES` entries in memory reconstructs every pinned
+  upstream SHA-256, and applying them forward reproduces the committed bytes
+  exactly.
+- `python3 -m unittest discover -s tools/foliate -p 'test_reader.py'` —
+  **4 tests passed**: committed package, missing/changed/extra modules, host
+  entry points missing from source and APK, missing only from the APK, an
+  intact pack, and standalone `fetch.py --out` vendor bundles without host
+  files.
+- `CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+  TMPDIR=/private/var/folders/4d/_yw9m1pj45b5mgyd9sz522pr0000gp/T
+  uv run --offline --with playwright==1.66.0 python tools/foliate/test_reader.py`
+  — **passed** on Chromium `159.0.8154.108`, Playwright `1.66.0`, offline. The
+  existing reflowable and hostile smoke and fidelity pair passed; fixed-layout
+  checks passed same-spread portrait link in both leaf directions,
+  rotation/restart/cross-spread, FIFO internal-link queue with
+  slow-first/fast-second and fast-first/slow-second overlapping requests,
+  repeated requests, queued `next()`/`configure()` live actions, coherent
+  relocate traces, spaced/comma/semicolon viewport and SVG `viewBox` sizing
+  including exponent/sign numeric forms, and malformed/nonpositive metadata
+  fallbacks with no `NaNpx`. Repair-round checks also passed consecutive and
+  mixed `page-spread-center`/left/right spreads, SVG `xlink:href` navigation
+  in fixed and reflowable paths without an extra menu tap or CFI drift,
+  repeated spine `A→B→A` third/first CFI restore and navigation, and a mixed
+  fixed/reflowable EPUB that paginated and crossed all authored content in
+  both directions and restored a reflowable CFI, with no rejected requests or
+  page errors. Repair round 5 additionally passed mixed landscape fixed-spread
+  geometry compared with a pure fixed control plus a reflowable neighbor,
+  shared-stylesheet `80vw` isolation (`512px` fixed, `720px` reflow, distinct
+  cached blobs in both load orders), coherent forward/backward slow transitions
+  with failure and close-during-load cancellation, real touch swipes on fixed
+  pages and mixed reflow→fixed/ fixed→reflow snap boundaries with exactly one
+  interior reflow page turn, fixed SVG image `href`/`xlink:href` resource plus
+  `#full` fragment rendering (canvas pixel checked) versus relative anchors and
+  benign plain/fragment controls, and itemref `rendition:spread-both` rendering
+  both portrait leaves next to normal single-leaf defaults. The six regression
+  tests also fail against the pre-repair baseline with the reported geometry,
+  `720px` fixed CSS, stale transition, touch timeout, relative image fragment
+  and missing portrait leaf respectively. Repair round 6 additionally passed
+  percent-encoded OPF `b%2Bc.xhtml` lookup against ZIP `b+c.xhtml` and literal
+  `b%2Bc.xhtml` in reflowable and fixed modes (full path, controlled link and
+  fixed page), missing required page failure preserving visible document,
+  index, CFI, history across resize and reopen in both modes, an intentional
+  blank spread half still rendering, restored mixed CFI touch boundaries both
+  ways with immediate CFI/visible coherence and rotation/restart preservation,
+  `go()` settle-window samples reporting the target fixed CFI over the visible
+  fixed page, exact within-section anchor rotation/restore, single-page mixed
+  flow boundary gestures (full swipe plus 8 px reverse correction both ways,
+  120 px vertical with 2 px sideways drift, and ordinary interior one-page
+  turns), itemref `spread-both` under global `none`, `spread-none` under global
+  `both`, inherited global `both` portrait/landscape spreads and inherited auto
+  portrait single/landscape spread, and close before the first document or
+  during pending fixed→flow/flow→fixed loads with teardown completing, late
+  navigation returning false, no late location/history/renderer and fresh pure
+  reflowable/fixed views closing safely before and during first load. Repair
+  round 7 additionally passed malformed-percent OPF `100%25.xhtml` -> literal
+  ZIP `100%.xhtml` plus the literal `100%25.xhtml` alias neighbor and missing
+  required-page failure vs blank spread half, dual literal `b%2Bc.xhtml` /
+  `b+c.xhtml` link navigation from `b%252Bc.xhtml` and `b%2Bc.xhtml` with target
+  text and CFI in both modes, failed/cancelled link history in reflow and fixed
+  (empty and prepopulated history, exact Back origin, rotate/reopen), delayed
+  local-font configure with touch crossing flow->fixed both ways preserving the
+  newer target/CFI during and after settings, fixed vertical/near-vertical touch
+  rejection plus horizontal-with-final-correction single turn and preserved
+  reflow touch, close before `View.open()` completes with no late renderer or
+  history, and close between iframe `src` assignment and load settling `goTo`
+  and releasing fixed/pure-reflowable/mixed state.
+- `python3 -m unittest discover -s docs/research/integrated-foliate/release-smoke`
+  — **21 tests passed** with the fake SDK/ADB emulator, including the
+  fixed/reflowable fidelity flow and offline mode. The comparison script suite
+  passed (**57 tests**) with `TMPDIR` under `/private/var`; `.github/scripts`
+  also passed (**66 tests**).
+- Success/failure/close formal verification: Lean `4.36.0` compiled the
+  reproducible round-7 transition model outside the repo at
+  `/private/var/folders/4d/_yw9m1pj45b5mgyd9sz522pr0000gp/T/foliate-async-round7/Round7Transitions.lean`
+  (SHA-256
+  `6769ee8b1cc0a813661871b2427f808eddcfa8763ee187ff3ab77dea1cebd8e5`)
+  with exit code 0. It models open-pending/closed/mounted state, visible and
+  reported index, last location, link-origin history, pending link/navigation
+  and pending frame counts. Theorems `link_commit_only_on_success`,
+  `linkSuccess_commits_origin`, `linkFail_keeps_location_history`,
+  `late_success_after_fail`, `back_after_success_returns_origin`,
+  `back_then_failure_keeps_popped_history`, `close_clears_everything`,
+  `close_idempotent`, `finishOpen_after_close_noop`,
+  `close_before_open_no_late_mount`, `close_settles_pending_false`,
+  `late_nav_after_close_noop`, `lateFrameLoad_preserves`,
+  `request_after_close_noop`, and `step_preserves`/`reaches_preserve` prove
+  link origin history commits only on success, failure preserves prior
+  location/history, Back restores the exact popped origin, close before open
+  completion and close between src/load settle with no late mount/location/
+  history and no pending frames. Examples `failed_link_preserves_prepopulated`,
+  `good_link_back_exact`, `early_open_close_no_late_mount` and
+  `close_after_src_settles_false_releases` map the reported cases. The round-6
+  proof at
+  `/private/var/folders/4d/_yw9m1pj45b5mgyd9sz522pr0000gp/T/foliate-async-round6/Round6Transitions.lean`
+  (SHA-256
+  `41d8e4ae792db0acbe13f147d425f9afbc77be08d6ad75ff7a2ef3e978e43b84`)
+  plus the mixed-coordinator proof at
+  `.../T/foliate-async-round5/MixedLayoutAsync.lean`
+  (SHA-256 `65221202c3d89b27bc089eb88c92cd546a71fd1f50aa1711c05048b3f339a871`)
+  and FIFO proof at `.../foliate-async-proof/FoliateOrdering.lean` remain
+  valid. Scope gap: the Lean model abstracts DOM/iframe loading, outer queue
+  timing and real touch gestures; Chromium slow-delay, relocation-sample, touch
+  and close tests check the concrete renderer and reader paths.
+- Pre-repair baseline regression check (read-only snapshot of the pre-round-6
+  assets plus the unmodified prior `reader.js`, never used for the build): all
+  five round-6 Chromium regression tests failed, with the old behavior measured
+  by focused probes: encoded/missing reflow `go()` returned true and published
+  target index/CFI over the old visible document, fixed returned true with an
+  empty blank frame set; restored mixed passage left `state.cfi` resolving
+  reflow index 1 while fixed outro was visible, rotation reopened reflow, and
+  the `go()` relocation sample reported index 1 over visible fixed outro; the
+  single-flow left swipe with 8 px correction opened fixed intro index 0 and
+  the 120 px vertical swipe with 2 px drift also opened index 0; global `none`
+  with itemref `spread-both` rendered only `[(1, Left leaf)]`, global `both`
+  with itemref `spread-none` rendered both `[(1, None leaf), (2, Right leaf)]`;
+  closing during pending fixed→flow threw `TypeError` in `destroy`, retained
+  the connected renderer/location/2 contents and resolved late `go()` true,
+  while the reverse pending promise did not resolve false. The repaired assets
+  pass all five tests. The round-7 Chromium regression suite also ran against
+  the read-only pre-round-7 snapshot (`foliate-baseline-r7`, never used for the
+  build): all six tests failed with the reported old behavior (malformed-percent
+  open failure; failed link set `canGoBack: true`; delayed-font flow→fixed state
+  CFI stayed on flow/stale; fixed vertical touch turned; close before
+  `View.open()` completed late-mounted a connected renderer; close after
+  iframe `src` timed out `goTo` and retained 1 fixed frame), and all six pass on
+  the repaired assets.
+- ARM release APK built from the checked-in assets without downloading
+  Foliate:
+  `./gradlew :app:assembleFdroidRelease -PperigeeMeasureRelease=true
+  -PperigeeFoliateRelease=true -PperigeeAbis=arm64-v8a,armeabi-v7a --offline
+  --rerun-tasks` — **passed**. `app/build/outputs/apk/fdroid/release/app-fdroid-release.apk`
+  is 6,671,217 bytes, SHA-256
+  `dfbd28053c0e4bae9fb4641778c262e295067916476cd03e45bfef3417e70b2c`
+  (debug-signed disposable measurement key, version
+  `0.8.0-rc6-foliate-r8-local`, native `arm64-v8a` and `armeabi-v7a`).
+  `python3 docs/research/integrated-foliate/verify.py <apk> --release` with
+  `ANDROID_HOME` set passed: exact trial package/label, non-debuggable,
+  isolated offline manifest, required host entry points present, all tracked
+  assets byte-identical to the checkout including patched `fixed-layout.js`,
+  `paginator.js` (`e12fca86…`), `epub.js` and `view.js`, and no engine library
+  or generated crengine assets. APK identity: package
+  `org.evsyukov.perigee.foliatetrial`, label `Perigee Foliate Trial`, signer
+  Android Debug (disposable measurement key), authorities
+  `org.evsyukov.perigee.foliatetrial.quote-files` /
+  `.diagnostics` / `.androidx-startup`.
+- Packaged Android smoke on a fresh disposable offline API 36 arm64-v8a
+  emulator (`foliate_smoke_r7_final` in a temporary `ANDROID_AVD_HOME`, not an
+  existing AVD or the connected phone; Android 16, `airplane_mode_on=1`, Wi-Fi
+  and mobile data disabled, `--offline`, 9 kept app classes, native
+  `arm64-v8a,armeabi-v7a`) — **passed**, producing `evidence.json` and 32 UI
+  dumps at
+  `/private/var/folders/4d/_yw9m1pj45b5mgyd9sz522pr0000gp/T/foliate-smoke-r7-final/evidence`:
+  - existing reflowable `trial.epub` (7606 bytes, `Perigee Trial Fixture`):
+    DocumentsUI import, menu title `Perigee Trial Fixture`, controls `Search`,
+    `Contents`, `Settings` and `1 of 1`;
+  - `fixed.epub` (`0bfeafc0…`, `The Paper Atlas (fixed)`) and
+    `reflowable.epub` (`fa08d123…`, `The Paper Atlas (reflowable)`): import,
+    first open (`Harbour chapter`), explicit `Visit the hill` link
+    (`Permanent hill marker.`), landscape then portrait rotation
+    (`1 -> 0`) retaining the marker, and force-stop/relaunch restoring the
+    marker for both paths. No uninstall, `pm clear`, root or `run-as` was used.
+    The task-owned emulator was stopped after the run (`adb devices` empty, no
+    `qemu-system` process).
+
+### Comparison with the 0.8.0 / `5d8f6a1` baseline
+
+The baseline in the historical section below could import `fixed.epub` but
+failed its first open and reopen with a missing `/fixed-layout.js`; its
+reflowable book opened, followed an internal link and restored after a
+force-stop. In this checkout the same public files now complete import, first
+open, link, rotation and process restart in the signed ARM APK for both
+rendering paths with WebView `133.0.6943.137`, while the existing reflowable
+`trial.epub` smoke remains in place. FB2 and the other converted formats were
+not re-compared here; the historical loss of structure in the section below is
+unchanged prior evidence, not a new pass.
+
+### Gaps left open
+
+- Not run here: FB2/FB2.zip/FB3/MOBI/PRC/PDB/TXT/RTF/DOC/DOCX/ODT/HTML/HTM/CHM
+  conversions or a fresh 0.8.0 comparison; their baseline results below remain
+  prior evidence.
+- Not run here: any real fixed-layout book corpus, encrypted/DRM EPUB, RTL,
+  forms, media, fixed-layout search/selection/read-aloud or pixel comparison
+  against crengine. Synthetic spread, SVG sizing, SVG `xlink:href`, repeated
+  spine, mixed fixed/reflowable and malformed-metadata regressions are covered
+  in desktop Chromium; the packaged Android smoke still uses the standard
+  reflowable/fixed fidelity pair. Fixed-layout notes are intentionally
+  disabled.
+- Not run here: physical phone installation or performance, sustained reading,
+  TalkBack, or the updated CI workflows themselves; the ARM emulator run above
+  is a disposable emulator, not a phone.
+- The public fidelity fixture is a single synthetic pair; additional in-test
+  synthetic spread/SVG/sizing/mixed-layout fixtures cover targeted regressions
+  but not complete fixed-layout feature coverage.
+
+### Historical 0.8.0 comparison
+
+The public Perigee 0.8.0 release APK (`v0.8.0`, `5299106`) and the older
+engine-free build from `5d8f6a1` ran on the same disposable arm64 API 36
+emulator (WebView `133.0.6943.137`, airplane mode, Wi-Fi off). The release APK
+matched the published `SHA256SUMS`. The old build used pinned Foliate assets and
+contained `assets/view.js` but no `assets/fixed-layout.js` or `libcrengine`. It
+used the separate `org.evsyukov.perigee.foliatetrial` package. The APK manifest,
+offline permissions and signature passed [`verify.py`](../verify.py) with
+`--release`. No app or user data on the connected phone was used.
 
 Generate the public samples in an empty directory, copy them to the emulator's
 Downloads directory, and use **Open a book** in each application. Select the same
@@ -32,12 +325,12 @@ python3 docs/research/integrated-foliate/formats/make_fixtures.py "$fixtures" --
   On 0.8.0, the file opened with mixed-script text,
   emphasis, the two-colour image, table cells in two columns, and note text.
   Tapping **Visit the hill** opened the second chapter. This establishes
-  readability, not exact fixed-layout rendering in crengine. Foliate listed
-  `fixed` (`0% · EPUB`) after import but showed
+  readability, not exact fixed-layout rendering in crengine. The old Foliate
+  build listed `fixed` (`0% · EPUB`) after import but showed
   `Failed to fetch dynamically imported module: https://trial.invalid/fixed-layout.js`
   on first open and on reopening from the library.
 - **Reflowable EPUB:** `reflowable.epub` uses the same content without the
-  fixed-layout declaration. The Foliate APK exposed the styled words, image
+  fixed-layout declaration. The old Foliate APK exposed the styled words, image
   alternative text, table heading and internal link in the Android accessibility
   tree. The link opened the second chapter; relaunching after a force-stop
   restored the visible `Permanent hill marker.` This did not check every
@@ -51,23 +344,21 @@ python3 docs/research/integrated-foliate/formats/make_fixtures.py "$fixtures" --
   said `This book has no table of contents.` The link label was plain text.
   This is loss of content and structure, not a different page count.
 
-The fixed-layout failure occurs after `TrialArchive` validation. Foliate's
-`view.js` selects `fixed-layout.js`, but the pinned asset list in
-[`tools/foliate/fetch.py`](../../../../tools/foliate/fetch.py) omits it.
-Import cannot restore the missing renderer, and stripping the layout declaration
-would change how the book is laid out. To continue, approve the asset and
-renderer scope: pin the fixed-layout module and any dependencies, enforce the
-same book iframe isolation as reflowable EPUB, and exercise this file through
-Android import, reading and reopening. The alternative requires an explicit
-product decision to exclude fixed-layout EPUB and refuse it before indexing.
+The old fixed-layout failure occurred after `TrialArchive` validation. Foliate's
+`view.js` selects `fixed-layout.js`, but the earlier pinned asset list in
+[`tools/foliate/fetch.py`](../../../../tools/foliate/fetch.py) omitted it.
+Import could not restore the missing renderer, and stripping the layout
+declaration would change how the book is laid out. The current checkout pins
+the module, applies the same sandbox patch to it, and exercises fixed-layout
+and reflowable EPUBs through Android import, reading, link navigation, rotation
+and reopening as described above and in the release-smoke report.
 
-### Coverage at the blocker
+### Broader format coverage
 
 To build the engine-free APK from a disposable source checkout, use JDK 21
 and Android SDK 36:
 
 ```sh
-python3 tools/foliate/fetch.py
 python3 tools/foliate/fetch.py --check
 ./gradlew :app:assembleFdroidRelease \
   -PperigeeMeasureRelease=true -PperigeeFoliateRelease=true -PperigeeAbis=arm64-v8a
@@ -88,7 +379,7 @@ APK was made; previous Android text-smoke results are recorded below.
 
 | Extension | Current evidence and remaining gap |
 |---|---|
-| `epub` | Matched fixed-layout Android failure; direct reflowable import, internal link and process reopen checked on Foliate. Other EPUB variants and feature parity not established. |
+| `epub` | Fixed-layout and reflowable paths share the pinned modules and sandboxed iframes; desktop Chromium checks authored fixed layout, tap zones, internal links, rotation and CFI restore. Packaged Android smoke checks import, initial chapter, explicit link, rotation and process restart for both modes. Other fixed-layout features and encrypted/DRM EPUB remain unverified. |
 | `fb2` | Matched UTF-8 Android import exposed loss of images, navigation, layout and metadata. JVM also checks Windows-1251 decoding. |
 | `fb2.zip` | JVM reads a ZIP with one FB2 and rejects other member sets. Same fidelity limit as plain FB2. No fresh APK comparison. |
 | `fb3` | JVM locates the packaged FB3 body and extracts text; package relationships are not reproduced as reader navigation or resources. |
