@@ -1,5 +1,7 @@
 package org.evsyukov.perigee
 
+// Temporary Kotlin-only change for the native CI cache measurement.
+
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
