@@ -41,8 +41,6 @@ void lvDefFatalErrorHandler(int, const char*);
 
 namespace {
 
-static_assert(sizeof(jint) == 4, "ccache native input probe");
-
 std::string toStd(JNIEnv* env, jstring s) {
     if (!s) return {};
     const char* chars = env->GetStringUTFChars(s, nullptr);

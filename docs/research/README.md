@@ -12,6 +12,8 @@ Research notes for questions that may or may not lead to changes in Perigee. Not
 
 [Robolectric SDK download fallback and cache](robolectric-ci.md) for [#283](https://github.com/juev/perigee/issues/283).
 
+[Native compiler cache trial](native-ci-cache.md) for [#342](https://github.com/juev/perigee/issues/342).
+
 ## Interface languages
 
 [Google Play market comparison and first translation batch](play-locales.md) for [#279](https://github.com/juev/perigee/issues/279).
