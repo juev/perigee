@@ -49,8 +49,34 @@ jobs:
         with:
           path: ~/.m2/repository/org/robolectric/android-all-instrumented
           key: robolectric-sdk-${{ runner.os }}-${{ hashFiles('app/build.gradle.kts', 'app/src/test/**/robolectric.properties') }}
+      - name: Set up the native compiler cache
+        id: ccache
+        run: |
+          sudo apt-get install -y ccache
+          ccache --version
+          echo "engine=$(git rev-parse HEAD:third_party/crengine)" >> "$GITHUB_OUTPUT"
+      - name: Cache native object files
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/perigee-ccache
+          key: perigee-ccache-v1-${{ runner.os }}-${{ runner.arch }}-${{ env.NDK_VERSION }}-${{ env.CMAKE_VERSION }}-${{ steps.ccache.outputs.engine }}-${{ hashFiles('engine/src/main/cpp/**', 'engine/build.gradle.kts', 'build.gradle.kts') }}
+          restore-keys: perigee-ccache-v1-${{ runner.os }}-${{ runner.arch }}-${{ env.NDK_VERSION }}-${{ env.CMAKE_VERSION }}-
       - name: Build both flavors, lint, unit tests
-        run: ./gradlew build lint :app:bundlePlayRelease
+        env:
+          CMAKE_C_COMPILER_LAUNCHER: ccache
+          CMAKE_CXX_COMPILER_LAUNCHER: ccache
+          CCACHE_DIR: ${{ runner.temp }}/perigee-ccache
+          CCACHE_COMPILERCHECK: content
+          CCACHE_MAXSIZE: 1G
+        run: |
+          ccache --zero-stats
+          ./gradlew build lint :app:bundlePlayRelease
+      - name: Report native compiler cache statistics
+        if: ${{ !cancelled() && steps.ccache.outcome == 'success' }}
+        env:
+          CCACHE_DIR: ${{ runner.temp }}/perigee-ccache
+          CCACHE_MAXSIZE: 1G
+        run: ccache --show-stats --verbose
       - name: Test the script that runs device tests
         run: python3 -m unittest discover -s .github/scripts
       - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
