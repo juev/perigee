@@ -1,0 +1,52 @@
+name: Native compiler cache
+description: >-
+  Install ccache, configure CMake's C and C++ launchers, and either save the
+  native compiler cache (write) or only restore it (restore-only).
+
+inputs:
+  mode:
+    description: write saves a new cache on a miss; restore-only never saves.
+    required: false
+    default: restore-only
+  ndk-version:
+    description: NDK version in the cache key.
+    required: true
+  cmake-version:
+    description: CMake version in the cache key.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Install ccache and compute the engine revision
+      id: setup
+      shell: bash
+      env:
+        MODE: ${{ inputs.mode }}
+      run: |
+        case "$MODE" in
+          write|restore-only) ;;
+          *) echo "Unknown native cache mode: $MODE" >&2; exit 1 ;;
+        esac
+        sudo apt-get install -y ccache
+        ccache --version
+        echo "engine=$(git rev-parse HEAD:third_party/crengine)" >> "$GITHUB_OUTPUT"
+        echo "CMAKE_C_COMPILER_LAUNCHER=ccache" >> "$GITHUB_ENV"
+        echo "CMAKE_CXX_COMPILER_LAUNCHER=ccache" >> "$GITHUB_ENV"
+        echo "CCACHE_DIR=${{ runner.temp }}/perigee-ccache" >> "$GITHUB_ENV"
+        echo "CCACHE_COMPILERCHECK=content" >> "$GITHUB_ENV"
+        echo "CCACHE_MAXSIZE=1G" >> "$GITHUB_ENV"
+    - name: Cache native object files
+      if: inputs.mode == 'write'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/perigee-ccache
+        key: perigee-ccache-v1-${{ runner.os }}-${{ runner.arch }}-${{ inputs.ndk-version }}-${{ inputs.cmake-version }}-${{ steps.setup.outputs.engine }}-${{ hashFiles('engine/src/main/cpp/**', 'engine/build.gradle.kts', 'build.gradle.kts') }}
+        restore-keys: perigee-ccache-v1-${{ runner.os }}-${{ runner.arch }}-${{ inputs.ndk-version }}-${{ inputs.cmake-version }}-
+    - name: Restore native object files
+      if: inputs.mode == 'restore-only'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/perigee-ccache
+        key: perigee-ccache-v1-${{ runner.os }}-${{ runner.arch }}-${{ inputs.ndk-version }}-${{ inputs.cmake-version }}-${{ steps.setup.outputs.engine }}-${{ hashFiles('engine/src/main/cpp/**', 'engine/build.gradle.kts', 'build.gradle.kts') }}
+        restore-keys: perigee-ccache-v1-${{ runner.os }}-${{ runner.arch }}-${{ inputs.ndk-version }}-${{ inputs.cmake-version }}-
