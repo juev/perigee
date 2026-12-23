@@ -174,7 +174,11 @@ jobs:
           done
           exit 1
       - uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        env:
+          # Only this throwaway app runner may recover its launcher between suite attempts.
+          PERIGEE_CI_EMULATOR_SERIAL: ${{ matrix.name == 'app' && 'emulator-5554' || '' }}
         with:
+          emulator-port: 5554
           api-level: 36
           target: google_apis
           arch: x86_64

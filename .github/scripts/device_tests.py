@@ -9,15 +9,16 @@ it; a failure with no failed test, as a build that does not compile, is not
 run again. A test that failed on one attempt and the run passed on a later one
 is not hidden: it is listed in the job summary and as a warning on the run, so
 that such tests are counted and fixed. The results of each attempt with failed
-tests are kept in failed-attempts/attempt-<n>: the next attempt clears them, and
-a job that ends green uploads no reports.
+tests are kept in failed-attempts/attempt-<n>: the next attempt clears them.
 """
 
 import argparse
 import os
+import re
 import shutil
 import subprocess
 import sys
+import time
 import xml.etree.ElementTree as ElementTree
 from pathlib import Path
 
@@ -25,6 +26,46 @@ from pathlib import Path
 RESULTS = "*/build/outputs/androidTest-results"
 # Where the results of attempts with failed tests stay.
 KEPT = "failed-attempts"
+LAUNCHER = "com.google.android.apps.nexuslauncher"
+LAUNCHER_ANR = f"Application Not Responding: {LAUNCHER}"
+ADB_ERRORS = (OSError, subprocess.SubprocessError, UnicodeDecodeError)
+
+
+def emulator_shell(serial, *args, timeout=3):
+    return subprocess.run(["adb", "-s", serial, "shell", *args], check=True, capture_output=True, text=True, timeout=timeout).stdout
+
+
+def focused_windows(serial, **kwargs):
+    output = emulator_shell(serial, "dumpsys", "window", "displays", **kwargs)
+    return re.findall(r"^[ \t]*mCurrentFocus=Window\{[a-f0-9]+ u\d+ (\S[^{}\r\n]*)\}[ \t]*$", output, re.MULTILINE)
+
+
+def prepare_launcher_retry(serial, recovered, out):
+    """Recover at most once; never retry on the known blocked window."""
+    try:
+        windows = focused_windows(serial)
+    except ADB_ERRORS:
+        print("Could not inspect emulator focus; using the normal retry policy", file=out, flush=True)
+        return True, recovered
+    if LAUNCHER_ANR not in windows:
+        return True, recovered
+    if not recovered:
+        print(f"::warning title=Emulator focus::Launcher ANR has input focus on {serial}; force-stopping only the launcher", file=out, flush=True)
+        try:
+            emulator_shell(serial, "am", "force-stop", "--user", "current", LAUNCHER)
+            deadline = time.monotonic() + 5
+            for _ in range(5):
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    break
+                windows = focused_windows(serial, timeout=min(3, remaining))
+                if windows and not any(window.startswith("Application Not Responding: ") for window in windows):
+                    return True, True
+                time.sleep(min(1, max(0, deadline - time.monotonic())))
+        except ADB_ERRORS:
+            pass
+    print("::error title=Emulator focus::Could not verify a non-ANR focused window after launcher recovery; stopping retries", file=out, flush=True)
+    return False, True
 
 
 def failed_tests(root):
@@ -66,6 +107,9 @@ def run(command, attempts, root, out=sys.stdout):
     failed_by_attempt = []
     code = 0
     attempt = 0
+    serial = os.environ.get("PERIGEE_CI_EMULATOR_SERIAL", "")
+    recover_on = serial == os.environ.get("ANDROID_SERIAL") and re.fullmatch(r"emulator-[0-9]+", serial)
+    recovered = False
     while attempt < attempts:
         attempt += 1
         clear_results(root)
@@ -78,6 +122,10 @@ def run(command, attempts, root, out=sys.stdout):
         failed_by_attempt.append(failed)
         keep_results(root, attempt)
         print(f"Attempt {attempt} of {attempts}: {len(failed)} tests failed", file=out, flush=True)
+        if attempt < attempts and recover_on:
+            retry, recovered = prepare_launcher_retry(serial, recovered, out)
+            if not retry:
+                break
     passed = code == 0
     flaky = set().union(*failed_by_attempt) if passed and failed_by_attempt else set()
     for test in sorted(flaky):
